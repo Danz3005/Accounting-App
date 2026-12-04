@@ -1,0 +1,573 @@
+/**
+ * Fills a user's company in the DEV database with about six months of
+ * realistic activity (June to early December 2026 by default), so the app can
+ * be tried with real-looking data. Everything goes through the service layer
+ * as that user, so every ledger, stock and payment rule applies and the audit
+ * log names them.
+ *
+ *   npm run db:seed-demo -- dann@mail.com
+ *
+ * It refuses to run twice for the same company (it looks for its customers).
+ * The company needs the inventory module on, with its accounts set.
+ */
+import Decimal from "decimal.js";
+import { and, eq } from "drizzle-orm";
+import { closeDb, getDb, type Executor } from "../src/db";
+import { accounts, companyMembers, customers, itemStock, users } from "../src/db/schema";
+import { createItem } from "../src/lib/catalog/items";
+import { hasFeature } from "../src/lib/features";
+import { countSheet, createLocation, createReceipt, createSupplier, getInventorySettings, listLocations } from "../src/lib/inventory";
+import { postAdjustment, postStockCount } from "../src/lib/inventory/adjustments";
+import { accountNet } from "../src/lib/inventory/module";
+import { voidReceipt } from "../src/lib/inventory/receipts";
+import { postTransfer } from "../src/lib/inventory/transfers";
+import { createCustomer } from "../src/lib/invoicing/customers";
+import { createInvoice, voidInvoice, type InvoiceLineInput } from "../src/lib/invoicing/invoices";
+import { recordPayment, voidPayment, type PaymentInput } from "../src/lib/invoicing/payments";
+import { runAs } from "../src/lib/ledger/audit";
+import { createEntry } from "../src/lib/ledger/entries";
+
+const START = "2026-06-01";
+const END = "2026-12-03"; // last day with activity (today is 2026-12-04)
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/** Deterministic random numbers, so every run produces the same books. */
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20260601);
+const chance = (p: number) => rand() < p;
+const between = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)];
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+const isBusinessDay = (iso: string) => weekday(iso) !== 0 && weekday(iso) !== 6;
+const cents = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
+/** base x (1 ± spread), rounded to cents. */
+const vary = (base: string, spread: number) => cents(new Decimal(base).times(1 - spread + rand() * spread * 2));
+
+// ---------------------------------------------------------------------------
+// The demo business: a coffee equipment and supplies shop that also installs,
+// services and trains.
+// ---------------------------------------------------------------------------
+
+type PayHabit = "prompt" | "slow" | "partial" | "late";
+
+const CUSTOMERS: Array<{ name: string; email: string; phone: string; address: string; habit: PayHabit; terms: number; beans: boolean }> = [
+  { name: "Brightside Café", email: "accounts@brightside.example", phone: "555-0101", address: "12 Market St\nSpringfield", habit: "prompt", terms: 30, beans: true },
+  { name: "Northgate Office Park", email: "ap@northgate.example", phone: "555-0102", address: "400 Northgate Blvd\nSpringfield", habit: "slow", terms: 45, beans: false },
+  { name: "Lumen Bakery", email: "hello@lumenbakery.example", phone: "555-0103", address: "8 Baker Lane\nShelbyville", habit: "prompt", terms: 30, beans: true },
+  { name: "Harbor & Pine Restaurant", email: "office@harborpine.example", phone: "555-0104", address: "1 Pier Rd\nSpringfield", habit: "partial", terms: 30, beans: true },
+  { name: "Kettle Street Co-op", email: "finance@kettlecoop.example", phone: "555-0105", address: "77 Kettle St\nCapital City", habit: "slow", terms: 30, beans: true },
+  { name: "Blue Fern Hotel", email: "purchasing@bluefern.example", phone: "555-0106", address: "250 Lakeshore Dr\nCapital City", habit: "prompt", terms: 30, beans: false },
+  { name: "Copperleaf Studio", email: "studio@copperleaf.example", phone: "555-0107", address: "3 Arts Row\nShelbyville", habit: "late", terms: 30, beans: false },
+  { name: "Daily Grind Kiosk", email: "dailygrind@example.com", phone: "555-0108", address: "Central Station, Unit 4\nSpringfield", habit: "partial", terms: 15, beans: true },
+];
+
+const SUPPLIERS = [
+  { name: "Atlas Espresso Equipment", email: "orders@atlas-espresso.example", phone: "555-0201", address: "900 Industrial Way\nPortsmouth", taxId: "AT-449120" },
+  { name: "Highland Roasters", email: "wholesale@highlandroast.example", phone: "555-0202", address: "15 Mill Rd\nHighland", taxId: "HR-118833" },
+  { name: "PackRight Supplies", email: "sales@packright.example", phone: "555-0203", address: "61 Depot St\nOgdenville", taxId: "PR-552019" },
+];
+
+type Stocked = {
+  key: string;
+  sku: string;
+  name: string;
+  unit: string;
+  salePrice: string;
+  cost: string;
+  supplier: number; // index into SUPPLIERS
+  reorder: number; // shop reorder level
+  target: number; // shop restocks up to this
+  batch: number; // warehouse buys this many at a time
+  sell: [number, number]; // quantity per invoice line
+};
+
+const STOCKED: Stocked[] = [
+  { key: "machine", sku: "ESP-200", name: "Espresso machine, 2 group", unit: "each", salePrice: "1450.00", cost: "910.00", supplier: 0, reorder: 2, target: 4, batch: 6, sell: [1, 1] },
+  { key: "grinder", sku: "GRD-64", name: "Commercial burr grinder", unit: "each", salePrice: "420.00", cost: "236.00", supplier: 0, reorder: 2, target: 5, batch: 8, sell: [1, 2] },
+  { key: "frother", sku: "FRO-10", name: "Milk frothing jug set", unit: "set", salePrice: "85.00", cost: "41.50", supplier: 0, reorder: 4, target: 10, batch: 20, sell: [1, 4] },
+  { key: "beans", sku: "BEAN-H1", name: "House blend beans", unit: "kg", salePrice: "24.00", cost: "11.20", supplier: 1, reorder: 20, target: 60, batch: 120, sell: [5, 20] },
+  { key: "cups", sku: "CUP-12", name: "Paper cups 12oz (case of 500)", unit: "case", salePrice: "58.00", cost: "31.00", supplier: 2, reorder: 6, target: 20, batch: 40, sell: [1, 6] },
+  { key: "descaler", sku: "DSC-1", name: "Descaling solution 1L", unit: "bottle", salePrice: "14.00", cost: "5.10", supplier: 2, reorder: 8, target: 24, batch: 48, sell: [2, 8] },
+];
+
+const SERVICES = [
+  { key: "install", sku: "SVC-INST", name: "Machine installation", unit: "job", salePrice: "180.00" },
+  { key: "maint", sku: "SVC-MAINT", name: "Maintenance visit", unit: "visit", salePrice: "95.00" },
+  { key: "training", sku: "SVC-TRAIN", name: "Barista training", unit: "hour", salePrice: "65.00" },
+];
+
+const GOODS_TAX = "8";
+
+// ---------------------------------------------------------------------------
+
+async function main() {
+  const email = (process.argv[2] ?? "").trim().toLowerCase();
+  if (!email) throw new Error("Usage: npm run db:seed-demo -- <user email>");
+  const db = getDb();
+
+  const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email));
+  if (!user) throw new Error(`No user ${email} in ${process.env.DB_NAME}.`);
+  const memberships = await db
+    .select({ companyId: companyMembers.companyId })
+    .from(companyMembers)
+    .where(eq(companyMembers.userId, user.id));
+  if (memberships.length === 0) throw new Error(`${email} has no company yet.`);
+  const companyId = memberships[0].companyId;
+
+  const [already] = await db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.companyId, companyId), eq(customers.name, CUSTOMERS[0].name)));
+  if (already) {
+    console.log(`Company ${companyId} already has the demo data (found ${CUSTOMERS[0].name}). Nothing to do.`);
+    return;
+  }
+  if (!(await hasFeature(db, companyId, "inventory"))) {
+    throw new Error("Turn on Inventory (Settings → Features) for this company first.");
+  }
+
+  await runAs({ userId: user.id, email: user.email }, () => seed(db, companyId));
+  console.log(`Demo data added to company ${companyId} for ${email}.`);
+}
+
+async function seed(db: Executor, companyId: number) {
+  const acctRows = await db.select().from(accounts).where(eq(accounts.companyId, companyId));
+  const acct = (code: string) => {
+    const a = acctRows.find((r) => r.code === code);
+    if (!a) throw new Error(`Account ${code} is missing from the chart.`);
+    return a.id;
+  };
+  const BANK = acct("1020");
+  const CASH = acct("1010");
+  const EQUIPMENT = acct("1500");
+  const ACC_DEP = acct("1510");
+  const AP = acct("2010");
+  const TAX = acct("2100");
+  const LOAN = acct("2500");
+  const CAPITAL = acct("3010");
+  const DRAWINGS = acct("3020");
+  const SALES = acct("4010");
+  const SERVICE = acct("4020");
+  const RENT = acct("5100");
+  const WAGES = acct("5200");
+  const UTILITIES = acct("5300");
+  const SUPPLIES = acct("5400");
+  const DEPRECIATION = acct("5500");
+  const BANK_FEES = acct("5900");
+  const invSettings = await getInventorySettings(db, companyId);
+
+  const expense = (date: string, description: string, account: number, paidFrom: number, amount: string, reference?: string) =>
+    journal(date, description, [[account, "dr", amount], [paidFrom, "cr", amount]], reference);
+  const journal = (date: string, description: string, lines: Array<[number, "dr" | "cr", string]>, reference?: string) =>
+    createEntry(
+      db,
+      companyId,
+      {
+        date,
+        description,
+        reference: reference ?? null,
+        lines: lines.map(([accountId, side, amount]) => ({ accountId, [side === "dr" ? "debit" : "credit"]: amount })),
+      },
+      { post: true },
+    );
+
+  // --- Master data ---------------------------------------------------------
+  const custs: Array<(typeof CUSTOMERS)[number] & { id: number }> = [];
+  for (const c of CUSTOMERS) {
+    const row = await createCustomer(db, companyId, { name: c.name, email: c.email, phone: c.phone, address: c.address });
+    custs.push({ ...c, id: row.id });
+  }
+  const supplierIds: number[] = [];
+  for (const s of SUPPLIERS) supplierIds.push((await createSupplier(db, companyId, s)).id);
+
+  const existing = await listLocations(db, companyId);
+  const SHOP = existing.find((l) => l.code === "MAIN")?.id ?? existing[0].id;
+  const WAREHOUSE = (await createLocation(db, companyId, { code: "WH", name: "Warehouse" })).id;
+
+  const itemId: Record<string, number> = {};
+  for (const s of STOCKED) {
+    const row = await createItem(db, companyId, {
+      sku: s.sku,
+      name: s.name,
+      unit: s.unit,
+      salePrice: s.salePrice,
+      taxRate: GOODS_TAX,
+      revenueAccountId: SALES,
+      trackStock: true,
+      reorderLevel: String(s.reorder),
+    });
+    itemId[s.key] = row.id;
+  }
+  for (const s of SERVICES) {
+    const row = await createItem(db, companyId, {
+      sku: s.sku,
+      name: s.name,
+      unit: s.unit,
+      salePrice: s.salePrice,
+      taxRate: "0",
+      revenueAccountId: SERVICE,
+    });
+    itemId[s.key] = row.id;
+  }
+
+  const qtyAt = async (locationId: number) => {
+    const rows = await db.select().from(itemStock).where(eq(itemStock.locationId, locationId));
+    const m = new Map<number, number>();
+    for (const r of rows) m.set(r.itemId, Number(r.quantity)); // quantities, not money
+    return m;
+  };
+
+  // --- Scheduled events ----------------------------------------------------
+  type Invoice = { id: number; label: string; total: Decimal; paid: Decimal; issueDate: string; customer: (typeof custs)[number]; voided?: boolean };
+  const invoices: Invoice[] = [];
+  const later = new Map<string, Array<() => Promise<void>>>();
+  const schedule = (date: string, fn: () => Promise<void>) => {
+    if (date > END) return; // in the future: leave it unpaid
+    later.set(date, [...(later.get(date) ?? []), fn]);
+  };
+  let receiptCount = 0;
+
+  const pay = async (date: string, inv: Invoice, amount: Decimal, method: PaymentInput["method"], reference?: string) => {
+    if (inv.voided) return null;
+    const balance = inv.total.minus(inv.paid);
+    const amt = Decimal.min(amount, balance);
+    if (amt.lte(0)) return null;
+    const p = await recordPayment(db, companyId, {
+      customerId: inv.customer.id,
+      paymentDate: date,
+      depositAccountId: method === "cash" ? CASH : BANK,
+      method,
+      reference: reference ?? null,
+      amount: cents(amt),
+      allocations: [{ invoiceId: inv.id, amount: cents(amt) }],
+    });
+    inv.paid = inv.paid.plus(amt);
+    return p;
+  };
+
+  /** Plans how this customer pays the invoice, according to their habit. Payments after END never happen. */
+  const planPayment = (inv: Invoice) => {
+    const c = inv.customer;
+    const method: PaymentInput["method"] =
+      c.name === "Daily Grind Kiosk" ? "cash" : pick(["bank_transfer", "bank_transfer", "card", "cheque"] as const);
+    const ref = () => `${method === "cheque" ? "CHQ" : "TRX"}-${between(10000, 99999)}`;
+    const after = (lo: number, hi: number, amount: () => Decimal, m = method) =>
+      schedule(addDays(inv.issueDate, between(lo, hi)), async () => void (await pay(currentDay, inv, amount(), m, ref())));
+    switch (c.habit) {
+      case "prompt":
+        after(5, 25, () => inv.total);
+        break;
+      case "slow":
+        after(38, 62, () => inv.total);
+        break;
+      case "partial":
+        after(10, 20, () => inv.total.div(2).toDecimalPlaces(2, Decimal.ROUND_DOWN));
+        after(45, 70, () => inv.total);
+        break;
+      case "late":
+        // Pays only the oldest invoices, months late.
+        if (inv.issueDate < "2026-08-01") after(75, 95, () => inv.total, "cheque");
+        break;
+    }
+  };
+
+  const receive = async (date: string, locationId: number, supplier: number, lines: Array<{ item: Stocked; qty: number }>, onAccount: boolean) => {
+    receiptCount++;
+    return createReceipt(
+      db,
+      companyId,
+      {
+        supplierId: supplierIds[supplier],
+        locationId,
+        receiptDate: date,
+        reference: `PO-${String(1000 + receiptCount)}`,
+        creditAccountId: onAccount ? AP : BANK,
+        lines: lines.map((l) => ({ itemId: itemId[l.item.key], quantity: String(l.qty), unitCost: vary(l.item.cost, 0.06) })),
+      },
+      { post: true },
+    );
+  };
+
+  /** Weekly: top up the shop from the warehouse, and reorder for the warehouse. */
+  const replenish = async (date: string) => {
+    const shop = await qtyAt(SHOP);
+    const moves: Array<{ itemId: number; quantity: string }> = [];
+    let wh = await qtyAt(WAREHOUSE);
+    // Warehouse reorders first, by supplier, so the transfer below can be filled.
+    const toBuy = new Map<number, Array<{ item: Stocked; qty: number }>>();
+    for (const s of STOCKED) {
+      const need = Math.max(0, s.target - (shop.get(itemId[s.key]) ?? 0));
+      if ((wh.get(itemId[s.key]) ?? 0) < Math.max(need, s.target / 2)) {
+        toBuy.set(s.supplier, [...(toBuy.get(s.supplier) ?? []), { item: s, qty: s.batch }]);
+      }
+    }
+    for (const [supplier, lines] of toBuy) {
+      // Equipment is bought on account; consumables are paid by bank transfer.
+      await receive(date, WAREHOUSE, supplier, lines, supplier === 0 || chance(0.5));
+    }
+    if (toBuy.size) wh = await qtyAt(WAREHOUSE);
+    for (const s of STOCKED) {
+      const have = shop.get(itemId[s.key]) ?? 0;
+      if (have > s.reorder) continue;
+      const qty = Math.min(s.target - have, wh.get(itemId[s.key]) ?? 0);
+      if (qty > 0) moves.push({ itemId: itemId[s.key], quantity: String(qty) });
+    }
+    if (moves.length) {
+      await postTransfer(db, companyId, {
+        fromLocationId: WAREHOUSE,
+        toLocationId: SHOP,
+        transferDate: date,
+        notes: "Weekly restock of the shop",
+        lines: moves,
+      });
+    }
+  };
+
+  const sellTo = async (date: string, c: (typeof custs)[number], opts: { install?: boolean } = {}) => {
+    const shop = await qtyAt(SHOP);
+    const lines: InvoiceLineInput[] = [];
+    const add = (s: Stocked, qty: number) => {
+      const have = shop.get(itemId[s.key]) ?? 0;
+      const q = Math.min(qty, have);
+      if (q <= 0) return false;
+      shop.set(itemId[s.key], have - q);
+      lines.push({ itemId: itemId[s.key], description: s.name, quantity: String(q), unitPrice: s.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES });
+      return true;
+    };
+    const service = (key: string, qty: number) => {
+      const s = SERVICES.find((x) => x.key === key)!;
+      lines.push({ itemId: itemId[key], description: s.name, quantity: String(qty), unitPrice: s.salePrice, taxRate: "0", revenueAccountId: SERVICE });
+    };
+    const byKey = (k: string) => STOCKED.find((s) => s.key === k)!;
+
+    if (opts.install || chance(0.2)) {
+      if (add(byKey("machine"), 1)) {
+        add(byKey("grinder"), 1);
+        add(byKey("frother"), between(1, 2));
+        service("install", 1);
+        if (chance(0.6)) service("training", between(2, 4));
+      }
+    }
+    if (c.beans && chance(0.85)) add(byKey("beans"), between(...byKey("beans").sell));
+    if (chance(0.45)) add(byKey("cups"), between(...byKey("cups").sell));
+    if (chance(0.3)) add(byKey("descaler"), between(...byKey("descaler").sell));
+    if (chance(0.15)) add(byKey("grinder"), 1);
+    if (chance(0.2)) add(byKey("frother"), between(...byKey("frother").sell));
+    if (chance(0.25)) service("maint", between(1, 2));
+    if (lines.length === 0) service("maint", 1);
+
+    const terms = c.terms;
+    const inv = await createInvoice(
+      db,
+      companyId,
+      {
+        customerId: c.id,
+        issueDate: date,
+        dueDate: addDays(date, terms),
+        reference: chance(0.5) ? `PO ${between(2000, 8999)}` : null,
+        notes: terms === 45 ? "Payment terms: net 45." : "Thank you for your business.",
+        locationId: SHOP,
+        lines,
+      },
+      { issue: true },
+    );
+    const row: Invoice = { id: inv.id, label: inv.label, total: new Decimal(inv.total), paid: new Decimal(0), issueDate: date, customer: c };
+    invoices.push(row);
+    return row;
+  };
+
+  // --- Opening: funding and the first stock --------------------------------
+  await journal(START, "Owner investment to start trading", [[BANK, "dr", "30000.00"], [CAPITAL, "cr", "30000.00"]], "CAP-001");
+  await journal(START, "Business loan from Springfield Bank", [[BANK, "dr", "15000.00"], [LOAN, "cr", "15000.00"]], "LN-7781");
+  await expense(START, "Cash float for the shop till", CASH, BANK, "300.00");
+  await journal("2026-06-02", "Delivery van and shop fit-out", [[EQUIPMENT, "dr", "9600.00"], [BANK, "cr", "9600.00"]], "INV-AX-2201");
+
+  // Initial stock: the warehouse gets full batches, the shop starts at target.
+  const by = (i: number) => STOCKED.filter((s) => s.supplier === i);
+  for (const sup of [0, 1, 2]) {
+    await receive("2026-06-03", WAREHOUSE, sup, by(sup).map((s) => ({ item: s, qty: s.batch })), sup === 0);
+  }
+  await postTransfer(db, companyId, {
+    fromLocationId: WAREHOUSE,
+    toLocationId: SHOP,
+    transferDate: "2026-06-04",
+    notes: "Stock the shop for opening",
+    lines: STOCKED.map((s) => ({ itemId: itemId[s.key], quantity: String(s.target) })),
+  });
+
+  // --- Day by day ------------------------------------------------------------
+  let currentDay = START;
+  let voidedInvoice = false;
+  let voidedPayment = false;
+  for (let day = "2026-06-05"; day <= END; day = addDays(day, 1)) {
+    currentDay = day;
+    const dom = Number(day.slice(8, 10));
+    const month = day.slice(0, 7);
+
+    // Monthly costs.
+    if (dom === 1 && day > START && month !== "2026-12") {
+      // (December rent is already in the books.)
+      await expense(day, `Shop rent ${month}`, RENT, BANK, "2000.00", `RENT-${month}`);
+    }
+    if (dom === 5 && day > "2026-06-05") {
+      await journal(day, "Loan repayment", [[LOAN, "dr", "450.00"], [BANK, "cr", "450.00"]], `LN-7781-${month}`);
+    }
+    if (dom === 12) {
+      await expense(day, `Electricity and water ${month}`, UTILITIES, BANK, vary("310.00", 0.15));
+    }
+    if (dom === 18) {
+      await expense(day, "Office and cleaning supplies", SUPPLIES, CASH, vary("140.00", 0.3));
+    }
+    if (dom === 20) {
+      // Settle what we owe suppliers from last month's receipts.
+      const ap = new Decimal(await accountNet(db, companyId, AP, addDays(`${month}-01`, -1)));
+      if (ap.lt(0)) await journal(day, "Payment to suppliers", [[AP, "dr", cents(ap.neg())], [BANK, "cr", cents(ap.neg())]], `BACS-${month}`);
+      // Hand the quarter's sales tax over after each quarter ends.
+      if (["2026-07", "2026-10"].includes(month)) {
+        const tax = new Decimal(await accountNet(db, companyId, TAX, addDays(`${month}-01`, -1)));
+        if (tax.lt(0)) await journal(day, "Sales tax return", [[TAX, "dr", cents(tax.neg())], [BANK, "cr", cents(tax.neg())]], `TAX-${month}`);
+      }
+    }
+    if (dom === 25) {
+      await expense(day, `Wages ${month}`, WAGES, BANK, "3900.00", `PAY-RUN-${month}`);
+      await expense(day, "Card terminal and bank charges", BANK_FEES, BANK, vary("38.00", 0.3));
+    }
+    if (dom === 27) {
+      // Bank the cash takings, keeping a float in the till.
+      const cash = new Decimal(await accountNet(db, companyId, CASH, day));
+      if (cash.gt(500)) await expense(day, "Cash takings deposited", BANK, CASH, cents(cash.minus(300)), `DEP-${month}`);
+    }
+    if (dom === 28) {
+      await journal(day, "Depreciation of van and fit-out", [[DEPRECIATION, "dr", "160.00"], [ACC_DEP, "cr", "160.00"]]);
+    }
+    if (day === "2026-08-30" || day === "2026-11-27") {
+      await journal(day, "Owner drawings", [[DRAWINGS, "dr", "1500.00"], [BANK, "cr", "1500.00"]]);
+    }
+
+    // Scheduled customer payments.
+    for (const fn of later.get(day) ?? []) await fn();
+
+    if (!isBusinessDay(day)) continue;
+    if (weekday(day) === 1) await replenish(day);
+
+    // Sales: a few invoices a week, a bigger installation now and then.
+    const sales = (chance(0.6) ? 1 : 0) + (chance(0.2) ? 1 : 0);
+    for (let i = 0; i < sales; i++) {
+      const c = pick(custs);
+      const inv = await sellTo(day, c, { install: day === "2026-06-08" || day === "2026-09-14" });
+      // One duplicate invoice in August, caught and voided two days later.
+      if (!voidedInvoice && day >= "2026-08-10") {
+        voidedInvoice = true;
+        inv.voided = true;
+        schedule(addDays(day, 2), async () => {
+          await voidInvoice(db, companyId, inv.id, { date: currentDay });
+        });
+        continue;
+      }
+      planPayment(inv);
+    }
+
+    // In October a payment is applied to the wrong invoice: voided, then recorded again correctly.
+    if (!voidedPayment && day >= "2026-10-06") {
+      const open = invoices.filter((x) => !x.voided && x.paid.isZero() && x.customer.habit !== "late");
+      const right = open.find((x) => open.some((y) => y !== x && y.customer.id === x.customer.id));
+      const wrong = right && open.find((y) => y !== right && y.customer.id === right.customer.id);
+      if (right && wrong) {
+        voidedPayment = true;
+        const p = await pay(day, wrong, wrong.total, "bank_transfer", "TRX-40917");
+        if (p) {
+          await voidPayment(db, companyId, p.id, { date: day });
+          wrong.paid = new Decimal(0);
+          await pay(day, right, right.total, "bank_transfer", "TRX-40917");
+        }
+      }
+    }
+
+    // Stock problems.
+    if (day === "2026-09-09") {
+      await postAdjustment(db, companyId, {
+        kind: "adjustment",
+        locationId: WAREHOUSE,
+        adjustmentDate: day,
+        reason: "Dropped during unloading: damaged beyond repair",
+        offsetAccountId: invSettings.adjustmentAccountId,
+        lines: [{ itemId: itemId.grinder, quantity: "-1" }],
+      });
+    }
+    if (day === "2026-10-07") {
+      // Posted to the wrong location by mistake, voided straight away.
+      const r = await receive(day, SHOP, 2, [{ item: STOCKED.find((s) => s.key === "descaler")!, qty: 24 }], false);
+      await voidReceipt(db, companyId, r.id, { date: day });
+    }
+  }
+
+  // --- Month-end count, still-open documents ---------------------------------
+  const sheet = await countSheet(db, companyId, SHOP);
+  await postStockCount(db, companyId, {
+    locationId: SHOP,
+    date: "2026-11-30",
+    reason: "November month-end count",
+    counts: sheet.map((r) => {
+      const expected = Number(r.expected);
+      const diff = r.id === itemId.beans ? -3 : r.id === itemId.cups ? 1 : r.id === itemId.descaler ? -2 : 0;
+      return { itemId: r.id, counted: String(Math.max(0, expected + diff)) };
+    }),
+  });
+
+  // A draft receipt and a draft invoice waiting for next week, and a draft journal entry.
+  await createReceipt(db, companyId, {
+    supplierId: supplierIds[1],
+    locationId: WAREHOUSE,
+    receiptDate: END,
+    reference: "PO-DRAFT-DEC",
+    creditAccountId: AP,
+    lines: [{ itemId: itemId.beans, quantity: "120", unitCost: "11.60" }],
+  });
+  await createInvoice(db, companyId, {
+    customerId: custs[5].id,
+    issueDate: END,
+    dueDate: addDays(END, 30),
+    reference: "Quote for spring refit",
+    locationId: SHOP,
+    lines: [
+      { itemId: itemId.machine, description: STOCKED[0].name, quantity: "2", unitPrice: STOCKED[0].salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES },
+      { itemId: itemId.install, description: SERVICES[0].name, quantity: "2", unitPrice: SERVICES[0].salePrice, taxRate: "0", revenueAccountId: SERVICE },
+    ],
+  });
+  await createEntry(db, companyId, {
+    date: END,
+    description: "Accrue December electricity (estimate)",
+    lines: [{ accountId: UTILITIES, debit: "320.00" }, { accountId: AP, credit: "320.00" }],
+  });
+
+  const issued = invoices.filter((x) => !x.voided);
+  const paid = issued.filter((x) => x.paid.eq(x.total)).length;
+  const partly = issued.filter((x) => x.paid.gt(0) && x.paid.lt(x.total)).length;
+  console.log(
+    `${issued.length} issued invoices (${paid} paid, ${partly} partly paid, ${issued.length - paid - partly} unpaid), 1 void; ${receiptCount} stock receipts.`,
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(closeDb);
