@@ -5,7 +5,7 @@ import { useActionState, useId, useState } from "react";
 import { saveInvoiceAction } from "@/app/actions/invoicing";
 import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
-import { FormError } from "./action-form";
+import { FormError, submitWithoutReset } from "./action-form";
 import { btn, input, label } from "./ui";
 
 export interface CustomerOption {
@@ -19,8 +19,28 @@ export interface RevenueAccountOption {
   name: string;
 }
 
+export interface CatalogItemOption {
+  id: number;
+  name: string;
+  sku: string | null;
+  description: string | null;
+  unit: string;
+  salePrice: string;
+  taxRate: string;
+  revenueAccountId: number | null;
+  /** Quantity per location id for stocked items (inventory on); null otherwise. */
+  stock: Record<number, string> | null;
+}
+
+export interface LocationOption {
+  id: number;
+  code: string;
+  name: string;
+}
+
 interface Line {
   key: number;
+  itemId: string;
   description: string;
   quantity: string;
   unitPrice: string;
@@ -34,7 +54,8 @@ export interface InvoiceFormInitial {
   dueDate: string;
   reference: string;
   notes: string;
-  lines: Array<{ description: string; quantity: string; unitPrice: string; taxRate: string; revenueAccountId: number }>;
+  locationId?: number | null;
+  lines: Array<{ itemId?: number | null; description: string; quantity: string; unitPrice: string; taxRate: string; revenueAccountId: number }>;
 }
 
 let nextKey = 1;
@@ -65,11 +86,13 @@ const TERMS = [
   { days: 60, label: "Net 60" },
 ];
 
-const isBlank = (l: Line) => !l.description.trim() && !l.quantity.trim() && !l.unitPrice.trim();
+const isBlank = (l: Line) => !l.itemId && !l.description.trim() && !l.quantity.trim() && !l.unitPrice.trim();
 
 export function InvoiceForm({
   customers,
   revenueAccounts,
+  items = [],
+  locations = [],
   invoiceId = null,
   initial,
   defaultDate,
@@ -77,6 +100,10 @@ export function InvoiceForm({
 }: {
   customers: CustomerOption[];
   revenueAccounts: RevenueAccountOption[];
+  /** Catalog items to pick from on each line. */
+  items?: CatalogItemOption[];
+  /** Ship-from locations; empty when inventory is off. */
+  locations?: LocationOption[];
   invoiceId?: number | null;
   initial?: InvoiceFormInitial;
   defaultDate: string;
@@ -88,6 +115,7 @@ export function InvoiceForm({
   const defaultAccount = revenueAccounts[0] ? String(revenueAccounts[0].id) : "";
   const blankLine = (): Line => ({
     key: nextKey++,
+    itemId: "",
     description: "",
     quantity: "1",
     unitPrice: "",
@@ -100,10 +128,14 @@ export function InvoiceForm({
   const [dueDate, setDueDate] = useState(initial?.dueDate || addDays(initial?.issueDate || defaultDate, 30));
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [locationId, setLocationId] = useState(
+    String(initial?.locationId ?? (locations.length === 1 ? locations[0].id : "")),
+  );
   const [lines, setLines] = useState<Line[]>(() =>
     initial?.lines.length
       ? initial.lines.map((l) => ({
           key: nextKey++,
+          itemId: l.itemId ? String(l.itemId) : "",
           description: l.description,
           quantity: editable(l.quantity),
           unitPrice: editable(l.unitPrice, 2),
@@ -112,6 +144,10 @@ export function InvoiceForm({
         }))
       : [blankLine()],
   );
+
+  const itemsById = new Map(items.map((it) => [String(it.id), it]));
+  const stockedLine = (l: Line) => Boolean(itemsById.get(l.itemId)?.stock);
+  const shipsStock = locations.length > 0 && lines.some((l) => !isBlank(l) && stockedLine(l));
 
   // Rows that will be submitted (fully blank rows are ignored), with their row index.
   const sent = lines.map((l, i) => ({ l, i })).filter(({ l }) => !isBlank(l));
@@ -139,7 +175,8 @@ export function InvoiceForm({
     if (sent[Number(k)]) serverLineErrors[sent[Number(k)].i] = msg;
   }
 
-  const headerOk = customerId !== "" && issueDate !== "" && dueDate !== "" && dueDate >= issueDate;
+  const headerOk =
+    customerId !== "" && issueDate !== "" && dueDate !== "" && dueDate >= issueDate && (!shipsStock || locationId !== "");
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
   const canSave = headerOk && linesOk;
   const issueReady = canSave && totals.total.gt(0) && canIssue;
@@ -151,7 +188,9 @@ export function InvoiceForm({
     dueDate,
     reference,
     notes,
+    locationId: shipsStock ? Number(locationId) || null : null,
     lines: sent.map(({ l }) => ({
+      itemId: Number(l.itemId) || null,
       description: l.description,
       quantity: l.quantity,
       unitPrice: l.unitPrice,
@@ -164,6 +203,21 @@ export function InvoiceForm({
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   }
 
+  /** Picking a catalog item fills the line from it; the fields stay editable. */
+  function pickItem(key: number, itemId: string) {
+    const it = itemsById.get(itemId);
+    if (!it) return update(key, { itemId: "" });
+    update(key, {
+      itemId,
+      description: it.description || it.name,
+      unitPrice: editable(it.salePrice, 2),
+      taxRate: money(it.taxRate).isZero() ? "" : editable(it.taxRate),
+      ...(it.revenueAccountId && revenueAccounts.some((a) => a.id === it.revenueAccountId)
+        ? { revenueAccountId: String(it.revenueAccountId) }
+        : {}),
+    });
+  }
+
   function changeIssueDate(next: string) {
     // Keep the payment terms when the issue date moves.
     const keep = daysBetween(issueDate, dueDate);
@@ -174,7 +228,7 @@ export function InvoiceForm({
   const showProblems = Boolean(state?.error);
 
   return (
-    <form action={action} className="space-y-6">
+    <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
@@ -252,6 +306,26 @@ export function InvoiceForm({
             <p className="mt-1 text-xs text-red-700">Due date is before the issue date</p>
           )}
         </div>
+        {locations.length > 0 && (
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-loc`}>Ship from</label>
+            <select
+              id={`${formId}-loc`}
+              required={shipsStock}
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className={`${input} ${shipsStock && !locationId ? "border-red-400" : ""}`}
+            >
+              <option value="">Select location…</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">Stocked items are taken from here when the invoice is issued.</p>
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -273,7 +347,23 @@ export function InvoiceForm({
               const problem = serverLineErrors[i] ?? (showProblems ? c.problem : null);
               return (
                 <tr key={l.key} className="align-top">
-                  <td className="px-3 py-2">
+                  <td className="space-y-1.5 px-3 py-2">
+                    {items.length > 0 && (
+                      <select
+                        aria-label={`Line ${i + 1} item`}
+                        value={l.itemId}
+                        onChange={(e) => pickItem(l.key, e.target.value)}
+                        className={`${input} text-slate-600`}
+                      >
+                        <option value="">No catalog item</option>
+                        {items.map((it) => (
+                          <option key={it.id} value={it.id}>
+                            {it.sku ? `${it.sku} · ` : ""}
+                            {it.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       aria-label={`Line ${i + 1} description`}
                       value={l.description}
@@ -304,6 +394,7 @@ export function InvoiceForm({
                           onChange={(e) => update(l.key, { [field]: e.target.value })}
                           className={`${input} text-right tabular-nums ${bad ? "border-red-400 focus:border-red-500 focus:ring-red-500" : ""}`}
                         />
+                        {field === "quantity" && <StockHint item={itemsById.get(l.itemId)} quantity={l.quantity} locationId={locationId} />}
                       </td>
                     );
                   })}
@@ -407,5 +498,19 @@ export function InvoiceForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/** "8 in stock" under the quantity of a stocked line, red when the line asks for more. */
+function StockHint({ item, quantity, locationId }: { item?: CatalogItemOption; quantity: string; locationId: string }) {
+  if (!item?.stock) return null;
+  if (!locationId) return <p className="mt-1 text-right text-xs text-slate-500">Choose ship-from</p>;
+  const available = money(item.stock[Number(locationId)] ?? 0);
+  const wanted = parseQuantityLike(quantity);
+  const short = wanted !== null && wanted.gt(available);
+  return (
+    <p className={`mt-1 text-right text-xs ${short ? "text-red-700" : "text-slate-500"}`}>
+      {editable(available.toFixed(4))} in stock
+    </p>
   );
 }

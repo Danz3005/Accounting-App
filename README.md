@@ -49,6 +49,26 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
 - Payments against invoices aren't tracked yet, so "outstanding" means issued and not voided.
 
+## Products, services and inventory (optional)
+
+- **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
+- **Catalog (everyone).** Products & Services saves items with a default price, tax rate and revenue account. Picking one on an invoice line fills the line in.
+- **Inventory (when on).**
+  - Items marked "Track stock" are counted per **location**, at **weighted-average cost**.
+  - **Documents:**
+    - **Stock receipts:** drafts, then posting does Dr Inventory / Cr Payables or cash.
+    - **Transfers:** quantity only, no journal entry.
+    - **Adjustments:** loss, damage, found stock.
+    - **Opening stock:** against equity, or "already in the ledger".
+    - **Stock count:** enter counted quantities, and the differences are posted.
+  - Each document gets a gapless number (RCV-, TRF-, ADJ-) and needs an open fiscal period.
+- **Selling stock.** Invoices pick a ship-from location. Issuing blocks if there isn't enough stock there, and posts **Dr COGS / Cr Inventory** at average cost in the same entry as the sale. Voiding puts the stock back at the cost it left at.
+- **Reconciled ledger.**
+  - The Inventory account is a control account: manual journal entries can't post to it, and document entries can only be undone by voiding or adjusting the document.
+  - The **Inventory valuation** report (any as-of date) compares stock value with the GL balance, and the dashboard flags any difference.
+  - Stock moves are an immutable ledger. Database triggers (`drizzle/0006_inventory_triggers.sql`) keep stock caches in step and refuse negative stock.
+- **Simplifications for now:** inventory and COGS accounts are company-wide settings (not per item); receipts are simple purchases (supplier bills and payments come later); a receipt can be voided only while its stock is untouched.
+
 ## Users and access
 
 - **Sign-in.** Email and password. Passwords are hashed with argon2id (Node's built-in `crypto.argon2`). Sessions are stored in the database: the HttpOnly cookie holds a random token and only its SHA-256 hash is saved. Sessions last 30 days, are extended when used, and are revoked on sign-out.
@@ -62,12 +82,15 @@ Open the app and **register**. The first account on a fresh installation becomes
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001, 0004 = triggers, hand-written)
+drizzle/                  migrations (0001, 0004, 0006 = triggers, hand-written)
 src/lib/ledger/           ledger service: accounts, periods, entries, reports
 src/lib/invoicing/        customers, invoices (draft/issue/void), invoice settings
+src/lib/catalog/          products & services
+src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
+src/lib/features.ts       per-company optional modules
 src/lib/auth/             users, passwords, sessions, memberships
 src/lib/money.ts          exact decimal helpers
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
-src/app/actions/          server actions (ledger.ts, invoicing.ts, auth.ts; member.ts = asMember)
+src/app/actions/          server actions (ledger.ts, invoicing.ts, inventory.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
 ```

@@ -47,6 +47,7 @@ export async function setUpCompanyAction(_: ActionState, form: FormData): Promis
         baseCurrency: String(form.get("currency") ?? "USD"),
         years: [year, year + 1],
         ownerUserId: user.id,
+        inventory: form.get("inventory") === "on",
       }),
     );
   } catch (err) {

@@ -1,6 +1,12 @@
 import { Suspense, type ReactNode } from "react";
 import { Nav } from "@/components/nav";
 import { UserMenu } from "@/components/user-menu";
+import { navFeatures } from "@/lib/context";
+
+/** The links depend on the company's enabled modules, so they stream in. */
+async function CompanyNav() {
+  return <Nav features={await navFeatures()} />;
+}
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -10,7 +16,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <div className="text-lg font-semibold tracking-tight text-white">Ledger</div>
           <div className="text-xs text-slate-400">Double-entry accounting</div>
         </div>
-        <Nav />
+        <Suspense fallback={<Nav />}>
+          <CompanyNav />
+        </Suspense>
         <div className="mt-auto border-t border-slate-800 pt-4">
           {/* The signed-in user is request data, so it streams in. */}
           <Suspense fallback={<div className="h-14" />}>
@@ -22,7 +30,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="border-b border-slate-200 bg-slate-900 px-4 py-3 md:hidden print:hidden">
           <span className="font-semibold text-white">Ledger</span>
           <div className="mt-2 [&_nav]:flex-row [&_nav]:flex-wrap">
-            <Nav />
+            <Suspense fallback={<Nav />}>
+              <CompanyNav />
+            </Suspense>
           </div>
           <div className="mt-2">
             <Suspense fallback={null}>

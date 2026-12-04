@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
 import { findInvoiceForEntry } from "@/lib/invoicing";
+import { findStockDocumentForEntry } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
@@ -13,7 +14,10 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const invoice = await findInvoiceForEntry(db, companyId, id);
+  const [invoice, stockDoc] = await Promise.all([
+    findInvoiceForEntry(db, companyId, id),
+    findStockDocumentForEntry(db, companyId, id),
+  ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
   return (
@@ -60,6 +64,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             invoice {invoice.label}
           </Link>
           .{!e.reversalOf && invoice.status === "issued" && " To cancel it, void the invoice."}
+        </div>
+      )}
+      {stockDoc && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={stockDoc.href} className="font-medium underline">
+            {stockDoc.label}
+          </Link>
+          .{!e.reversalOf && stockDoc.hint && ` ${stockDoc.hint}`}
         </div>
       )}
       {e.reversalOf && (
@@ -149,7 +162,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

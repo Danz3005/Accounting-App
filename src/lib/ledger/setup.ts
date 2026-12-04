@@ -7,6 +7,16 @@ import { createFiscalYear } from "./periods";
 import { STARTER_CHART } from "./starter-chart";
 import { runTx } from "./tx";
 import { addOwner } from "@/lib/auth/members";
+import { enableInventory } from "@/lib/inventory/module";
+
+export interface SetupOptions {
+  name: string;
+  baseCurrency?: string;
+  years: number[];
+  ownerUserId?: number;
+  /** Turn on the optional inventory module straight away. */
+  inventory?: boolean;
+}
 
 /**
  * Creates a company with the starter chart of accounts and monthly periods
@@ -14,15 +24,12 @@ import { addOwner } from "@/lib/auth/members";
  */
 export function setUpCompany(
   db: Executor,
-  opts: { name: string; baseCurrency?: string; years: number[]; ownerUserId?: number },
+  opts: SetupOptions,
 ): Promise<Company> {
   return runTx(db, (tx) => setUpWithin(tx, opts));
 }
 
-async function setUpWithin(
-  db: Executor,
-  opts: { name: string; baseCurrency?: string; years: number[]; ownerUserId?: number },
-): Promise<Company> {
+async function setUpWithin(db: Executor, opts: SetupOptions): Promise<Company> {
   const company = await createCompany(db, { name: opts.name, baseCurrency: opts.baseCurrency });
   if (opts.ownerUserId) await addOwner(db, company.id, opts.ownerUserId);
   const idsByCode = new Map<string, number>();
@@ -40,7 +47,12 @@ async function setUpWithin(
   const settings = {
     receivableAccountId: idsByCode.get("1100") ?? null,
     salesTaxAccountId: idsByCode.get("2100") ?? null,
+    inventoryAccountId: idsByCode.get("1200") ?? null,
+    cogsAccountId: idsByCode.get("5010") ?? null,
+    adjustmentAccountId: idsByCode.get("5020") ?? null,
+    payableAccountId: idsByCode.get("2010") ?? null,
   };
   await db.update(companies).set(settings).where(eq(companies.id, company.id));
+  if (opts.inventory) await enableInventory(db, company.id, settings);
   return { ...company, ...settings };
 }

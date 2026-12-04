@@ -4,7 +4,7 @@ import { useActionState, useId, useMemo, useState } from "react";
 import { saveEntryAction } from "@/app/actions/ledger";
 import type { AccountType } from "@/db/schema";
 import { formatMoney, isValidAmount, money, normalizeAmountText, sum } from "@/lib/money";
-import { FormError } from "./action-form";
+import { FormError, submitWithoutReset } from "./action-form";
 import { btn, input, label } from "./ui";
 
 export interface AccountOption {
@@ -149,7 +149,7 @@ export function JournalEntryForm({
   }
 
   return (
-    <form action={action} className="space-y-6">
+    <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 

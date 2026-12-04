@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { inventoryContext } from "@/lib/context";
+import { getInventorySettings } from "@/lib/inventory";
+import { todayIso } from "@/lib/dates";
+import { AdjustmentForm } from "@/components/adjustment-form";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
+import { activeLocationOptions, offsetAccountOptions, stockItemOptions } from "../../form-data";
+
+export const metadata = { title: "New adjustment" };
+
+export default async function NewAdjustmentPage({ searchParams }: PageProps<"/inventory/adjustments/new">) {
+  const { db, companyId } = await inventoryContext();
+  const kind = (await searchParams).kind === "opening" ? "opening" : "adjustment";
+  const [locations, items, accounts, settings] = await Promise.all([
+    activeLocationOptions(db, companyId),
+    stockItemOptions(db, companyId),
+    offsetAccountOptions(db, companyId),
+    getInventorySettings(db, companyId),
+  ]);
+  const defaultOffset =
+    kind === "opening" ? (accounts.find((a) => a.type === "equity")?.id ?? null) : settings.adjustmentAccountId;
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/inventory/adjustments", label: "Stock adjustments" }}
+        title={kind === "opening" ? "Opening stock" : "New stock adjustment"}
+        subtitle={
+          kind === "opening"
+            ? "Record the stock you already hold when you start using inventory."
+            : "Record stock that was lost, damaged or found. To correct quantities after counting, use Stock count."
+        }
+      />
+      {items.length === 0 ? (
+        <Card>
+          <EmptyState title="Add a stocked item first">
+            <Link href="/items/new" className="font-medium text-slate-900 underline">
+              Create an item with “Track stock” ticked
+            </Link>
+          </EmptyState>
+        </Card>
+      ) : (
+        <AdjustmentForm
+          key={kind}
+          kind={kind}
+          locations={locations}
+          items={items}
+          accounts={accounts}
+          defaultOffsetAccountId={defaultOffset}
+          defaultDate={todayIso()}
+        />
+      )}
+    </>
+  );
+}

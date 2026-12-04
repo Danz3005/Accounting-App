@@ -10,11 +10,11 @@ import { invoiceFormData } from "../../form-data";
 export const metadata = { title: "Edit invoice" };
 
 export default async function EditInvoicePage({ params }: PageProps<"/invoices/[id]/edit">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, inventory } = await ledgerContext();
   const id = parseId((await params).id);
   const inv = await orNotFound(getInvoice(db, companyId, id));
   if (inv.status !== "draft") redirect(`/invoices/${id}`);
-  const data = await invoiceFormData(db, companyId);
+  const data = await invoiceFormData(db, companyId, inventory);
   // Keep the current customer selectable even if it was made inactive since.
   const customers = data.customers.some((c) => c.id === inv.customer.id)
     ? data.customers
@@ -34,7 +34,9 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
           dueDate: inv.dueDate,
           reference: inv.reference ?? "",
           notes: inv.notes ?? "",
+          locationId: inv.location?.id ?? null,
           lines: inv.lines.map((l) => ({
+            itemId: l.itemId,
             description: l.description,
             quantity: l.quantity,
             unitPrice: l.unitPrice,

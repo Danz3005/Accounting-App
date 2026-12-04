@@ -7,6 +7,8 @@ export type LedgerErrorCode =
   | "ACCOUNT_INVALID"
   | "ALREADY_REVERSED"
   | "CONFLICT"
+  | "FEATURE_DISABLED"
+  | "INSUFFICIENT_STOCK"
   | "DB_RULE";
 
 /** An expected business-rule failure. Its message is safe to show to users. */
@@ -55,6 +57,12 @@ export function translateDbError(err: unknown): never {
       }
       if (msg.includes("accounts_company_code_uq")) {
         throw new LedgerError("CONFLICT", "An account with this code already exists.");
+      }
+      if (msg.includes("items_company_sku_uq")) {
+        throw new LedgerError("CONFLICT", "Another item already uses this SKU.");
+      }
+      if (msg.includes("locations_company_code_uq")) {
+        throw new LedgerError("CONFLICT", "Another location already uses this code.");
       }
       throw new LedgerError("CONFLICT", "A record with these values already exists.");
     }

@@ -33,6 +33,7 @@ export const STARTER_CHART: Array<{
 
   { code: "5000", name: "Expenses", type: "expense", header: true },
   { code: "5010", name: "Cost of Goods Sold", type: "expense", parent: "5000" },
+  { code: "5020", name: "Inventory Adjustments", type: "expense", parent: "5000" },
   { code: "5100", name: "Rent Expense", type: "expense", parent: "5000" },
   { code: "5200", name: "Salaries and Wages", type: "expense", parent: "5000" },
   { code: "5300", name: "Utilities", type: "expense", parent: "5000" },

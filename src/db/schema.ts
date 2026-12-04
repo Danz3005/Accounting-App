@@ -95,8 +95,43 @@ export const companies = mysqlTable("companies", {
   salesTaxAccountId: idRef("sales_tax_account_id").references((): AnyMySqlColumn => accounts.id, {
     onDelete: "restrict",
   }),
+  /** Inventory settings (used when the inventory feature is on). */
+  inventoryAccountId: idRef("inventory_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
+  cogsAccountId: idRef("cogs_account_id").references((): AnyMySqlColumn => accounts.id, { onDelete: "restrict" }),
+  adjustmentAccountId: idRef("adjustment_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
+  payableAccountId: idRef("payable_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
+  /** Next gapless numbers for stock documents. */
+  nextReceiptNumber: int("next_receipt_number", { unsigned: true }).notNull().default(1),
+  nextAdjustmentNumber: int("next_adjustment_number", { unsigned: true }).notNull().default(1),
+  nextTransferNumber: int("next_transfer_number", { unsigned: true }).notNull().default(1),
   createdAt: createdAt(),
 });
+
+/**
+ * Optional modules a company has switched on (e.g. inventory). A row means
+ * enabled; switching off deletes it (the audit log keeps the history).
+ */
+export const FEATURES = ["inventory"] as const;
+export type Feature = (typeof FEATURES)[number];
+
+export const companyFeatures = mysqlTable(
+  "company_features",
+  {
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    feature: mysqlEnum("feature", FEATURES).notNull(),
+    enabledAt: createdAt(),
+    enabledBy: idRef("enabled_by").references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.feature] })],
+);
 
 /** Who can access which company's books. */
 export const companyMembers = mysqlTable(
@@ -131,6 +166,11 @@ export const accounts = mysqlTable(
     /** Header (summary) accounts group others and cannot receive postings. */
     isPostable: boolean("is_postable").notNull().default(true),
     isActive: boolean("is_active").notNull().default(true),
+    /**
+     * Control accounts (e.g. Inventory while the inventory feature is on) are
+     * fed only by their sub-ledger documents, never by manual journal entries.
+     */
+    isControl: boolean("is_control").notNull().default(false),
     description: varchar("description", { length: 500 }),
     createdAt: createdAt(),
   },
@@ -286,6 +326,8 @@ export const invoices = mysqlTable(
     dueDate: date("due_date", { mode: "string" }).notNull(),
     reference: varchar("reference", { length: 100 }),
     notes: varchar("notes", { length: 2000 }),
+    /** Where stocked items ship from (inventory feature only). */
+    locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
     /** Stored totals (recomputed from the lines on every save). */
     subtotal: money("subtotal"),
     taxTotal: money("tax_total"),
@@ -338,6 +380,8 @@ export const invoiceLines = mysqlTable(
     revenueAccountId: idRef("revenue_account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "restrict" }),
+    /** The catalog item this line sells, if any. */
+    itemId: idRef("item_id").references((): AnyMySqlColumn => items.id, { onDelete: "restrict" }),
   },
   (t) => [
     uniqueIndex("invoice_lines_invoice_line_uq").on(t.invoiceId, t.lineNo),
@@ -371,6 +415,325 @@ export const auditLog = mysqlTable(
   (t) => [index("audit_log_entity_idx").on(t.companyId, t.entityType, t.entityId)],
 );
 
+// ---------------------------------------------------------------------------
+// Products & services catalog (every company) and inventory (optional).
+// Stock moves are the immutable quantity ledger. A database trigger applies
+// each move to the cached quantities and value on items and item_stock, and
+// refuses to let either go negative. Every move that changes value posts a
+// journal entry in the same transaction, so the Inventory account always
+// equals the value of stock on hand.
+// ---------------------------------------------------------------------------
+const qty = (name: string) => decimal(name, { precision: 19, scale: 4, mode: "string" });
+
+export const items = mysqlTable(
+  "items",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    sku: varchar("sku", { length: 50 }),
+    name: varchar("name", { length: 200 }).notNull(),
+    description: varchar("description", { length: 500 }),
+    unit: varchar("unit", { length: 20 }).notNull().default("each"),
+    salePrice: qty("sale_price").notNull().default("0.0000"),
+    /** Percent, e.g. 12.0000 for 12%. */
+    taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    revenueAccountId: idRef("revenue_account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    /** Stocked item (inventory feature). False for services and non-stock products. */
+    trackStock: boolean("track_stock").notNull().default(false),
+    reorderLevel: qty("reorder_level"),
+    /** Cached by the stock_moves trigger. Average cost = value / quantity. */
+    quantityOnHand: qty("quantity_on_hand").notNull().default("0.0000"),
+    inventoryValue: money("inventory_value"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("items_company_sku_uq").on(t.companyId, t.sku),
+    index("items_company_name_idx").on(t.companyId, t.name),
+    check(
+      "items_stock_chk",
+      sql`${t.quantityOnHand} >= 0 AND ${t.inventoryValue} >= 0 AND (${t.quantityOnHand} > 0 OR ${t.inventoryValue} = 0)
+        AND (${t.trackStock} = 1 OR ${t.quantityOnHand} = 0) AND ${t.salePrice} >= 0
+        AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100`,
+    ),
+  ],
+);
+
+export const locations = mysqlTable(
+  "locations",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    code: varchar("code", { length: 20 }).notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("locations_company_code_uq").on(t.companyId, t.code)],
+);
+
+/** Quantity of each item at each location. Cached by the stock_moves trigger. */
+export const itemStock = mysqlTable(
+  "item_stock",
+  {
+    itemId: idRef("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "restrict" }),
+    locationId: idRef("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    quantity: qty("quantity").notNull().default("0.0000"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.locationId] }),
+    index("item_stock_location_idx").on(t.locationId),
+    check("item_stock_qty_chk", sql`${t.quantity} >= 0`),
+  ],
+);
+
+export const suppliers = mysqlTable(
+  "suppliers",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    email: varchar("email", { length: 254 }),
+    phone: varchar("phone", { length: 50 }),
+    address: varchar("address", { length: 1000 }),
+    taxId: varchar("tax_id", { length: 50 }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("suppliers_company_name_idx").on(t.companyId, t.name)],
+);
+
+export const RECEIPT_STATUSES = ["draft", "posted", "void"] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
+
+/** Stock received from a supplier: Dr Inventory / Cr payable (or cash). */
+export const stockReceipts = mysqlTable(
+  "stock_receipts",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    receiptNumber: int("receipt_number", { unsigned: true }),
+    status: mysqlEnum("status", RECEIPT_STATUSES).notNull().default("draft"),
+    supplierId: idRef("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "restrict" }),
+    locationId: idRef("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    receiptDate: date("receipt_date", { mode: "string" }).notNull(),
+    /** The supplier's invoice or delivery note number. */
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    /** Credited on posting: Accounts Payable, or a cash/bank account if paid now. */
+    creditAccountId: idRef("credit_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    total: money("total"),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    postedAt: datetime("posted_at", { mode: "date", fsp: 3 }),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    postedBy: idRef("posted_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("stock_receipts_company_number_uq").on(t.companyId, t.receiptNumber),
+    index("stock_receipts_company_status_idx").on(t.companyId, t.status),
+    check(
+      "stock_receipts_status_chk",
+      sql`(${t.status} = 'draft' AND ${t.receiptNumber} IS NULL AND ${t.journalEntryId} IS NULL)
+        OR (${t.status} = 'posted' AND ${t.receiptNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NULL)
+        OR (${t.status} = 'void' AND ${t.receiptNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+    check("stock_receipts_total_chk", sql`${t.total} >= 0`),
+  ],
+);
+
+export const stockReceiptLines = mysqlTable(
+  "stock_receipt_lines",
+  {
+    id: pk(),
+    receiptId: idRef("receipt_id")
+      .notNull()
+      .references(() => stockReceipts.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    itemId: idRef("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "restrict" }),
+    quantity: qty("quantity").notNull(),
+    unitCost: qty("unit_cost").notNull(),
+    /** quantity x unit cost, rounded to cents. */
+    amount: money("amount"),
+  },
+  (t) => [
+    uniqueIndex("stock_receipt_lines_line_uq").on(t.receiptId, t.lineNo),
+    check(
+      "stock_receipt_lines_values_chk",
+      sql`${t.quantity} > 0 AND ${t.unitCost} >= 0 AND ${t.amount} >= 0`,
+    ),
+  ],
+);
+
+export const ADJUSTMENT_KINDS = ["adjustment", "count", "opening"] as const;
+export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
+
+/**
+ * Quantity corrections (damage, shrinkage, stock counts, opening stock).
+ * Posted when saved; a mistake is corrected by another adjustment.
+ * offset_account_id NULL means the value is already in the ledger (opening
+ * stock for books that recorded inventory by hand), so no entry is posted.
+ */
+export const stockAdjustments = mysqlTable(
+  "stock_adjustments",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    adjustmentNumber: int("adjustment_number", { unsigned: true }).notNull(),
+    kind: mysqlEnum("kind", ADJUSTMENT_KINDS).notNull().default("adjustment"),
+    locationId: idRef("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    adjustmentDate: date("adjustment_date", { mode: "string" }).notNull(),
+    reason: varchar("reason", { length: 500 }).notNull(),
+    offsetAccountId: idRef("offset_account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    /** Net change in inventory value (positive = increase). */
+    valueChange: money("value_change"),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("stock_adjustments_company_number_uq").on(t.companyId, t.adjustmentNumber)],
+);
+
+export const stockAdjustmentLines = mysqlTable(
+  "stock_adjustment_lines",
+  {
+    id: pk(),
+    adjustmentId: idRef("adjustment_id")
+      .notNull()
+      .references(() => stockAdjustments.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    itemId: idRef("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "restrict" }),
+    /** Signed: positive adds stock, negative removes it. */
+    quantity: qty("quantity").notNull(),
+    /** Signed value change, at average cost for removals. */
+    value: money("value"),
+    /** For a stock count: the quantity the system expected and the quantity counted. */
+    expectedQuantity: qty("expected_quantity"),
+    countedQuantity: qty("counted_quantity"),
+  },
+  (t) => [
+    uniqueIndex("stock_adjustment_lines_line_uq").on(t.adjustmentId, t.lineNo),
+    check("stock_adjustment_lines_qty_chk", sql`${t.quantity} <> 0`),
+  ],
+);
+
+/** Moves quantity between locations. No journal entry: the value stays in Inventory. */
+export const stockTransfers = mysqlTable(
+  "stock_transfers",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    transferNumber: int("transfer_number", { unsigned: true }).notNull(),
+    fromLocationId: idRef("from_location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    toLocationId: idRef("to_location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    transferDate: date("transfer_date", { mode: "string" }).notNull(),
+    notes: varchar("notes", { length: 500 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("stock_transfers_company_number_uq").on(t.companyId, t.transferNumber),
+    check("stock_transfers_locations_chk", sql`${t.fromLocationId} <> ${t.toLocationId}`),
+  ],
+);
+
+export const stockTransferLines = mysqlTable(
+  "stock_transfer_lines",
+  {
+    id: pk(),
+    transferId: idRef("transfer_id")
+      .notNull()
+      .references(() => stockTransfers.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    itemId: idRef("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "restrict" }),
+    quantity: qty("quantity").notNull(),
+  },
+  (t) => [
+    uniqueIndex("stock_transfer_lines_line_uq").on(t.transferId, t.lineNo),
+    check("stock_transfer_lines_qty_chk", sql`${t.quantity} > 0`),
+  ],
+);
+
+export const STOCK_MOVE_KINDS = ["receipt", "receipt_void", "sale", "sale_void", "adjustment", "transfer_out", "transfer_in"] as const;
+export type StockMoveKind = (typeof STOCK_MOVE_KINDS)[number];
+
+/** The immutable quantity ledger. Never updated or deleted. */
+export const stockMoves = mysqlTable(
+  "stock_moves",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    itemId: idRef("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "restrict" }),
+    locationId: idRef("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    moveDate: date("move_date", { mode: "string" }).notNull(),
+    kind: mysqlEnum("kind", STOCK_MOVE_KINDS).notNull(),
+    /** Signed: positive in, negative out. */
+    quantity: qty("quantity").notNull(),
+    /** Signed change in inventory value. Zero for transfers. */
+    value: money("value"),
+    receiptId: idRef("receipt_id").references(() => stockReceipts.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+    adjustmentId: idRef("adjustment_id").references(() => stockAdjustments.id, { onDelete: "restrict" }),
+    transferId: idRef("transfer_id").references(() => stockTransfers.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("stock_moves_item_idx").on(t.itemId, t.id),
+    index("stock_moves_company_date_idx").on(t.companyId, t.moveDate),
+    index("stock_moves_invoice_idx").on(t.invoiceId),
+    index("stock_moves_receipt_idx").on(t.receiptId),
+    check("stock_moves_qty_chk", sql`${t.quantity} <> 0`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type CompanyMember = typeof companyMembers.$inferSelect;
@@ -382,3 +745,10 @@ export type JournalLine = typeof journalLines.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Invoice = typeof invoices.$inferSelect;
 export type InvoiceLine = typeof invoiceLines.$inferSelect;
+export type Item = typeof items.$inferSelect;
+export type Location = typeof locations.$inferSelect;
+export type Supplier = typeof suppliers.$inferSelect;
+export type StockReceipt = typeof stockReceipts.$inferSelect;
+export type StockAdjustment = typeof stockAdjustments.$inferSelect;
+export type StockTransfer = typeof stockTransfers.$inferSelect;
+export type StockMove = typeof stockMoves.$inferSelect;

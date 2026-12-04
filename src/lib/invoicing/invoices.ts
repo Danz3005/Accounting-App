@@ -7,11 +7,19 @@ import {
   customers,
   invoiceLines,
   invoices,
+  items,
   journalEntries,
+  locations,
+  stockMoves,
   users,
   type InvoiceStatus,
 } from "@/db/schema";
+import type Decimal from "decimal.js";
 import { isIsoDate } from "@/lib/dates";
+import { hasFeature } from "@/lib/features";
+import { costOut } from "@/lib/inventory/costing";
+import { assertActiveLocation } from "@/lib/inventory/locations";
+import { formatQty, insertMoves, loadStockItems, StockLedger, stockAt } from "@/lib/inventory/moves";
 import { money, toDbAmount } from "@/lib/money";
 import { currentActor, writeAudit } from "@/lib/ledger/audit";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
@@ -29,6 +37,8 @@ const lineInput = z.object({
   unitPrice: z.union([z.string(), z.number()]).nullish(),
   taxRate: z.union([z.string(), z.number()]).nullish(),
   revenueAccountId: z.coerce.number().int().nonnegative().nullish(),
+  /** A catalog item (product or service), optional. */
+  itemId: z.coerce.number().int().nonnegative().nullish(),
 });
 
 const invoiceInput = z
@@ -38,6 +48,8 @@ const invoiceInput = z
     dueDate: z.string().refine(isIsoDate, "Enter a valid due date"),
     reference: z.string().trim().max(100).nullish(),
     notes: z.string().trim().max(2000).nullish(),
+    /** Where stocked items ship from (inventory feature). */
+    locationId: z.coerce.number().int().nonnegative().nullish(),
     lines: z.array(lineInput).max(200, "An invoice can have at most 200 lines"),
   })
   .refine((v) => v.dueDate >= v.issueDate, { message: "The due date cannot be before the issue date" });
@@ -54,6 +66,7 @@ export interface NormalizedInvoiceLine {
   amount: string;
   taxAmount: string;
   revenueAccountId: number;
+  itemId: number | null;
 }
 
 export interface NormalizedInvoice {
@@ -62,6 +75,7 @@ export interface NormalizedInvoice {
   dueDate: string;
   reference: string | null;
   notes: string | null;
+  locationId: number | null;
   lines: NormalizedInvoiceLine[];
   subtotal: string;
   taxTotal: string;
@@ -112,6 +126,7 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
       amount: toDbAmount(amount),
       taxAmount: toDbAmount(taxAmount),
       revenueAccountId: l.revenueAccountId!,
+      itemId: l.itemId || null,
     });
   });
 
@@ -127,6 +142,7 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
     dueDate: data.dueDate,
     reference: data.reference || null,
     notes: data.notes || null,
+    locationId: data.locationId || null,
     lines,
     subtotal: toDbAmount(totals.subtotal),
     taxTotal: toDbAmount(totals.taxTotal),
@@ -175,9 +191,98 @@ async function assertRevenueAccounts(tx: Tx, companyId: number, accountIds: numb
   }
 }
 
+/** Catalog items on the lines must be active items of this company. */
+async function assertItems(tx: Tx, companyId: number, itemIds: Array<number | null>) {
+  const ids = [...new Set(itemIds.filter((v): v is number => v !== null))];
+  if (ids.length === 0) return;
+  const rows = await tx
+    .select({ id: items.id, name: items.name, isActive: items.isActive })
+    .from(items)
+    .where(and(eq(items.companyId, companyId), inArray(items.id, ids)));
+  for (const id of ids) {
+    const item = rows.find((r) => r.id === id);
+    if (!item) throw new LedgerError("VALIDATION", `Item ${id} does not exist in this company.`);
+    if (!item.isActive) throw new LedgerError("VALIDATION", `${item.name} is inactive.`);
+  }
+}
+
+/** The ship-from location matters only with inventory on; otherwise it is dropped. */
+async function resolveLocation(tx: Tx, companyId: number, locationId: number | null): Promise<number | null> {
+  if (!(await hasFeature(tx, companyId, "inventory"))) return null;
+  if (!locationId) return null;
+  return (await assertActiveLocation(tx, companyId, locationId)).id;
+}
+
 async function replaceLines(tx: Tx, invoiceId: number, lines: NormalizedInvoiceLine[]) {
   await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
   await tx.insert(invoiceLines).values(lines.map((l) => ({ invoiceId, ...l })));
+}
+
+/**
+ * With inventory on, prices the stocked lines at weighted-average cost and
+ * checks there is enough stock at the ship-from location. Returns null when
+ * no line sells stocked goods (or inventory is off).
+ */
+async function costStockLines(
+  tx: Tx,
+  companyId: number,
+  company: { inventoryAccountId: number | null; cogsAccountId: number | null },
+  locationId: number | null,
+  lines: Array<{ itemId: number | null; quantity: string }>,
+) {
+  if (!(await hasFeature(tx, companyId, "inventory"))) return null;
+  const withItems = lines.map((l, i) => ({ ...l, row: i })).filter((l) => l.itemId !== null);
+  if (withItems.length === 0) return null;
+  const tracked = await tx
+    .select()
+    .from(items)
+    .where(and(eq(items.companyId, companyId), inArray(items.id, withItems.map((l) => l.itemId!)), eq(items.trackStock, true)));
+  const stockLines = withItems.filter((l) => tracked.some((t) => t.id === l.itemId));
+  if (stockLines.length === 0) return null;
+  if (!company.inventoryAccountId || !company.cogsAccountId) {
+    throw new LedgerError("VALIDATION", "Finish Inventory settings (inventory and COGS accounts) first.");
+  }
+  if (!locationId) throw new LedgerError("VALIDATION", "Choose where the goods ship from.");
+  const location = await assertActiveLocation(tx, companyId, locationId);
+  const itemsById = await loadStockItems(
+    tx,
+    companyId,
+    stockLines.map((l) => l.itemId!),
+  );
+  const available = await stockAt(
+    tx,
+    locationId,
+    stockLines.map((l) => l.itemId!),
+  );
+  const ledger = new StockLedger(itemsById);
+  const lineErrors: Record<number, string> = {};
+  const moves: Array<{ itemId: number; locationId: number; quantity: Decimal; value: Decimal }> = [];
+  for (const l of stockLines) {
+    const item = itemsById.get(l.itemId!)!;
+    const qty = money(l.quantity);
+    const here = available.get(item.id)!;
+    if (qty.gt(here)) {
+      lineErrors[l.row] = `Only ${formatQty(here)} ${item.unit} of ${item.name} in stock at ${location.name}`;
+      continue;
+    }
+    const cost = costOut(ledger.onHand(item.id), ledger.valueOf(item.id), qty);
+    ledger.apply(item.id, qty.neg(), cost.neg());
+    available.set(item.id, here.minus(qty));
+    moves.push({ itemId: item.id, locationId, quantity: qty.neg(), value: cost.neg() });
+  }
+  if (Object.keys(lineErrors).length) {
+    throw new LedgerError(
+      "INSUFFICIENT_STOCK",
+      `Not enough stock at ${location.name} to issue this invoice. Receive more stock or ship from another location.`,
+      { lineErrors },
+    );
+  }
+  return {
+    moves,
+    cogs: moves.reduce((s, m) => s.minus(m.value), money(0)),
+    inventoryAccountId: company.inventoryAccountId,
+    cogsAccountId: company.cogsAccountId,
+  };
 }
 
 /**
@@ -219,6 +324,7 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
   // One credit per revenue account, in the order the accounts first appear.
   const revenue = new Map<number, ReturnType<typeof money>>();
   for (const l of lines) revenue.set(l.revenueAccountId, (revenue.get(l.revenueAccountId) ?? money(0)).plus(l.amount));
+  const stock = await costStockLines(tx, companyId, company, invoice.locationId, lines);
   const entryLines = [
     { accountId: company.receivableAccountId, debit: toDbAmount(totals.total), memo: customer.name.slice(0, 500) },
     ...[...revenue]
@@ -226,6 +332,13 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
       .map(([accountId, amount]) => ({ accountId, credit: toDbAmount(amount), memo: label })),
     ...(totals.taxTotal.gt(0)
       ? [{ accountId: company.salesTaxAccountId!, credit: toDbAmount(totals.taxTotal), memo: `Sales tax ${label}` }]
+      : []),
+    // Perpetual inventory: the cost of the goods sold leaves Inventory in the same entry.
+    ...(stock && stock.cogs.gt(0)
+      ? [
+          { accountId: stock.cogsAccountId, debit: toDbAmount(stock.cogs), memo: `Cost of goods sold ${label}` },
+          { accountId: stock.inventoryAccountId, credit: toDbAmount(stock.cogs), memo: label },
+        ]
       : []),
   ];
 
@@ -238,8 +351,16 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
       reference: label,
       lines: entryLines,
     },
-    { post: true },
+    { post: true, allowControl: Boolean(stock) },
   );
+  if (stock) {
+    await insertMoves(
+      tx,
+      companyId,
+      invoice.issueDate,
+      stock.moves.map((m) => ({ ...m, kind: "sale" as const, invoiceId, journalEntryId: entry.id })),
+    );
+  }
 
   await tx
     .update(invoices)
@@ -284,10 +405,17 @@ export async function createInvoice(
       companyId,
       data.lines.map((l) => l.revenueAccountId),
     );
+    await assertItems(
+      tx,
+      companyId,
+      data.lines.map((l) => l.itemId),
+    );
+    const locationId = await resolveLocation(tx, companyId, data.locationId);
     const [{ id }] = await tx
       .insert(invoices)
       .values({
         companyId,
+        locationId,
         customerId: data.customerId,
         status: "draft",
         issueDate: data.issueDate,
@@ -335,9 +463,15 @@ export async function updateInvoiceDraft(
       companyId,
       data.lines.map((l) => l.revenueAccountId),
     );
+    await assertItems(
+      tx,
+      companyId,
+      data.lines.map((l) => l.itemId),
+    );
     await tx
       .update(invoices)
       .set({
+        locationId: await resolveLocation(tx, companyId, data.locationId),
         customerId: data.customerId,
         issueDate: data.issueDate,
         dueDate: data.dueDate,
@@ -406,11 +540,33 @@ export async function voidInvoice(
       throw new LedgerError("VALIDATION", "The void date cannot be before the invoice's issue date.");
     }
     const label = formatInvoiceNumber(invoice.invoiceNumber);
+    const sold = await tx
+      .select()
+      .from(stockMoves)
+      .where(and(eq(stockMoves.invoiceId, invoiceId), eq(stockMoves.kind, "sale")));
+    if (sold.length && !(await hasFeature(tx, companyId, "inventory"))) {
+      throw new LedgerError("FEATURE_DISABLED", "This invoice sold stock. Turn Inventory back on to void it.");
+    }
     const reversal = await reverseEntry(tx, companyId, invoice.journalEntryId!, {
       date: opts.date,
       description: `Void of invoice ${label}`,
-      allowInvoiceEntry: true,
+      fromDocument: true,
     });
+    // The goods come back at exactly the cost they left at, matching the reversal.
+    await insertMoves(
+      tx,
+      companyId,
+      opts.date,
+      sold.map((m) => ({
+        itemId: m.itemId,
+        locationId: m.locationId,
+        quantity: money(m.quantity).neg(),
+        value: money(m.value).neg(),
+        kind: "sale_void" as const,
+        invoiceId,
+        journalEntryId: reversal.id,
+      })),
+    );
     await tx
       .update(invoices)
       .set({ status: "void", voidEntryId: reversal.id, voidedAt: new Date() })
@@ -458,6 +614,10 @@ export interface InvoiceDetail {
   };
   journalEntry: { id: number; entryNumber: number | null } | null;
   voidEntry: { id: number; entryNumber: number | null } | null;
+  /** Ship-from location (inventory feature). */
+  location: { id: number; name: string } | null;
+  /** Cost of the stocked goods sold, when the invoice moved stock. */
+  costOfGoods: string | null;
   createdBy: string | null;
   issuedBy: string | null;
   lines: Array<{
@@ -472,6 +632,9 @@ export interface InvoiceDetail {
     revenueAccountId: number;
     accountCode: string;
     accountName: string;
+    itemId: number | null;
+    itemName: string | null;
+    sku: string | null;
   }>;
 }
 
@@ -499,9 +662,13 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
       revenueAccountId: invoiceLines.revenueAccountId,
       accountCode: accounts.code,
       accountName: accounts.name,
+      itemId: invoiceLines.itemId,
+      itemName: items.name,
+      sku: items.sku,
     })
     .from(invoiceLines)
     .innerJoin(accounts, eq(accounts.id, invoiceLines.revenueAccountId))
+    .leftJoin(items, eq(items.id, invoiceLines.itemId))
     .where(eq(invoiceLines.invoiceId, invoiceId))
     .orderBy(asc(invoiceLines.lineNo));
 
@@ -517,6 +684,13 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
     : [];
   const entry = (id: number | null) => entries.find((e) => e.id === id) ?? null;
+  const [location] = inv.locationId
+    ? await db.select({ id: locations.id, name: locations.name }).from(locations).where(eq(locations.id, inv.locationId))
+    : [];
+  const [cogs] = await db
+    .select({ n: sql<string>`COUNT(*)`, total: sql<string>`COALESCE(-SUM(${stockMoves.value}), 0)` })
+    .from(stockMoves)
+    .where(and(eq(stockMoves.invoiceId, invoiceId), eq(stockMoves.kind, "sale")));
   const person = (id: number | null) => people.find((p) => p.id === id)?.name ?? null;
 
   return {
@@ -547,6 +721,8 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     },
     journalEntry: entry(inv.journalEntryId),
     voidEntry: entry(inv.voidEntryId),
+    location: location ?? null,
+    costOfGoods: Number(cogs.n) > 0 ? toDbAmount(money(cogs.total)) : null,
     createdBy: person(inv.createdBy),
     issuedBy: person(inv.issuedBy),
     lines,

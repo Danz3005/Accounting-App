@@ -2,17 +2,19 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { accountBalances, listEntries, ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
 import { ACCOUNT_TYPES } from "@/db/schema";
+import { inventorySummary } from "@/lib/inventory";
 import { money, sum } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export default async function DashboardPage() {
-  const { db, company, companyId } = await ledgerContext();
-  const [balances, recent, drafts, tb] = await Promise.all([
+  const { db, company, companyId, inventory } = await ledgerContext();
+  const [balances, recent, drafts, tb, stock] = await Promise.all([
     accountBalances(db, companyId),
     listEntries(db, companyId, { limit: 8 }),
     listEntries(db, companyId, { status: "draft", limit: 1000 }),
     trialBalance(db, companyId),
+    inventory ? inventorySummary(db, companyId) : Promise.resolve(null),
   ]);
 
   const byType = Object.fromEntries(
@@ -54,6 +56,29 @@ export default async function DashboardPage() {
           <Badge tone="green">Trial balance in balance</Badge>
         ) : (
           <Badge tone="red">Trial balance out of balance</Badge>
+        )}
+        {stock && (
+          <>
+            <Link href="/inventory">
+              <Badge tone="slate">
+                Stock value <Amount value={stock.value} className="ml-1" />
+              </Badge>
+            </Link>
+            {stock.lowStock > 0 && (
+              <Link href="/inventory?low=1">
+                <Badge tone="amber">
+                  {stock.lowStock} item{stock.lowStock === 1 ? "" : "s"} below reorder level
+                </Badge>
+              </Link>
+            )}
+            <Link href="/reports/inventory-valuation">
+              {stock.reconciled ? (
+                <Badge tone="green">Stock matches the ledger</Badge>
+              ) : (
+                <Badge tone="red">Stock does not match the ledger</Badge>
+              )}
+            </Link>
+          </>
         )}
         {drafts.length > 0 && (
           <Link href="/journal?status=draft">

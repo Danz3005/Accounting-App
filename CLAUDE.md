@@ -14,6 +14,14 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Line amount = qty x price, tax = amount x rate, each rounded half up to cents (`calc.ts`, shared with the browser form). Totals are sums of rounded lines.
 - Triggers in `drizzle/0004_invoice_triggers.sql` duplicate these rules.
 
+## Optional modules and inventory (`src/lib/features.ts`, `src/lib/inventory`, `src/lib/catalog`)
+- Modules are per company: a `company_features` row means on. The app must work fully with every module off (service firms, non-profits...). Inventory pages use `inventoryContext()` (404 when off); services call `requireFeature`. The product & service catalog (`items`) is for everyone; `track_stock` items need inventory.
+- Perpetual, weighted-average inventory. Stock value and quantity are per item (company-wide); quantity is also kept per location. Out = value x qty / on hand, rounded half up to cents; the last unit takes the remaining value. Transfers move quantity only and post nothing.
+- Every stock change is an immutable `stock_moves` row inserted in the same transaction as its journal entry. Trigger `stock_moves_bi` is the only writer of the `items` / `item_stock` caches and refuses negative stock. Never update caches directly.
+- The inventory account is a control account (`accounts.is_control`): manual entries can't use it; only documents pass `allowControl`. A document's entry (invoice, receipt, adjustment) is reversed only through that document (`reverseEntry` refuses otherwise; void receipts only while their stock is untouched).
+- Issuing an invoice with stocked lines checks stock at its ship-from location (blocks oversell) and adds Dr COGS / Cr Inventory to the same entry. Stock documents (incl. transfers) need an open period. RCV/ADJ/TRF numbers are gapless on `companies`.
+- The valuation report must always reconcile to the inventory GL balance. Triggers in `drizzle/0006_inventory_triggers.sql` duplicate these rules.
+
 ## Auth rules
 - Every page reads ledger data through `ledgerContext()` (session + membership). Every server action re-checks the session and membership (`asMember` in `src/app/actions/member.ts`) and runs inside `runAs(actor)`, so audit rows and journal entries record the user.
 - Never select `users.password_hash` outside `src/lib/auth`. Login errors stay generic (no user enumeration).
@@ -23,3 +31,4 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - `npm test` (Vitest, uses the `accounting_test` DB), `npm run typecheck`, `npm run lint`, `npm run build`
 - `npm run db:up | db:migrate | db:seed | db:generate`. `npm run db:seed-e2e` seeds a demo user and company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
 - Next.js 16 with Cache Components: pages read the DB via `ledgerContext()` (calls `connection()`), and each route folder has a `loading.tsx` Suspense boundary.
+- Forms with controlled fields submit through `submitWithoutReset(action)` (`src/components/action-form.tsx`), not `<form action>`, so React's post-action reset doesn't blank their selects.

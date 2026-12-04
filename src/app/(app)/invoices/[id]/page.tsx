@@ -94,6 +94,31 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             )}
           </div>
         )}
+        {(inv.location || inv.costOfGoods) && (
+          <div className="mb-4 flex flex-wrap gap-x-8 gap-y-1 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+            {inv.location && (
+              <span>
+                <span className="text-slate-500">Ships from</span> {inv.location.name}
+              </span>
+            )}
+            {inv.costOfGoods && (
+              <>
+                <span>
+                  <span className="text-slate-500">Cost of goods sold</span>{" "}
+                  <span className="tabular-nums">{formatMoney(inv.costOfGoods)}</span>
+                </span>
+                <span>
+                  <span className="text-slate-500">Gross margin</span>{" "}
+                  <span className="tabular-nums">
+                    {formatMoney(money(inv.subtotal).minus(inv.costOfGoods))}
+                    {money(inv.subtotal).gt(0) &&
+                      ` (${money(inv.subtotal).minus(inv.costOfGoods).div(inv.subtotal).times(100).toFixed(1)}%)`}
+                  </span>
+                </span>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* The invoice document: this is what prints. */}

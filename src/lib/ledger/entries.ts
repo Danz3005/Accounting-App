@@ -1,7 +1,17 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
-import { accounts, companies, invoices, journalEntries, journalLines, users, type EntryStatus } from "@/db/schema";
+import {
+  accounts,
+  companies,
+  invoices,
+  journalEntries,
+  journalLines,
+  stockAdjustments,
+  stockReceipts,
+  users,
+  type EntryStatus,
+} from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
 import { money, parseAmount, sum, toDbAmount } from "@/lib/money";
 import { currentActor, writeAudit } from "./audit";
@@ -152,6 +162,25 @@ async function assertAccountsUsable(tx: Tx, companyId: number, accountIds: numbe
   }
 }
 
+/**
+ * Control accounts (e.g. Inventory) are fed only by their documents
+ * (receipts, invoices, adjustments), never by manual journal entries.
+ */
+async function assertNoControlAccounts(tx: Tx, companyId: number, accountIds: number[]) {
+  const ids = [...new Set(accountIds)];
+  if (ids.length === 0) return;
+  const [control] = await tx
+    .select({ code: accounts.code, name: accounts.name })
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), inArray(accounts.id, ids), eq(accounts.isControl, true)));
+  if (control) {
+    throw new LedgerError(
+      "ACCOUNT_INVALID",
+      `${control.code} ${control.name} is a control account kept by the inventory module. Use stock receipts, adjustments or invoices instead of a manual journal entry.`,
+    );
+  }
+}
+
 async function insertLines(tx: Tx, entryId: number, lines: NormalizedLine[]) {
   await tx.insert(journalLines).values(
     lines.map((l) => ({
@@ -170,7 +199,7 @@ async function insertLines(tx: Tx, entryId: number, lines: NormalizedLine[]) {
  * what is stored, assigns the next gapless entry number, and records it.
  * The database triggers check the same rules again on the status change.
  */
-async function postWithinTx(tx: Tx, companyId: number, entryId: number) {
+async function postWithinTx(tx: Tx, companyId: number, entryId: number, opts: { allowControl?: boolean } = {}) {
   const company = await lockCompany(tx, companyId);
   const entry = await lockEntry(tx, companyId, entryId);
   if (entry.status !== "draft") throw new LedgerError("IMMUTABLE", "This entry is already posted.");
@@ -190,6 +219,13 @@ async function postWithinTx(tx: Tx, companyId: number, entryId: number) {
     companyId,
     lines.map((l) => l.accountId),
   );
+  if (!opts.allowControl) {
+    await assertNoControlAccounts(
+      tx,
+      companyId,
+      lines.map((l) => l.accountId),
+    );
+  }
 
   // The company lock taken above also blocks closing a period until we commit.
   const period = await findPeriodForDate(tx, companyId, entry.entryDate);
@@ -219,6 +255,32 @@ async function postWithinTx(tx: Tx, companyId: number, entryId: number) {
   return entryNumber;
 }
 
+/** Names the document (invoice, receipt, adjustment) that posted an entry, if any. */
+export async function documentOwningEntry(db: Executor, companyId: number, entryId: number): Promise<string | null> {
+  const pad = (n: number | null) => String(n ?? 0).padStart(4, "0");
+  const [invoice] = await db
+    .select({ n: invoices.invoiceNumber })
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), or(eq(invoices.journalEntryId, entryId), eq(invoices.voidEntryId, entryId))));
+  if (invoice) return `invoice INV-${pad(invoice.n)}`;
+  const [receipt] = await db
+    .select({ n: stockReceipts.receiptNumber })
+    .from(stockReceipts)
+    .where(
+      and(
+        eq(stockReceipts.companyId, companyId),
+        or(eq(stockReceipts.journalEntryId, entryId), eq(stockReceipts.voidEntryId, entryId)),
+      ),
+    );
+  if (receipt) return `stock receipt RCV-${pad(receipt.n)}`;
+  const [adjustment] = await db
+    .select({ n: stockAdjustments.adjustmentNumber })
+    .from(stockAdjustments)
+    .where(and(eq(stockAdjustments.companyId, companyId), eq(stockAdjustments.journalEntryId, entryId)));
+  if (adjustment) return `stock adjustment ADJ-${pad(adjustment.n)}`;
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
@@ -228,7 +290,8 @@ export async function createEntry(
   db: Executor,
   companyId: number,
   input: EntryInput,
-  opts: { post?: boolean } = {},
+  /** allowControl: only for documents that own a control account (inventory). */
+  opts: { post?: boolean; allowControl?: boolean } = {},
 ): Promise<EntryDetail> {
   const data = normalizeEntry(input, { requireBalanced: Boolean(opts.post) });
   const id = await runTx(db, async (tx) => {
@@ -238,6 +301,13 @@ export async function createEntry(
       companyId,
       data.lines.map((l) => l.accountId),
     );
+    if (!opts.allowControl) {
+      await assertNoControlAccounts(
+        tx,
+        companyId,
+        data.lines.map((l) => l.accountId),
+      );
+    }
     const [{ id }] = await tx
       .insert(journalEntries)
       .values({
@@ -257,7 +327,7 @@ export async function createEntry(
       action: "create",
       details: { date: data.date, total: data.totalDebit, lines: data.lines.length },
     });
-    if (opts.post) await postWithinTx(tx, companyId, id);
+    if (opts.post) await postWithinTx(tx, companyId, id, { allowControl: opts.allowControl });
     return id;
   });
   return getEntry(db, companyId, id);
@@ -279,6 +349,11 @@ export async function updateDraft(
       throw new LedgerError("IMMUTABLE", "Posted entries cannot be edited. Reverse the entry instead.");
     }
     await assertAccountsUsable(
+      tx,
+      companyId,
+      data.lines.map((l) => l.accountId),
+    );
+    await assertNoControlAccounts(
       tx,
       companyId,
       data.lines.map((l) => l.accountId),
@@ -334,7 +409,8 @@ export async function reverseEntry(
   db: Executor,
   companyId: number,
   entryId: number,
-  opts: { date: string; description?: string; /** Only voidInvoice may reverse an invoice's entry. */ allowInvoiceEntry?: boolean },
+  /** fromDocument: only the owning document's void (invoice, receipt) may reverse its entry. */
+  opts: { date: string; description?: string; fromDocument?: boolean },
 ): Promise<EntryDetail> {
   if (!isIsoDate(opts.date)) throw new LedgerError("VALIDATION", "Enter a valid reversal date.");
   const reversalId = await runTx(db, async (tx) => {
@@ -351,19 +427,11 @@ export async function reverseEntry(
       .from(journalEntries)
       .where(eq(journalEntries.reversalOfId, entryId));
     if (existing) throw new LedgerError("ALREADY_REVERSED", "This entry has already been reversed.");
-    if (!opts.allowInvoiceEntry) {
-      // Reversing an invoice's entry by hand would leave the invoice issued
-      // with nothing behind it in the ledger: void the invoice instead.
-      const [invoice] = await tx
-        .select({ invoiceNumber: invoices.invoiceNumber })
-        .from(invoices)
-        .where(and(eq(invoices.companyId, companyId), eq(invoices.journalEntryId, entryId)));
-      if (invoice) {
-        throw new LedgerError(
-          "IMMUTABLE",
-          `This entry was posted by invoice INV-${String(invoice.invoiceNumber).padStart(4, "0")}. Void the invoice instead.`,
-        );
-      }
+    if (!opts.fromDocument) {
+      // Reversing a document's entry by hand would leave the document (and
+      // its stock) out of step with the ledger: void the document instead.
+      const owner = await documentOwningEntry(tx, companyId, entryId);
+      if (owner) throw new LedgerError("IMMUTABLE", `This entry was posted by ${owner}. Void or correct it there instead.`);
     }
 
     const lines = await tx
@@ -401,7 +469,7 @@ export async function reverseEntry(
       action: "create_reversal",
       details: { reversalOf: entryId, originalNumber: original.entryNumber },
     });
-    await postWithinTx(tx, companyId, id);
+    await postWithinTx(tx, companyId, id, { allowControl: opts.fromDocument });
     return id;
   });
   return getEntry(db, companyId, reversalId);

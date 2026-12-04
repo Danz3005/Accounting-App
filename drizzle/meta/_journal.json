@@ -36,6 +36,20 @@
       "when": 1796353791692,
       "tag": "0004_invoice_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796358571578,
+      "tag": "0005_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796358643437,
+      "tag": "0006_inventory_triggers",
+      "breakpoints": true
     }
   ]
 }

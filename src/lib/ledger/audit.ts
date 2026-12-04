@@ -27,7 +27,19 @@ export async function writeAudit(
   db: Executor,
   entry: {
     companyId: number;
-    entityType: "account" | "journal_entry" | "fiscal_period" | "company" | "customer" | "invoice";
+    entityType:
+      | "account"
+      | "journal_entry"
+      | "fiscal_period"
+      | "company"
+      | "customer"
+      | "invoice"
+      | "item"
+      | "location"
+      | "supplier"
+      | "stock_receipt"
+      | "stock_adjustment"
+      | "stock_transfer";
     entityId: number;
     action: string;
     details?: Record<string, unknown>;

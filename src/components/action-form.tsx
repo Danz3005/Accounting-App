@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { startTransition, useActionState, type FormEvent, type ReactNode } from "react";
 import type { ActionState } from "@/app/actions/state";
 import { btn } from "./ui";
 
@@ -45,4 +45,20 @@ export function FormError({ state }: { state: ActionState }) {
       {state.error}
     </div>
   );
+}
+
+/**
+ * onSubmit for forms with controlled fields. Passing an action as <form
+ * action> makes React reset the form when the action finishes, which leaves
+ * controlled selects showing their first option while state keeps the real
+ * value. Dispatching the action ourselves skips that reset. The submitter's
+ * name/value (e.g. intent=post) is kept.
+ */
+export function submitWithoutReset(action: (form: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const form = new FormData(e.currentTarget, submitter);
+    startTransition(() => action(form));
+  };
 }
