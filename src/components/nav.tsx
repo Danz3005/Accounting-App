@@ -5,21 +5,40 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import type { Feature } from "@/db/schema";
 
-const LINKS: Array<{ href: string; label: string; feature?: Feature }> = [
-  { href: "/", label: "Dashboard" },
-  { href: "/invoices", label: "Invoices" },
-  { href: "/payments", label: "Payments" },
-  { href: "/customers", label: "Customers" },
-  { href: "/items", label: "Products & Services" },
-  { href: "/inventory", label: "Inventory", feature: "inventory" },
-  { href: "/suppliers", label: "Suppliers", feature: "inventory" },
-  { href: "/journal", label: "Journal" },
-  { href: "/accounts", label: "Chart of Accounts" },
-  { href: "/reports/trial-balance", label: "Trial Balance" },
-  { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
-  { href: "/periods", label: "Fiscal Periods" },
-  { href: "/members", label: "Members" },
-  { href: "/settings/features", label: "Settings" },
+type NavLink = { href: string; label: string; feature?: Feature };
+
+const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
+  {
+    links: [
+      { href: "/", label: "Dashboard" },
+      { href: "/invoices", label: "Invoices" },
+      { href: "/payments", label: "Payments" },
+      { href: "/customers", label: "Customers" },
+      { href: "/items", label: "Products & Services" },
+      { href: "/inventory", label: "Inventory", feature: "inventory" },
+      { href: "/suppliers", label: "Suppliers", feature: "inventory" },
+      { href: "/journal", label: "Journal" },
+      { href: "/accounts", label: "Chart of Accounts" },
+      { href: "/periods", label: "Fiscal Periods" },
+    ],
+  },
+  {
+    title: "Reports",
+    links: [
+      { href: "/reports/profit-and-loss", label: "Profit & Loss" },
+      { href: "/reports/balance-sheet", label: "Balance Sheet" },
+      { href: "/reports/aged-receivables", label: "Aged Receivables" },
+      { href: "/reports/trial-balance", label: "Trial Balance" },
+      { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { href: "/members", label: "Members" },
+      { href: "/settings/features", label: "Settings" },
+    ],
+  },
 ];
 
 /**
@@ -39,22 +58,35 @@ function ActiveNav({ features }: { features: Feature[] }) {
 }
 
 function NavLinks({ pathname, features }: { pathname: string | null; features: Feature[] }) {
+  const isActive = (href: string) =>
+    pathname !== null &&
+    (href === "/"
+      ? pathname === "/"
+      : href === "/settings/features"
+        ? pathname.startsWith("/settings")
+        : pathname.startsWith(href));
   return (
-    <nav className="flex flex-col gap-0.5">
-      {LINKS.filter((l) => !l.feature || features.includes(l.feature)).map((l) => {
-        const active = pathname !== null && (l.href === "/" ? pathname === "/" : pathname.startsWith(l.href));
-        return (
-          <Link
-            key={l.href}
-            href={l.href}
-            className={`rounded-md px-3 py-2 text-sm font-medium ${
-              active ? "bg-slate-800 text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
-            }`}
-          >
-            {l.label}
-          </Link>
-        );
-      })}
+    <nav className="flex flex-col gap-4">
+      {GROUPS.map((g, i) => (
+        <div key={g.title ?? i} className="flex flex-col gap-0.5">
+          {g.title && (
+            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-slate-500">{g.title}</p>
+          )}
+          {g.links
+            .filter((l) => !l.feature || features.includes(l.feature))
+            .map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className={`rounded-md px-3 py-2 text-sm font-medium ${
+                  isActive(l.href) ? "bg-slate-800 text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                }`}
+              >
+                {l.label}
+              </Link>
+            ))}
+        </div>
+      ))}
     </nav>
   );
 }

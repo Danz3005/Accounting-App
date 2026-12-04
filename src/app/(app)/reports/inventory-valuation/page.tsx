@@ -3,7 +3,7 @@ import { inventoryContext } from "@/lib/context";
 import { formatQty, getInventorySettings, inventoryValuation } from "@/lib/inventory";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
-import { Amount, Badge, btn, Card, EmptyState, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Inventory valuation" };
 
@@ -21,7 +21,14 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
         title="Inventory valuation"
         subtitle={`${company.name} · as of ${formatDate(asOf)} · ${company.baseCurrency}`}
         actions={
-          v.reconciled ? <Badge tone="green">Reconciled to the ledger</Badge> : <Badge tone="red">Does not match the ledger</Badge>
+          <>
+            {v.reconciled ? (
+              <Badge tone="green">Reconciled to the ledger</Badge>
+            ) : (
+              <Badge tone="red">Does not match the ledger</Badge>
+            )}
+            <ExportLink href={`/export/inventory-valuation?asOf=${asOf}`} />
+          </>
         }
       />
       <form className="mb-4 flex flex-wrap items-end gap-3" method="get">

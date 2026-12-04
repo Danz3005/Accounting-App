@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { listEntries } from "@/lib/ledger";
 import { formatDate } from "@/lib/dates";
-import { Amount, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, btn, Card, EmptyState, ExportLink, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Journal" };
 
@@ -24,9 +24,12 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
         title="Journal"
         subtitle="Every transaction, as balanced debits and credits."
         actions={
-          <Link href="/journal/new" className={btn.primary}>
-            New journal entry
-          </Link>
+          <>
+            <ExportLink href="/export/journal" />
+            <Link href="/journal/new" className={btn.primary}>
+              New journal entry
+            </Link>
+          </>
         }
       />
       <div className="mb-4 flex gap-1">

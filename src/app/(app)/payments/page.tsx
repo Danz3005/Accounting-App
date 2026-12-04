@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
 import { formatDate } from "@/lib/dates";
-import { Amount, Badge, btn, Card, EmptyState, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Payments" };
 
@@ -18,9 +18,12 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         title="Payments"
         subtitle="Money received from customers, applied to their invoices."
         actions={
-          <Link href="/payments/new" className={btn.primary}>
-            Record payment
-          </Link>
+          <>
+            <ExportLink href={`/export/payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
+            <Link href="/payments/new" className={btn.primary}>
+              Record payment
+            </Link>
+          </>
         }
       />
       <form action="/payments" className="mb-4 flex gap-2">

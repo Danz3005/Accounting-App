@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { invoiceStats, listInvoices, type InvoiceFilter } from "@/lib/invoicing";
 import { formatDate, todayIso } from "@/lib/dates";
-import { Amount, btn, Card, EmptyState, input, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, btn, Card, EmptyState, ExportLink, input, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Invoices" };
 
@@ -42,6 +42,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         subtitle="Draft, issue and keep every invoice you send."
         actions={
           <>
+            <ExportLink href={`/export/invoices${href(filter, q).replace(/^\/invoices/, "")}`} />
             <Link href="/invoices/settings" className={btn.secondary}>
               Settings
             </Link>

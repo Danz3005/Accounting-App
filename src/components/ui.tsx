@@ -132,3 +132,12 @@ export const th = "px-4 py-2.5 text-left text-xs font-medium uppercase tracking-
 export const thRight = "px-4 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-slate-500";
 export const td = "px-4 py-2.5 text-sm text-slate-700";
 export const tdRight = "px-4 py-2.5 text-right text-sm text-slate-900";
+
+/** Downloads the current view as CSV. href is an /export/... URL carrying the page's filters. */
+export function ExportLink({ href }: { href: string }) {
+  return (
+    <a href={href} className={btn.secondary} download>
+      Export CSV
+    </a>
+  );
+}

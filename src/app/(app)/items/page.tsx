@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { listItems } from "@/lib/catalog/items";
 import { formatQty } from "@/lib/inventory/moves";
 import { formatMoney, money } from "@/lib/money";
-import { Badge, btn, Card, EmptyState, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Products & Services" };
 
@@ -19,9 +19,12 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         title="Products & Services"
         subtitle="Things you sell. Pick them on invoices to fill in the description, price, tax and revenue account."
         actions={
-          <Link href="/items/new" className={btn.primary}>
-            New item
-          </Link>
+          <>
+            <ExportLink href={`/export/items${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
+            <Link href="/items/new" className={btn.primary}>
+              New item
+            </Link>
+          </>
         }
       />
       <form action="/items" className="mb-4 flex gap-2">

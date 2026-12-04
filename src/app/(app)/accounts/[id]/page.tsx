@@ -5,7 +5,7 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, EmptyState, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { EditAccountForm } from "./edit-account-form";
 
 export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
@@ -34,16 +34,27 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         }
         subtitle={`${ACCOUNT_TYPE_LABELS[account.type]} account${account.description ? ` · ${account.description}` : ""}`}
         actions={
-          account.isActive ? (
-            <ActionButton
-              action={setAccountActiveAction.bind(null, account.id, false)}
-              confirm="Deactivate this account? It will no longer be available for new entries. Its history stays."
-            >
-              Deactivate
-            </ActionButton>
-          ) : (
-            <ActionButton action={setAccountActiveAction.bind(null, account.id, true)}>Reactivate</ActionButton>
-          )
+          <>
+            {account.isPostable && (
+              <ExportLink
+                href={`/export/general-ledger?${new URLSearchParams({
+                  account: String(account.id),
+                  ...(from ? { from } : {}),
+                  ...(to ? { to } : {}),
+                })}`}
+              />
+            )}
+            {account.isActive ? (
+              <ActionButton
+                action={setAccountActiveAction.bind(null, account.id, false)}
+                confirm="Deactivate this account? It will no longer be available for new entries. Its history stays."
+              >
+                Deactivate
+              </ActionButton>
+            ) : (
+              <ActionButton action={setAccountActiveAction.bind(null, account.id, true)}>Reactivate</ActionButton>
+            )}
+          </>
         }
       />
 

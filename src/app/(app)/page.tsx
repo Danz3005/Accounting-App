@@ -5,13 +5,15 @@ import { ACCOUNT_TYPES } from "@/db/schema";
 import { inventorySummary } from "@/lib/inventory";
 import { receivablesCheck } from "@/lib/invoicing";
 import { money, sum } from "@/lib/money";
-import { formatDate } from "@/lib/dates";
+import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export default async function DashboardPage() {
   const { db, company, companyId, inventory } = await ledgerContext();
-  const [balances, recent, drafts, tb, stock, ar] = await Promise.all([
+  const year = todayIso().slice(0, 4);
+  const [balances, yearBalances, recent, drafts, tb, stock, ar] = await Promise.all([
     accountBalances(db, companyId),
+    accountBalances(db, companyId, { from: `${year}-01-01` }),
     listEntries(db, companyId, { limit: 8 }),
     listEntries(db, companyId, { status: "draft", limit: 1000 }),
     trialBalance(db, companyId),
@@ -19,9 +21,15 @@ export default async function DashboardPage() {
     receivablesCheck(db, companyId),
   ]);
 
+  // Balance sheet types as of today; income and expenses for this year only
+  // (the year-end close is computed, so earlier years' profit is not in them).
   const byType = Object.fromEntries(
-    ACCOUNT_TYPES.map((t) => [t, sum(balances.filter((b) => b.type === t).map((b) => b.balance))]),
+    ACCOUNT_TYPES.map((t) => {
+      const source = t === "income" || t === "expense" ? yearBalances : balances;
+      return [t, sum(source.filter((b) => b.type === t).map((b) => b.balance))];
+    }),
   ) as Record<(typeof ACCOUNT_TYPES)[number], ReturnType<typeof money>>;
+  const profitLink = (t: string) => t === "income" || t === "expense";
   const netIncome = byType.income.minus(byType.expense);
 
   return (
@@ -38,19 +46,26 @@ export default async function DashboardPage() {
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
         {ACCOUNT_TYPES.map((t) => (
-          <Card key={t} className="p-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{ACCOUNT_TYPE_LABELS[t]}</div>
+          <Link key={t} href={profitLink(t) ? "/reports/profit-and-loss" : "/reports/balance-sheet"}>
+            <Card className="h-full p-4 hover:border-slate-300">
+              <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                {ACCOUNT_TYPE_LABELS[t]}
+                {profitLink(t) && ` ${year}`}
+              </div>
+              <div className="mt-1 text-lg font-semibold">
+                <Amount value={byType[t].toFixed(4)} />
+              </div>
+            </Card>
+          </Link>
+        ))}
+        <Link href="/reports/profit-and-loss">
+          <Card className="h-full p-4 hover:border-slate-300">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Net income {year}</div>
             <div className="mt-1 text-lg font-semibold">
-              <Amount value={byType[t].toFixed(4)} />
+              <Amount value={netIncome.toFixed(4)} />
             </div>
           </Card>
-        ))}
-        <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Net income</div>
-          <div className="mt-1 text-lg font-semibold">
-            <Amount value={netIncome.toFixed(4)} />
-          </div>
-        </Card>
+        </Link>
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
