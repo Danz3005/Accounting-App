@@ -8,6 +8,7 @@ import type { Feature } from "@/db/schema";
 const LINKS: Array<{ href: string; label: string; feature?: Feature }> = [
   { href: "/", label: "Dashboard" },
   { href: "/invoices", label: "Invoices" },
+  { href: "/payments", label: "Payments" },
   { href: "/customers", label: "Customers" },
   { href: "/items", label: "Products & Services" },
   { href: "/inventory", label: "Inventory", feature: "inventory" },

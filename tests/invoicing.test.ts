@@ -348,6 +348,7 @@ describe("invoice settings", () => {
     expect(await getInvoiceSettings(db, companyId)).toEqual({
       receivableAccountId: receivable,
       salesTaxAccountId: tax,
+      defaultDepositAccountId: acct("1020"),
       nextInvoiceNumber: 1,
     });
     await expectLedgerError(

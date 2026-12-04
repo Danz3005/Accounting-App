@@ -9,6 +9,7 @@ export type LedgerErrorCode =
   | "CONFLICT"
   | "FEATURE_DISABLED"
   | "INSUFFICIENT_STOCK"
+  | "OVERPAYMENT"
   | "DB_RULE";
 
 /** An expected business-rule failure. Its message is safe to show to users. */

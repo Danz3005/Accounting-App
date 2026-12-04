@@ -110,6 +110,12 @@ export const companies = mysqlTable("companies", {
   nextReceiptNumber: int("next_receipt_number", { unsigned: true }).notNull().default(1),
   nextAdjustmentNumber: int("next_adjustment_number", { unsigned: true }).notNull().default(1),
   nextTransferNumber: int("next_transfer_number", { unsigned: true }).notNull().default(1),
+  /** Next gapless customer payment number (PAY-0001). */
+  nextPaymentNumber: int("next_payment_number", { unsigned: true }).notNull().default(1),
+  /** Where customer payments are deposited by default (a cash or bank account). */
+  defaultDepositAccountId: idRef("default_deposit_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
   createdAt: createdAt(),
 });
 
@@ -395,6 +401,75 @@ export const invoiceLines = mysqlTable(
 // ---------------------------------------------------------------------------
 // Audit log. Written in the same transaction as the change it records.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Customer payments: money received, applied to issued invoices. Posted at
+// once (Dr deposit account / Cr receivable); corrected by voiding.
+// ---------------------------------------------------------------------------
+export const PAYMENT_STATUSES = ["posted", "void"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export const PAYMENT_METHODS = ["bank_transfer", "cash", "card", "cheque", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const customerPayments = mysqlTable(
+  "customer_payments",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    paymentNumber: int("payment_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", PAYMENT_STATUSES).notNull().default("posted"),
+    customerId: idRef("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    paymentDate: date("payment_date", { mode: "string" }).notNull(),
+    depositAccountId: idRef("deposit_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    method: mysqlEnum("method", PAYMENT_METHODS).notNull().default("bank_transfer"),
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    amount: money("amount"),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("customer_payments_company_number_uq").on(t.companyId, t.paymentNumber),
+    index("customer_payments_customer_idx").on(t.customerId),
+    check("customer_payments_amount_chk", sql`${t.amount} > 0`),
+    check(
+      "customer_payments_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL AND ${t.voidedAt} IS NULL)
+        OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL AND ${t.voidedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const paymentAllocations = mysqlTable(
+  "payment_allocations",
+  {
+    id: pk(),
+    paymentId: idRef("payment_id")
+      .notNull()
+      .references(() => customerPayments.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+  },
+  (t) => [
+    uniqueIndex("payment_allocations_payment_invoice_uq").on(t.paymentId, t.invoiceId),
+    index("payment_allocations_invoice_idx").on(t.invoiceId),
+    check("payment_allocations_amount_chk", sql`${t.amount} > 0`),
+  ],
+);
+
 export const auditLog = mysqlTable(
   "audit_log",
   {
@@ -752,3 +827,5 @@ export type StockReceipt = typeof stockReceipts.$inferSelect;
 export type StockAdjustment = typeof stockAdjustments.$inferSelect;
 export type StockTransfer = typeof stockTransfers.$inferSelect;
 export type StockMove = typeof stockMoves.$inferSelect;
+export type CustomerPayment = typeof customerPayments.$inferSelect;
+export type PaymentAllocation = typeof paymentAllocations.$inferSelect;

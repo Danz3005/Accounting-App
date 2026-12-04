@@ -3,18 +3,20 @@ import { ledgerContext } from "@/lib/context";
 import { accountBalances, listEntries, ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
 import { ACCOUNT_TYPES } from "@/db/schema";
 import { inventorySummary } from "@/lib/inventory";
+import { receivablesCheck } from "@/lib/invoicing";
 import { money, sum } from "@/lib/money";
 import { formatDate } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export default async function DashboardPage() {
   const { db, company, companyId, inventory } = await ledgerContext();
-  const [balances, recent, drafts, tb, stock] = await Promise.all([
+  const [balances, recent, drafts, tb, stock, ar] = await Promise.all([
     accountBalances(db, companyId),
     listEntries(db, companyId, { limit: 8 }),
     listEntries(db, companyId, { status: "draft", limit: 1000 }),
     trialBalance(db, companyId),
     inventory ? inventorySummary(db, companyId) : Promise.resolve(null),
+    receivablesCheck(db, companyId),
   ]);
 
   const byType = Object.fromEntries(
@@ -57,6 +59,18 @@ export default async function DashboardPage() {
         ) : (
           <Badge tone="red">Trial balance out of balance</Badge>
         )}
+        <Link href="/invoices?status=unpaid">
+          {ar.matches ? (
+            <Badge tone="green">
+              Receivables match unpaid invoices (<Amount value={ar.unpaidInvoices} />)
+            </Badge>
+          ) : (
+            <Badge tone="amber">
+              Receivables <Amount value={ar.ledgerBalance} className="mx-1" /> vs unpaid invoices{" "}
+              <Amount value={ar.unpaidInvoices} className="ml-1" />
+            </Badge>
+          )}
+        </Link>
         {stock && (
           <>
             <Link href="/inventory">

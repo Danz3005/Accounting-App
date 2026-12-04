@@ -10,12 +10,16 @@ type Option = { id: number; code: string; name: string };
 export function SettingsForm({
   receivable,
   salesTax,
+  deposit,
   assets,
+  depositAccounts,
   liabilities,
 }: {
   receivable: number | null;
   salesTax: number | null;
+  deposit: number | null;
   assets: Option[];
+  depositAccounts: Option[];
   liabilities: Option[];
 }) {
   const [state, action, pending] = useActionState(updateInvoiceSettingsAction, null);
@@ -50,6 +54,18 @@ export function SettingsForm({
           ))}
         </select>
         <p className="mt-1 text-xs text-slate-500">Credited with the tax on each invoice. Required to issue invoices with tax.</p>
+      </div>
+      <div>
+        <label className={label} htmlFor="defaultDepositAccountId">Deposit payments to</label>
+        <select id="defaultDepositAccountId" name="defaultDepositAccountId" defaultValue={deposit ?? ""} className={input}>
+          <option value="">Choose on each payment</option>
+          {depositAccounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.code} · {a.name}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">The usual cash or bank account for customer payments. You can pick another on each payment.</p>
       </div>
       <p className="text-xs text-slate-500">
         Each line&apos;s revenue account (an income account) is credited with the line amount.

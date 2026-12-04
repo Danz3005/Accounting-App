@@ -14,6 +14,13 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Line amount = qty x price, tax = amount x rate, each rounded half up to cents (`calc.ts`, shared with the browser form). Totals are sums of rounded lines.
 - Triggers in `drizzle/0004_invoice_triggers.sql` duplicate these rules.
 
+## Customer payments (`src/lib/invoicing/payments.ts`)
+- Recording a payment (inside `runTx`, company row locked, invoices locked `FOR UPDATE`) assigns the gapless `companies.next_payment_number` and posts Dr deposit account / Cr receivable at once. The deposit account is a non-control asset and never the receivable account.
+- A payment must be fully applied: allocations sum exactly to the amount, each to an issued invoice of the same customer dated on/after its issue date, never beyond its balance (no overpayment, no unapplied cash). Partial payment of an invoice is fine.
+- Invoices are never updated for payments: amount paid = sum of allocations of posted payments (`invoicePaidSql`); Paid / Partially paid is derived. Payments and allocations are immutable; correct by `voidPayment` (posts the reversal; `reverseEntry` refuses payment entries otherwise).
+- An invoice with posted payments can't be voided; void the payments first. AR stays a normal account; the dashboard compares its balance to unpaid invoices (`receivablesCheck`).
+- Triggers in `drizzle/0008_payment_triggers.sql` duplicate these rules.
+
 ## Optional modules and inventory (`src/lib/features.ts`, `src/lib/inventory`, `src/lib/catalog`)
 - Modules are per company: a `company_features` row means on. The app must work fully with every module off (service firms, non-profits...). Inventory pages use `inventoryContext()` (404 when off); services call `requireFeature`. The product & service catalog (`items`) is for everyone; `track_stock` items need inventory.
 - Perpetual, weighted-average inventory. Stock value and quantity are per item (company-wide); quantity is also kept per location. Out = value x qty / on hand, rounded half up to cents; the last unit takes the remaining value. Transfers move quantity only and post nothing.

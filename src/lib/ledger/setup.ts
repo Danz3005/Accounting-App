@@ -51,6 +51,7 @@ async function setUpWithin(db: Executor, opts: SetupOptions): Promise<Company> {
     cogsAccountId: idsByCode.get("5010") ?? null,
     adjustmentAccountId: idsByCode.get("5020") ?? null,
     payableAccountId: idsByCode.get("2010") ?? null,
+    defaultDepositAccountId: idsByCode.get("1020") ?? null,
   };
   await db.update(companies).set(settings).where(eq(companies.id, company.id));
   if (opts.inventory) await enableInventory(db, company.id, settings);
