@@ -10,6 +10,8 @@ const FILTERS: Array<{ key: InvoiceFilter; label: string }> = [
   { key: "all", label: "All" },
   { key: "draft", label: "Drafts" },
   { key: "issued", label: "Issued" },
+  { key: "unpaid", label: "Unpaid" },
+  { key: "paid", label: "Paid" },
   { key: "overdue", label: "Overdue" },
   { key: "void", label: "Void" },
 ];
@@ -57,7 +59,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
             <Amount value={stats.outstanding} />
           </div>
           <div className="text-xs text-slate-500">
-            {stats.outstandingCount} issued invoice{stats.outstandingCount === 1 ? "" : "s"}
+            {stats.outstandingCount} unpaid invoice{stats.outstandingCount === 1 ? "" : "s"}
           </div>
         </Card>
         <Card className="p-4">
@@ -125,6 +127,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                 <th className={th}>Due</th>
                 <th className={th}>Status</th>
                 <th className={thRight}>Total</th>
+                <th className={thRight}>Balance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -142,10 +145,13 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                     {formatDate(i.dueDate)}
                   </td>
                   <td className={td}>
-                    <InvoiceStatusBadge status={i.status} overdue={i.overdue} />
+                    <InvoiceStatusBadge status={i.status} overdue={i.overdue} total={i.total} balance={i.balance} />
                   </td>
                   <td className={tdRight}>
                     <Amount value={i.total} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                  <td className={tdRight}>
+                    {i.status === "issued" && <Amount value={i.balance} blankZero />}
                   </td>
                 </tr>
               ))}

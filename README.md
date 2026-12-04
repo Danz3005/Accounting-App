@@ -25,8 +25,11 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Invoices go draft → issued → void, with gapless numbers (INV-0001…) assigned at issue.
 - [x] Issuing posts Dr Accounts Receivable / Cr revenue per line / Cr sales tax.
 - [x] Per-line tax, totals rounded half up to cents, print/PDF view.
-- [x] Invoice list with status filters, search, and outstanding and overdue totals.
-- [x] Invoice settings: receivable and sales tax accounts.
+- [x] Invoice list with status filters (incl. unpaid / paid), search, balance column, and outstanding and overdue totals.
+- [x] Customer payments (PAY-0001…): apply one payment across several invoices, partial payments, no overpayment; posts Dr bank / Cr Accounts Receivable; void to correct.
+- [x] Paid / Partially paid status, balance due and payment history on invoices; open balance on customers.
+- [x] Dashboard check that Accounts Receivable matches unpaid invoices.
+- [x] Invoice settings: receivable, sales tax and default deposit accounts.
 
 ### Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only).
@@ -41,11 +44,10 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ### Not built yet
-- [ ] Recording customer payments against invoices ("outstanding" currently means issued and not voided).
 - [ ] Supplier bills and paying suppliers (receipts are simple purchases for now).
 - [ ] Financial statements: profit & loss, balance sheet, cash flow (only the trial balance exists).
 - [ ] Aged receivables and payables.
-- [ ] Credit notes, recurring invoices, emailing invoices.
+- [ ] Credit notes, unapplied payments / customer credit, recurring invoices, emailing invoices.
 - [ ] Bank accounts and bank reconciliation.
 - [ ] Multiple currencies (base currency only).
 - [ ] Audit log viewer page.
@@ -94,9 +96,18 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
 - **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
 - **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
-- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view (Print / PDF).
+- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view (Print / PDF).
 - **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
-- Payments against invoices aren't tracked yet, so "outstanding" means issued and not voided.
+- **Settings:** also the default deposit account for payments (1020 Bank Account for new companies).
+
+## Customer payments
+
+- **Recording** a payment (Payments → Record payment, or from an invoice or customer page) picks the customer, date, deposit account (cash or bank), method and reference, then applies amounts to their open invoices. It gets the next gapless number (PAY-0001, ...) and posts **Dr deposit account / Cr Accounts Receivable** at once, in an open period.
+- **Fully applied.** The amount received is the sum applied to invoices. Partial payments are fine; paying more than an invoice's balance is refused, so there is no unapplied cash or customer credit yet.
+- **Derived status.** Invoices are never modified: the amount paid is the sum of posted payments applied to them, so an invoice shows **Paid**, **Partially paid** or **Overdue** (balance owing past the due date). Outstanding and overdue totals are balances actually owed.
+- **Corrections.** Payments can't be edited or deleted. **Voiding** posts a reversing entry and the invoices are owed again. An invoice with payments can't be voided until its payments are.
+- **Reconciliation.** Accounts Receivable stays a normal account (manual entries allowed); the dashboard compares its balance with unpaid invoices and flags a difference.
+- Database triggers (`drizzle/0008_payment_triggers.sql`) enforce the same rules, even for raw SQL.
 
 ## Products, services and inventory (optional)
 
@@ -131,9 +142,9 @@ Open the app and **register**. The first account on a fresh installation becomes
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001, 0004, 0006 = triggers, hand-written)
+drizzle/                  migrations (0001, 0004, 0006, 0008 = triggers, hand-written)
 src/lib/ledger/           ledger service: accounts, periods, entries, reports
-src/lib/invoicing/        customers, invoices (draft/issue/void), invoice settings
+src/lib/invoicing/        customers, invoices (draft/issue/void), payments, invoice settings
 src/lib/catalog/          products & services
 src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
 src/lib/features.ts       per-company optional modules

@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
+import { formatDate } from "@/lib/dates";
+import { Amount, Badge, btn, Card, EmptyState, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+
+export const metadata = { title: "Payments" };
+
+export default async function PaymentsPage({ searchParams }: PageProps<"/payments">) {
+  const { db, companyId } = await ledgerContext();
+  const sp = await searchParams;
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
+  const payments = await listPayments(db, companyId, { search: q });
+
+  return (
+    <>
+      <PageHeader
+        title="Payments"
+        subtitle="Money received from customers, applied to their invoices."
+        actions={
+          <Link href="/payments/new" className={btn.primary}>
+            Record payment
+          </Link>
+        }
+      />
+      <form action="/payments" className="mb-4 flex gap-2">
+        <input
+          type="search"
+          name="q"
+          defaultValue={q}
+          placeholder="Search number, customer, reference"
+          aria-label="Search payments"
+          className={`${input} w-72`}
+        />
+        <button type="submit" className={btn.secondary}>
+          Search
+        </button>
+      </form>
+      <Card className="overflow-x-auto">
+        {payments.length === 0 ? (
+          <EmptyState title={q ? "No payments match" : "No payments yet"}>
+            {!q && (
+              <Link href="/payments/new" className="font-medium text-slate-900 underline">
+                Record your first payment
+              </Link>
+            )}
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Payment</th>
+                <th className={th}>Date</th>
+                <th className={th}>Customer</th>
+                <th className={th}>Method</th>
+                <th className={th}>Reference</th>
+                <th className={thRight}>Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payments.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50">
+                  <td className={td}>
+                    <Link href={`/payments/${p.id}`} className="font-medium text-slate-900 hover:underline">
+                      {p.label}
+                    </Link>
+                    {p.status === "void" && (
+                      <span className="ml-2">
+                        <Badge>Void</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
+                  <td className={td}>{p.customerName}</td>
+                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={`${td} text-slate-500`}>{p.reference}</td>
+                  <td className={tdRight}>
+                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

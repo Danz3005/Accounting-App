@@ -23,7 +23,11 @@ export default async function InvoiceSettingsPage() {
       <SettingsForm
         receivable={settings.receivableAccountId}
         salesTax={settings.salesTaxAccountId}
+        deposit={settings.defaultDepositAccountId}
         assets={accounts.filter((a) => a.type === "asset").map(option)}
+        depositAccounts={accounts
+          .filter((a) => a.type === "asset" && !a.isControl && a.id !== settings.receivableAccountId)
+          .map(option)}
         liabilities={accounts.filter((a) => a.type === "liability").map(option)}
       />
     </>

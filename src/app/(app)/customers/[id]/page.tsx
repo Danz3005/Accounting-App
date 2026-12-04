@@ -3,6 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { getCustomer, listInvoices } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
+import { formatMoney, sum } from "@/lib/money";
 import { CustomerForm } from "@/components/customer-form";
 import { Amount, btn, Card, EmptyState, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
@@ -13,18 +14,27 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
   const id = parseId((await params).id);
   const c = await orNotFound(getCustomer(db, companyId, id));
   const invoices = await listInvoices(db, companyId, { customerId: id, today: todayIso() });
+  const openBalance = sum(invoices.map((i) => i.balance));
 
   return (
     <>
       <PageHeader
         back={{ href: "/customers", label: "Customers" }}
         title={c.name}
+        subtitle={`Open balance ${formatMoney(openBalance)}`}
         actions={
-          c.isActive ? (
-            <Link href={`/invoices/new?customer=${c.id}`} className={btn.primary}>
-              New invoice
-            </Link>
-          ) : null
+          <>
+            {openBalance.gt(0) && (
+              <Link href={`/payments/new?customer=${c.id}`} className={btn.secondary}>
+                Record payment
+              </Link>
+            )}
+            {c.isActive && (
+              <Link href={`/invoices/new?customer=${c.id}`} className={btn.primary}>
+                New invoice
+              </Link>
+            )}
+          </>
         }
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,36rem)_1fr]">
@@ -63,7 +73,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                     </td>
                     <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
                     <td className={td}>
-                      <InvoiceStatusBadge status={i.status} overdue={i.overdue} />
+                      <InvoiceStatusBadge status={i.status} overdue={i.overdue} total={i.total} balance={i.balance} />
                     </td>
                     <td className={tdRight}>
                       <Amount value={i.total} />

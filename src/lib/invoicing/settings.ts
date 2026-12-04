@@ -9,6 +9,8 @@ import { runTx } from "@/lib/ledger/tx";
 export interface InvoiceSettings {
   receivableAccountId: number | null;
   salesTaxAccountId: number | null;
+  /** Where customer payments are deposited unless another account is chosen. */
+  defaultDepositAccountId: number | null;
   nextInvoiceNumber: number;
 }
 
@@ -17,6 +19,7 @@ export async function getInvoiceSettings(db: Executor, companyId: number): Promi
     .select({
       receivableAccountId: companies.receivableAccountId,
       salesTaxAccountId: companies.salesTaxAccountId,
+      defaultDepositAccountId: companies.defaultDepositAccountId,
       nextInvoiceNumber: companies.nextInvoiceNumber,
     })
     .from(companies)
@@ -41,7 +44,7 @@ async function assertAccount(db: Executor, companyId: number, id: number, type: 
 export async function updateInvoiceSettings(
   db: Executor,
   companyId: number,
-  input: { receivableAccountId: number | null; salesTaxAccountId: number | null },
+  input: { receivableAccountId: number | null; salesTaxAccountId: number | null; defaultDepositAccountId?: number | null },
 ): Promise<InvoiceSettings> {
   await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
@@ -50,9 +53,21 @@ export async function updateInvoiceSettings(
     if (input.salesTaxAccountId) {
       await assertAccount(tx, companyId, input.salesTaxAccountId, "liability", "sales tax");
     }
+    if (input.defaultDepositAccountId) {
+      await assertAccount(tx, companyId, input.defaultDepositAccountId, "asset", "deposit");
+      if (input.defaultDepositAccountId === input.receivableAccountId) {
+        throw new LedgerError("VALIDATION", "Payments can't be deposited to the Accounts Receivable account.");
+      }
+    }
     await tx
       .update(companies)
-      .set({ receivableAccountId: input.receivableAccountId, salesTaxAccountId: input.salesTaxAccountId || null })
+      .set({
+        receivableAccountId: input.receivableAccountId,
+        salesTaxAccountId: input.salesTaxAccountId || null,
+        ...(input.defaultDepositAccountId === undefined
+          ? {}
+          : { defaultDepositAccountId: input.defaultDepositAccountId || null }),
+      })
       .where(eq(companies.id, companyId));
     await writeAudit(tx, {
       companyId,

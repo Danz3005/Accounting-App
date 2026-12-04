@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
-import { findInvoiceForEntry } from "@/lib/invoicing";
+import { findInvoiceForEntry, findPaymentForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -14,9 +14,10 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc] = await Promise.all([
+  const [invoice, stockDoc, payment] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
+    findPaymentForEntry(db, companyId, id),
   ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
@@ -64,6 +65,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             invoice {invoice.label}
           </Link>
           .{!e.reversalOf && invoice.status === "issued" && " To cancel it, void the invoice."}
+        </div>
+      )}
+      {payment && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/payments/${payment.id}`} className="font-medium underline">
+            payment {payment.label}
+          </Link>
+          .{!e.reversalOf && payment.status === "posted" && " To cancel it, void the payment."}
         </div>
       )}
       {stockDoc && (
@@ -162,7 +172,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

@@ -7,12 +7,15 @@ import {
   createInvoice,
   deleteInvoiceDraft,
   issueInvoice,
+  recordPayment,
   updateCustomer,
   updateInvoiceDraft,
   updateInvoiceSettings,
   voidInvoice,
+  voidPayment,
   type CustomerInput,
   type InvoiceInput,
+  type PaymentInput,
 } from "@/lib/invoicing";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
@@ -129,8 +132,36 @@ export async function updateInvoiceSettingsAction(_: ActionState, form: FormData
       updateInvoiceSettings(db, companyId, {
         receivableAccountId: Number(form.get("receivableAccountId")) || null,
         salesTaxAccountId: Number(form.get("salesTaxAccountId")) || null,
+        defaultDepositAccountId: Number(form.get("defaultDepositAccountId")) || null,
       }),
     );
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Customer payments
+// ---------------------------------------------------------------------------
+
+export async function recordPaymentAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let paymentId: number;
+  try {
+    const input = JSON.parse(text(form, "payload") || "{}") as PaymentInput;
+    paymentId = (await asMember(({ db, companyId }) => recordPayment(db, companyId, input))).id;
+  } catch (err) {
+    if (err instanceof SyntaxError) return { error: "The form could not be read. Please try again." };
+    return toState(err);
+  }
+  revalidateBooks();
+  redirect(`/payments/${paymentId}`);
+}
+
+export async function voidPaymentAction(paymentId: number, _: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    await asMember(({ db, companyId }) => voidPayment(db, companyId, paymentId, { date: text(form, "date") }));
   } catch (err) {
     return toState(err);
   }

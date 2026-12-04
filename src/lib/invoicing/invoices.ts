@@ -20,12 +20,13 @@ import { hasFeature } from "@/lib/features";
 import { costOut } from "@/lib/inventory/costing";
 import { assertActiveLocation } from "@/lib/inventory/locations";
 import { formatQty, insertMoves, loadStockItems, StockLedger, stockAt } from "@/lib/inventory/moves";
-import { money, toDbAmount } from "@/lib/money";
+import { formatMoney, money, toDbAmount } from "@/lib/money";
 import { currentActor, writeAudit } from "@/lib/ledger/audit";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
+import { invoicePaidSql } from "./payments";
 
 // ---------------------------------------------------------------------------
 // Input validation
@@ -539,6 +540,13 @@ export async function voidInvoice(
     if (opts.date < invoice.issueDate) {
       throw new LedgerError("VALIDATION", "The void date cannot be before the invoice's issue date.");
     }
+    const [{ paid }] = await tx.select({ paid: invoicePaidSql }).from(invoices).where(eq(invoices.id, invoiceId));
+    if (money(paid).gt(0)) {
+      throw new LedgerError(
+        "VALIDATION",
+        `${formatMoney(paid)} has been paid on this invoice. Void its payments first, then void the invoice.`,
+      );
+    }
     const label = formatInvoiceNumber(invoice.invoiceNumber);
     const sold = await tx
       .select()
@@ -618,6 +626,10 @@ export interface InvoiceDetail {
   location: { id: number; name: string } | null;
   /** Cost of the stocked goods sold, when the invoice moved stock. */
   costOfGoods: string | null;
+  /** Applied from posted customer payments. */
+  amountPaid: string;
+  /** Total minus paid for issued invoices; 0 for drafts and void invoices. */
+  balanceDue: string;
   createdBy: string | null;
   issuedBy: string | null;
   lines: Array<{
@@ -692,6 +704,7 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     .from(stockMoves)
     .where(and(eq(stockMoves.invoiceId, invoiceId), eq(stockMoves.kind, "sale")));
   const person = (id: number | null) => people.find((p) => p.id === id)?.name ?? null;
+  const [{ paid }] = await db.select({ paid: invoicePaidSql }).from(invoices).where(eq(invoices.id, invoiceId));
 
   return {
     id: inv.id,
@@ -723,6 +736,8 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     voidEntry: entry(inv.voidEntryId),
     location: location ?? null,
     costOfGoods: Number(cogs.n) > 0 ? toDbAmount(money(cogs.total)) : null,
+    amountPaid: toDbAmount(money(paid)),
+    balanceDue: inv.status === "issued" ? toDbAmount(money(inv.total).minus(paid)) : "0.0000",
     createdBy: person(inv.createdBy),
     issuedBy: person(inv.issuedBy),
     lines,
@@ -740,11 +755,15 @@ export interface InvoiceSummary {
   total: string;
   customerId: number;
   customerName: string;
-  /** Issued and past its due date. */
+  /** Applied from posted payments. */
+  paid: string;
+  /** Still owed (issued invoices only; 0 otherwise). */
+  balance: string;
+  /** Issued, not fully paid and past its due date. */
   overdue: boolean;
 }
 
-export type InvoiceFilter = InvoiceStatus | "overdue" | "all";
+export type InvoiceFilter = InvoiceStatus | "overdue" | "unpaid" | "paid" | "all";
 
 /** Lists invoices, newest first. Search matches invoice number, customer and reference. */
 export async function listInvoices(
@@ -754,8 +773,13 @@ export async function listInvoices(
 ): Promise<InvoiceSummary[]> {
   const conds: SQL[] = [eq(invoices.companyId, companyId)];
   const filter = opts.filter ?? "all";
+  const owing = sql`${invoices.total} > ${invoicePaidSql}`;
   if (filter === "overdue") {
-    conds.push(eq(invoices.status, "issued"), sql`${invoices.dueDate} < ${opts.today}`);
+    conds.push(eq(invoices.status, "issued"), sql`${invoices.dueDate} < ${opts.today}`, owing);
+  } else if (filter === "unpaid") {
+    conds.push(eq(invoices.status, "issued"), owing);
+  } else if (filter === "paid") {
+    conds.push(eq(invoices.status, "issued"), sql`${invoices.total} <= ${invoicePaidSql}`);
   } else if (filter !== "all") {
     conds.push(eq(invoices.status, filter));
   }
@@ -783,17 +807,23 @@ export async function listInvoices(
       total: invoices.total,
       customerId: invoices.customerId,
       customerName: customers.name,
+      paid: invoicePaidSql,
     })
     .from(invoices)
     .innerJoin(customers, eq(customers.id, invoices.customerId))
     .where(and(...conds))
     .orderBy(desc(invoices.issueDate), desc(invoices.id))
     .limit(opts.limit ?? 500);
-  return rows.map((r) => ({
-    ...r,
-    label: formatInvoiceNumber(r.invoiceNumber),
-    overdue: r.status === "issued" && r.dueDate < opts.today,
-  }));
+  return rows.map((r) => {
+    const balance = r.status === "issued" ? money(r.total).minus(r.paid) : money(0);
+    return {
+      ...r,
+      label: formatInvoiceNumber(r.invoiceNumber),
+      paid: toDbAmount(money(r.paid)),
+      balance: toDbAmount(balance),
+      overdue: balance.gt(0) && r.dueDate < opts.today,
+    };
+  });
 }
 
 export interface InvoiceStats {
@@ -804,15 +834,15 @@ export interface InvoiceStats {
   overdue: string;
 }
 
-/** Totals for issued (not voided) invoices. Payments are not tracked yet, so issued = outstanding. */
+/** What customers still owe: issued invoices minus the payments applied to them. */
 export async function invoiceStats(db: Executor, companyId: number, today: string): Promise<InvoiceStats> {
   const [row] = await db
     .select({
       drafts: sql<string>`COALESCE(SUM(${invoices.status} = 'draft'), 0)`,
-      outstandingCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued'), 0)`,
-      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.total} END), 0)`,
-      overdueCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today}), 0)`,
-      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today} THEN ${invoices.total} END), 0)`,
+      outstandingCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.total} > ${invoicePaidSql}), 0)`,
+      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.total} - ${invoicePaidSql} END), 0)`,
+      overdueCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.total} > ${invoicePaidSql} AND ${invoices.dueDate} < ${today}), 0)`,
+      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today} THEN ${invoices.total} - ${invoicePaidSql} END), 0)`,
     })
     .from(invoices)
     .where(eq(invoices.companyId, companyId));

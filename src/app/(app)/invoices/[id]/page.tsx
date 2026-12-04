@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { getInvoice } from "@/lib/invoicing";
+import { getInvoice, PAYMENT_METHOD_LABELS, paymentsForInvoice } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
 import { ActionButton } from "@/components/action-form";
-import { Amount, btn, Card, InvoiceStatusBadge, PageHeader } from "@/components/ui";
+import { Amount, Badge, btn, Card, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { PrintButton, VoidForm } from "./invoice-actions";
 
 function plain(stored: string, minDecimals = 0) {
@@ -21,7 +21,10 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const id = parseId((await params).id);
   const inv = await orNotFound(getInvoice(db, companyId, id));
   const today = todayIso();
-  const overdue = inv.status === "issued" && inv.dueDate < today;
+  const payments = await paymentsForInvoice(db, companyId, id);
+  const owing = money(inv.balanceDue).gt(0);
+  const hasPaid = money(inv.amountPaid).gt(0);
+  const overdue = inv.status === "issued" && owing && inv.dueDate < today;
   const showTax = inv.lines.some((l) => !money(l.taxRate).isZero());
 
   return (
@@ -32,13 +35,18 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           title={
             <span className="flex items-center gap-3">
               {inv.status === "draft" ? "Draft invoice" : `Invoice ${inv.label}`}
-              <InvoiceStatusBadge status={inv.status} overdue={overdue} />
+              <InvoiceStatusBadge status={inv.status} overdue={overdue} total={inv.total} balance={inv.balanceDue} />
             </span>
           }
           subtitle={`${inv.customer.name} · ${company.baseCurrency} ${formatMoney(inv.total)}`}
           actions={
             <>
               <PrintButton />
+              {inv.status === "issued" && owing && (
+                <Link href={`/payments/new?customer=${inv.customer.id}&invoice=${inv.id}`} className={btn.primary}>
+                  Record payment
+                </Link>
+              )}
               {inv.status === "draft" && (
                 <>
                   <ActionButton
@@ -214,11 +222,25 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               <dd className="tabular-nums">{formatMoney(inv.taxTotal)}</dd>
             </div>
             <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
-              <dt>Total due</dt>
+              <dt>{hasPaid ? "Total" : "Total due"}</dt>
               <dd className="tabular-nums">
                 {company.baseCurrency} {formatMoney(inv.total)}
               </dd>
             </div>
+            {hasPaid && (
+              <>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Paid</dt>
+                  <dd className="tabular-nums">−{formatMoney(inv.amountPaid)}</dd>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+                  <dt>Balance due</dt>
+                  <dd className="tabular-nums">
+                    {company.baseCurrency} {formatMoney(inv.balanceDue)}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
 
@@ -230,14 +252,59 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         )}
       </Card>
 
+      {payments.length > 0 && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments</h2>
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Payment</th>
+                <th className={th}>Date</th>
+                <th className={th}>Method</th>
+                <th className={thRight}>Applied</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payments.map((p) => (
+                <tr key={p.id}>
+                  <td className={td}>
+                    <Link href={`/payments/${p.id}`} className="font-medium hover:underline">
+                      {p.label}
+                    </Link>
+                    {p.status === "void" && (
+                      <span className="ml-2">
+                        <Badge>Void</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
+                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={tdRight}>
+                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
       {inv.status === "issued" && (
         <Card className="mt-6 p-4 print:hidden">
           <h2 className="text-sm font-semibold">Cancel this invoice</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Issued invoices cannot be edited or deleted. Voiding posts a reversing entry and keeps the invoice on file,
-            marked void, with its number.
-          </p>
-          <VoidForm invoiceId={inv.id} defaultDate={today < inv.issueDate ? inv.issueDate : today} />
+          {hasPaid ? (
+            <p className="mt-1 text-sm text-slate-500">
+              {formatMoney(inv.amountPaid)} has been paid on this invoice. To cancel it, void its payments first.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-slate-500">
+                Issued invoices cannot be edited or deleted. Voiding posts a reversing entry and keeps the invoice on
+                file, marked void, with its number.
+              </p>
+              <VoidForm invoiceId={inv.id} defaultDate={today < inv.issueDate ? inv.issueDate : today} />
+            </>
+          )}
         </Card>
       )}
     </>

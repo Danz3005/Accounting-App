@@ -39,7 +39,8 @@ export async function writeAudit(
       | "supplier"
       | "stock_receipt"
       | "stock_adjustment"
-      | "stock_transfer";
+      | "stock_transfer"
+      | "customer_payment";
     entityId: number;
     action: string;
     details?: Record<string, unknown>;

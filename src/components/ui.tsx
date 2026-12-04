@@ -77,10 +77,27 @@ export function StatusBadge({ status, reversed }: { status: "draft" | "posted"; 
   return <Badge tone="green">Posted</Badge>;
 }
 
-export function InvoiceStatusBadge({ status, overdue }: { status: "draft" | "issued" | "void"; overdue?: boolean }) {
+/**
+ * Draft / Void / Paid / Partially paid / Overdue / Issued. Pass total and
+ * balance (balance due) for issued invoices to show how much is paid.
+ */
+export function InvoiceStatusBadge({
+  status,
+  overdue,
+  total,
+  balance,
+}: {
+  status: "draft" | "issued" | "void";
+  overdue?: boolean;
+  total?: string;
+  balance?: string;
+}) {
   if (status === "draft") return <Badge tone="amber">Draft</Badge>;
   if (status === "void") return <Badge tone="slate">Void</Badge>;
+  const owed = balance === undefined ? null : Number(balance);
+  if (owed !== null && owed <= 0) return <Badge tone="green">Paid</Badge>;
   if (overdue) return <Badge tone="red">Overdue</Badge>;
+  if (owed !== null && total !== undefined && owed < Number(total)) return <Badge tone="blue">Partially paid</Badge>;
   return <Badge tone="blue">Issued</Badge>;
 }
 
