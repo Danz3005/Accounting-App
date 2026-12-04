@@ -17,6 +17,7 @@ import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, toDbAmount } from "@/lib/money";
+import { assertPayableChangeAllowed } from "@/lib/purchasing/settings";
 
 // Switching the inventory module on and off, and its account settings.
 
@@ -88,6 +89,8 @@ async function enableWithin(tx: Tx, companyId: number, settings: InventorySettin
   await lockCompany(tx, companyId);
   if (await hasFeature(tx, companyId, "inventory")) return;
   await validateSettings(tx, companyId, settings);
+  const [current] = await tx.select({ ap: companies.payableAccountId }).from(companies).where(eq(companies.id, companyId));
+  await assertPayableChangeAllowed(tx, companyId, current?.ap ?? null, settings.payableAccountId);
   await tx.update(companies).set(settings).where(eq(companies.id, companyId));
   // From now on only inventory documents may post to the inventory account.
   await tx.update(accounts).set({ isControl: true }).where(eq(accounts.id, settings.inventoryAccountId!));
@@ -153,6 +156,7 @@ export async function updateInventorySettings(
     const company = await lockCompany(tx, companyId);
     await requireFeature(tx, companyId, "inventory");
     await validateSettings(tx, companyId, settings);
+    await assertPayableChangeAllowed(tx, companyId, company.payableAccountId, settings.payableAccountId);
     if (settings.inventoryAccountId !== company.inventoryAccountId) {
       const [stocked] = await tx
         .select({ id: items.id })

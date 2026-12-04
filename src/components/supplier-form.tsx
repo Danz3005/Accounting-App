@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createSupplierAction, updateSupplierAction } from "@/app/actions/inventory";
+import { createSupplierAction, updateSupplierAction } from "@/app/actions/purchasing";
 import { FormError } from "./action-form";
 import { btn, input, label } from "./ui";
 
@@ -11,10 +11,11 @@ export interface SupplierFormValues {
   phone: string;
   address: string;
   taxId: string;
+  paymentTermsDays: string;
   isActive: boolean;
 }
 
-/** New supplier (supplierId null) or edit. returnTo="receipt" goes back to a new stock receipt. */
+/** New supplier (supplierId null) or edit. returnTo goes back to a new stock receipt or bill. */
 export function SupplierForm({
   supplierId = null,
   initial,
@@ -22,7 +23,7 @@ export function SupplierForm({
 }: {
   supplierId?: number | null;
   initial?: SupplierFormValues;
-  returnTo?: "receipt";
+  returnTo?: "receipt" | "bill";
 }) {
   const [state, action, pending] = useActionState(
     supplierId ? updateSupplierAction.bind(null, supplierId) : createSupplierAction,
@@ -58,16 +59,32 @@ export function SupplierForm({
         <label className={label} htmlFor="address">Address</label>
         <textarea id="address" name="address" rows={3} maxLength={1000} defaultValue={v.address ?? ""} className={input} />
       </div>
-      <div>
-        <label className={label} htmlFor="taxId">Tax ID</label>
-        <input id="taxId" name="taxId" maxLength={50} defaultValue={v.taxId ?? ""} className={input} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className={label} htmlFor="taxId">Tax ID</label>
+          <input id="taxId" name="taxId" maxLength={50} defaultValue={v.taxId ?? ""} className={input} />
+        </div>
+        <div>
+          <label className={label} htmlFor="paymentTermsDays">Payment terms (days)</label>
+          <input
+            id="paymentTermsDays"
+            name="paymentTermsDays"
+            type="number"
+            min={0}
+            max={365}
+            step={1}
+            defaultValue={v.paymentTermsDays ?? "30"}
+            className={input}
+          />
+          <p className="mt-1 text-xs text-slate-500">Sets the due date of new bills.</p>
+        </div>
       </div>
       {supplierId && (
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />
           <span>
             Active
-            <span className="block text-xs text-slate-500">Inactive suppliers keep their receipts but cannot be used on new ones.</span>
+            <span className="block text-xs text-slate-500">Inactive suppliers keep their bills and receipts but cannot be used on new ones.</span>
           </span>
         </label>
       )}

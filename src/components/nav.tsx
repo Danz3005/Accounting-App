@@ -9,14 +9,34 @@ type NavLink = { href: string; label: string; feature?: Feature };
 
 const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
   {
+    links: [{ href: "/", label: "Dashboard" }],
+  },
+  {
+    title: "Sales",
     links: [
-      { href: "/", label: "Dashboard" },
       { href: "/invoices", label: "Invoices" },
       { href: "/payments", label: "Payments" },
       { href: "/customers", label: "Customers" },
+    ],
+  },
+  {
+    title: "Purchases",
+    links: [
+      { href: "/bills", label: "Bills" },
+      { href: "/supplier-payments", label: "Supplier Payments" },
+      { href: "/suppliers", label: "Suppliers" },
+    ],
+  },
+  {
+    title: "Products",
+    links: [
       { href: "/items", label: "Products & Services" },
       { href: "/inventory", label: "Inventory", feature: "inventory" },
-      { href: "/suppliers", label: "Suppliers", feature: "inventory" },
+    ],
+  },
+  {
+    title: "Accounting",
+    links: [
       { href: "/journal", label: "Journal" },
       { href: "/accounts", label: "Chart of Accounts" },
       { href: "/periods", label: "Fiscal Periods" },
@@ -28,6 +48,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/reports/profit-and-loss", label: "Profit & Loss" },
       { href: "/reports/balance-sheet", label: "Balance Sheet" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
+      { href: "/reports/aged-payables", label: "Aged Payables" },
       { href: "/reports/trial-balance", label: "Trial Balance" },
       { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
     ],

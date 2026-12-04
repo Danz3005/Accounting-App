@@ -31,10 +31,19 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Dashboard check that Accounts Receivable matches unpaid invoices.
 - [x] Invoice settings: receivable, sales tax and default deposit accounts.
 
+### Purchases
+- [x] Suppliers for every company (no inventory needed), with payment terms, open balance and aging.
+- [x] Supplier bills go draft → posted → void, with gapless numbers (BILL-0001…) assigned when posted; posting does Dr expense or asset per line / Dr Taxes Payable (reclaimed tax) / Cr Accounts Payable.
+- [x] Stock receipts on Accounts Payable become posted bills automatically, sharing the receipt's journal entry.
+- [x] Supplier payments (BP-0001…): pay several bills at once, partial payments, no overpayment; posts Dr Accounts Payable / Cr bank; void to correct.
+- [x] Paid / Partially paid / Overdue on bills; dashboard check that Accounts Payable matches unpaid bills.
+- [x] Bills settings: payable account and default "pay from" account.
+
 ### Reports
 - [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
 - [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
 - [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
+- [x] Aged payables for any date, the same buckets, reconciled to Accounts Payable.
 - [x] CSV export of every report and list (Export CSV button on each page).
 
 ### Optional modules
@@ -50,9 +59,7 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ### Not built yet
-- [ ] Supplier bills and paying suppliers (receipts are simple purchases for now).
 - [ ] Cash flow statement.
-- [ ] Aged payables (needs supplier bills).
 - [ ] Credit notes, unapplied payments / customer credit, recurring invoices, emailing invoices.
 - [ ] Bank accounts and bank reconciliation.
 - [ ] Multiple currencies (base currency only).
@@ -105,6 +112,7 @@ Open the app and **register**. The first account on a fresh installation becomes
   - It is rebuilt from history: an invoice voided later still counts, and payments made or voided later don't.
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
   - Each customer's page shows their own aging.
+- **Aged payables** works the same way for suppliers: rebuilt as of the date, checked against Accounts Payable, and shown per supplier on their page.
 - **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.
@@ -132,6 +140,22 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Reconciliation.** Accounts Receivable stays a normal account (manual entries allowed); the dashboard compares its balance with unpaid invoices and flags a difference.
 - Database triggers (`drizzle/0008_payment_triggers.sql`) enforce the same rules, even for raw SQL.
 
+## Purchases
+
+- **Suppliers** hold contact details and payment terms (days, default 30). They are available to every company; inventory isn't needed.
+- **Bills** record what a supplier charges. Drafts can be edited and deleted and post nothing. **Posting** assigns the next gapless number (BILL-0001, ...) and posts **Dr each line's account / Dr Taxes Payable (the tax) / Cr Accounts Payable**, dated on the bill date in an open period.
+  - Tax on bills is **reclaimed**: it is debited to the sales tax account, so Taxes Payable shows the net owed.
+  - Line accounts are active, postable expense, asset or liability accounts. Control accounts (stock comes through receipts), income, equity, Accounts Payable, Accounts Receivable and the tax account are refused.
+  - The supplier's own invoice number is stored as the reference; the same reference twice for one supplier is refused.
+  - The due date defaults to the bill date plus the supplier's terms.
+- **Receipts become bills.** A stock receipt posted on Accounts Payable gets a posted bill in the same transaction, sharing its journal entry (nothing posts twice). Voiding the receipt voids the bill; that is refused while the bill has payments, and the bill can't be voided on its own.
+- **Posted bills are frozen.** Void one to cancel it (a reversing entry is posted); a bill with payments can't be voided until its payments are.
+- **Supplier payments** (Purchases → Supplier payments) pick the supplier, date, account paid from (cash or bank), method and reference, then apply amounts to open bills. Each gets a gapless number (BP-0001, ...) and posts **Dr Accounts Payable / Cr paid-from account** at once. Fully applied, partial payments fine, no overpayment. Void to correct.
+- **Derived status.** Bills are never modified by payments; Paid, Partially paid and Overdue come from posted payments.
+- **Reconciliation.** Accounts Payable stays a normal account; the dashboard compares its balance with unpaid bills.
+- **Settings** (Bills → Settings): the payable account and the default "pay from" account. The payable account can't change while bills are unpaid.
+- Database triggers (`drizzle/0011_purchasing_triggers.sql`) enforce the same rules, even for raw SQL.
+
 ## Products, services and inventory (optional)
 
 - **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
@@ -139,7 +163,7 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Inventory (when on).**
   - Items marked "Track stock" are counted per **location**, at **weighted-average cost**.
   - **Documents:**
-    - **Stock receipts:** drafts, then posting does Dr Inventory / Cr Payables or cash.
+    - **Stock receipts:** drafts, then posting does Dr Inventory / Cr Payables or cash. A receipt on Payables becomes a bill.
     - **Transfers:** quantity only, no journal entry.
     - **Adjustments:** loss, damage, found stock.
     - **Opening stock:** against equity, or "already in the ledger".
@@ -151,7 +175,7 @@ Open the app and **register**. The first account on a fresh installation becomes
   - The **Inventory valuation** report (any as-of date) compares stock value with the GL balance, and the dashboard flags any difference.
   - Stock moves are an immutable ledger. Database triggers (`drizzle/0006_inventory_triggers.sql`) keep stock caches in step and refuse negative stock.
 - **Full guide:** [docs/inventory.md](docs/inventory.md) covers documents, costing with a worked example, reconciliation and enforcement.
-- **Simplifications for now:** inventory and COGS accounts are company-wide settings (not per item); receipts are simple purchases (supplier bills and payments come later); a receipt can be voided only while its stock is untouched.
+- **Simplifications for now:** inventory and COGS accounts are company-wide settings (not per item); a receipt can be voided only while its stock is untouched.
 
 ## Users and access
 

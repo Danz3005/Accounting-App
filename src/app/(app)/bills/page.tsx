@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { formatDate, todayIso } from "@/lib/dates";
+import { billStats, listBills, type BillFilter } from "@/lib/purchasing";
+import { Amount, BillStatusBadge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+
+export const metadata = { title: "Bills" };
+
+const FILTERS: Array<{ key: BillFilter; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "draft", label: "Drafts" },
+  { key: "unpaid", label: "Unpaid" },
+  { key: "overdue", label: "Overdue" },
+  { key: "paid", label: "Paid" },
+  { key: "void", label: "Void" },
+];
+
+function href(filter: BillFilter, q: string) {
+  const params = new URLSearchParams();
+  if (filter !== "all") params.set("status", filter);
+  if (q) params.set("q", q);
+  const s = params.toString();
+  return s ? `/bills?${s}` : "/bills";
+}
+
+export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
+  const { db, companyId } = await ledgerContext();
+  const sp = await searchParams;
+  const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
+  const today = todayIso();
+  const [rows, stats] = await Promise.all([
+    listBills(db, companyId, { filter, search: q, today }),
+    billStats(db, companyId, today),
+  ]);
+
+  return (
+    <>
+      <PageHeader
+        title="Bills"
+        subtitle="What you owe suppliers: their invoices, and stock received on account."
+        actions={
+          <>
+            <ExportLink href={`/export/bills${href(filter, q).replace(/^\/bills/, "")}`} />
+            <Link href="/bills/settings" className={btn.secondary}>
+              Settings
+            </Link>
+            <Link href="/bills/new" className={btn.primary}>
+              New bill
+            </Link>
+          </>
+        }
+      />
+
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">You owe</div>
+          <div className="mt-1 text-lg font-semibold">
+            <Amount value={stats.outstanding} />
+          </div>
+          <div className="text-xs text-slate-500">
+            {stats.outstandingCount} unpaid bill{stats.outstandingCount === 1 ? "" : "s"}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Overdue</div>
+          <div className={`mt-1 text-lg font-semibold ${stats.overdueCount ? "text-red-700" : ""}`}>
+            <Amount value={stats.overdue} />
+          </div>
+          <div className="text-xs text-slate-500">{stats.overdueCount} past due date</div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Drafts</div>
+          <div className="mt-1 text-lg font-semibold">{stats.drafts}</div>
+          <div className="text-xs text-slate-500">not yet posted</div>
+        </Card>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1">
+          {FILTERS.map((f) => (
+            <Link
+              key={f.key}
+              href={href(f.key, q)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                filter === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {f.label}
+            </Link>
+          ))}
+        </div>
+        <form action="/bills" className="flex gap-2">
+          {filter !== "all" && <input type="hidden" name="status" value={filter} />}
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Search number, supplier, their invoice no."
+            aria-label="Search bills"
+            className={`${input} w-72`}
+          />
+          <button type="submit" className={btn.secondary}>
+            Search
+          </button>
+        </form>
+      </div>
+
+      <Card className="overflow-x-auto">
+        {rows.length === 0 ? (
+          <EmptyState title={q || filter !== "all" ? "No bills match" : "No bills yet"}>
+            {!q && filter === "all" && (
+              <Link href="/bills/new" className="font-medium text-slate-900 underline">
+                Enter your first bill
+              </Link>
+            )}
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Bill</th>
+                <th className={th}>Supplier</th>
+                <th className={th}>Date</th>
+                <th className={th}>Due</th>
+                <th className={th}>Status</th>
+                <th className={thRight}>Total</th>
+                <th className={thRight}>Balance</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((b) => (
+                <tr key={b.id} className="hover:bg-slate-50">
+                  <td className={td}>
+                    <Link href={`/bills/${b.id}`} className="font-medium text-slate-900 hover:underline">
+                      {b.label}
+                    </Link>
+                    {(b.supplierReference || b.receiptId) && (
+                      <div className="text-xs text-slate-500">
+                        {b.supplierReference}
+                        {b.receiptId && <>{b.supplierReference ? " · " : ""}stock receipt</>}
+                      </div>
+                    )}
+                  </td>
+                  <td className={td}>{b.supplierName}</td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(b.billDate)}</td>
+                  <td className={`${td} whitespace-nowrap ${b.overdue ? "font-medium text-red-700" : ""}`}>{formatDate(b.dueDate)}</td>
+                  <td className={td}>
+                    <BillStatusBadge status={b.status} overdue={b.overdue} total={b.total} balance={b.balance} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={b.total} className={b.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={b.balance} blankZero />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

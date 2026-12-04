@@ -1,19 +1,23 @@
-import { inventoryContext } from "@/lib/context";
+import { ledgerContext } from "@/lib/context";
 import { SupplierForm } from "@/components/supplier-form";
 import { PageHeader } from "@/components/ui";
 
 export const metadata = { title: "New supplier" };
 
 export default async function NewSupplierPage({ searchParams }: PageProps<"/suppliers/new">) {
-  await inventoryContext();
-  const fromReceipt = (await searchParams).returnTo === "receipt";
+  await ledgerContext();
+  const from = (await searchParams).returnTo;
+  const returnTo = from === "receipt" || from === "bill" ? from : undefined;
+  const back =
+    returnTo === "receipt"
+      ? { href: "/inventory/receipts/new", label: "New stock receipt" }
+      : returnTo === "bill"
+        ? { href: "/bills/new", label: "New bill" }
+        : { href: "/suppliers", label: "Suppliers" };
   return (
     <>
-      <PageHeader
-        back={fromReceipt ? { href: "/inventory/receipts/new", label: "New stock receipt" } : { href: "/suppliers", label: "Suppliers" }}
-        title="New supplier"
-      />
-      <SupplierForm returnTo={fromReceipt ? "receipt" : undefined} />
+      <PageHeader back={back} title="New supplier" />
+      <SupplierForm returnTo={returnTo} />
     </>
   );
 }

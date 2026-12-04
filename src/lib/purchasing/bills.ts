@@ -1,0 +1,792 @@
+import { and, asc, desc, eq, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
+import type { Executor, Tx } from "@/db";
+import {
+  accounts,
+  billLines,
+  bills,
+  companies,
+  items,
+  journalEntries,
+  stockReceiptLines,
+  stockReceipts,
+  suppliers,
+  users,
+  type BillStatus,
+  type Company,
+  type StockReceipt,
+  type Supplier,
+} from "@/db/schema";
+import { addDays, isIsoDate } from "@/lib/dates";
+import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
+import { currentActor, writeAudit } from "@/lib/ledger/audit";
+import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
+import { LedgerError } from "@/lib/ledger/errors";
+import { runTx } from "@/lib/ledger/tx";
+import { formatMoney, money, toDbAmount } from "@/lib/money";
+
+// Supplier bills: what the company owes its suppliers.
+//
+// A draft is freely editable and touches no ledger. Posting assigns the next
+// gapless bill number and posts Dr each line's account / Dr sales tax (tax on
+// purchases is reclaimed) / Cr Accounts Payable. Posted bills are immutable
+// and corrected by voiding (a reversing entry); a bill with posted payments
+// can't be voided. A stock receipt posted on Accounts Payable gets a posted
+// bill sharing its journal entry: that bill has no lines of its own and is
+// voided only by voiding the receipt. What a bill has been paid is derived
+// from allocations of posted supplier payments; bills never change for it.
+
+/** BILL-0001 */
+export function formatBillNumber(n: number | null | undefined): string {
+  return n ? `BILL-${String(n).padStart(4, "0")}` : "Draft";
+}
+
+/** Accepts "BILL-0012", "bill12" or "12". */
+export function parseBillNumber(text: string): number | null {
+  const m = /^(?:bill-?)?0*(\d{1,9})$/i.exec(text.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/** Amount paid per bill, counting posted supplier payments only. Use with `bills` in the FROM. */
+export const billPaidSql = sql<string>`COALESCE((
+  SELECT SUM(spa.amount) FROM supplier_payment_allocations spa
+  JOIN supplier_payments sp ON sp.id = spa.payment_id
+  WHERE spa.bill_id = bills.id AND sp.status = 'posted'), 0)`;
+
+// ---------------------------------------------------------------------------
+// Input validation
+// ---------------------------------------------------------------------------
+
+const lineInput = z.object({
+  description: z.string().trim().max(500).nullish(),
+  accountId: z.coerce.number().int().nonnegative().nullish(),
+  quantity: z.union([z.string(), z.number()]).nullish(),
+  unitPrice: z.union([z.string(), z.number()]).nullish(),
+  taxRate: z.union([z.string(), z.number()]).nullish(),
+});
+
+const billInput = z.object({
+  supplierId: z.coerce.number({ message: "Choose a supplier" }).int().positive("Choose a supplier"),
+  billDate: z.string().refine(isIsoDate, "Enter a valid bill date"),
+  /** Blank: the bill date plus the supplier's payment terms. */
+  dueDate: z
+    .string()
+    .nullish()
+    .refine((v) => !v || isIsoDate(v), "Enter a valid due date"),
+  supplierReference: z.string().trim().max(100).nullish(),
+  notes: z.string().trim().max(2000).nullish(),
+  lines: z.array(lineInput).max(200, "A bill can have at most 200 lines"),
+});
+
+export type BillInput = z.input<typeof billInput>;
+export type BillLineInput = z.input<typeof lineInput>;
+
+interface NormalizedLine {
+  lineNo: number;
+  description: string;
+  accountId: number;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string;
+  amount: string;
+  taxAmount: string;
+}
+
+const isBlankLine = (l: BillLineInput) =>
+  !l.description?.trim() && !String(l.quantity ?? "").trim() && !String(l.unitPrice ?? "").trim();
+
+/**
+ * Validates a bill and computes its lines with the invoice arithmetic
+ * (amount = qty x price, tax = amount x rate, each rounded half up to cents).
+ * Blank lines are dropped.
+ */
+export function normalizeBill(input: BillInput) {
+  const parsed = billInput.safeParse(input);
+  if (!parsed.success) throw new LedgerError("VALIDATION", parsed.error.issues[0].message);
+  const d = parsed.data;
+  if (d.dueDate && d.dueDate < d.billDate) throw new LedgerError("VALIDATION", "The due date cannot be before the bill date.");
+  const lineErrors: Record<number, string> = {};
+  const lines: NormalizedLine[] = [];
+  d.lines.forEach((l, i) => {
+    if (isBlankLine(l)) return;
+    const description = l.description?.trim() ?? "";
+    const quantity = String(l.quantity ?? "").trim() === "" ? money(1) : parseQuantityLike(l.quantity);
+    const unitPrice = parseQuantityLike(l.unitPrice);
+    const taxRate = String(l.taxRate ?? "").trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
+    let error: string | undefined;
+    if (!description) error = "Enter a description";
+    else if (!quantity || quantity.lte(0)) error = "Quantity must be a positive number (up to 4 decimals)";
+    else if (!unitPrice) error = "Price must be a number of zero or more (up to 4 decimals)";
+    else if (!taxRate || taxRate.gt(100)) error = "Tax rate must be between 0 and 100%";
+    else if (!l.accountId) error = "Choose an account";
+    if (error) {
+      lineErrors[i] = error;
+      return;
+    }
+    const { amount, taxAmount } = lineAmounts(quantity!, unitPrice!, taxRate!);
+    lines.push({
+      lineNo: lines.length + 1,
+      description,
+      accountId: l.accountId!,
+      quantity: toDbAmount(quantity!),
+      unitPrice: toDbAmount(unitPrice!),
+      taxRate: toDbAmount(taxRate!),
+      amount: toDbAmount(amount),
+      taxAmount: toDbAmount(taxAmount),
+    });
+  });
+  if (Object.keys(lineErrors).length) throw new LedgerError("VALIDATION", "Some lines are invalid.", { lineErrors });
+  if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line.");
+  const totals = invoiceTotals(lines);
+  return {
+    supplierId: d.supplierId,
+    billDate: d.billDate,
+    dueDate: d.dueDate || null,
+    supplierReference: d.supplierReference || null,
+    notes: d.notes || null,
+    lines,
+    subtotal: toDbAmount(totals.subtotal),
+    taxTotal: toDbAmount(totals.taxTotal),
+    total: toDbAmount(totals.total),
+  };
+}
+type NormalizedBill = ReturnType<typeof normalizeBill>;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function lockBill(tx: Tx, companyId: number, billId: number) {
+  const [row] = await tx
+    .select()
+    .from(bills)
+    .where(and(eq(bills.companyId, companyId), eq(bills.id, billId)))
+    .for("update");
+  if (!row) throw new LedgerError("NOT_FOUND", `Bill ${billId} not found.`);
+  return row;
+}
+
+async function assertSupplier(tx: Tx, companyId: number, supplierId: number, opts: { active: boolean }) {
+  const [s] = await tx
+    .select()
+    .from(suppliers)
+    .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, supplierId)));
+  if (!s) throw new LedgerError("VALIDATION", "Choose a supplier.");
+  if (opts.active && !s.isActive) throw new LedgerError("VALIDATION", `${s.name} is inactive.`);
+  return s;
+}
+
+/**
+ * A bill line can be debited to any active, postable account except control
+ * accounts (stock comes in through receipts), Accounts Payable, Accounts
+ * Receivable and the sales tax account (tax goes in the tax column), and
+ * never to income or equity.
+ */
+async function assertLineAccounts(tx: Tx, companyId: number, company: Company, accountIds: number[]) {
+  const ids = [...new Set(accountIds)];
+  const rows = await tx
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), inArray(accounts.id, ids)));
+  const byId = new Map(rows.map((a) => [a.id, a]));
+  for (const id of ids) {
+    const a = byId.get(id);
+    if (!a) throw new LedgerError("ACCOUNT_INVALID", `Account ${id} does not exist in this company.`);
+    const name = `${a.code} ${a.name}`;
+    if (!a.isPostable) throw new LedgerError("ACCOUNT_INVALID", `${name} is a header account.`);
+    if (!a.isActive) throw new LedgerError("ACCOUNT_INVALID", `${name} is inactive.`);
+    if (a.isControl) {
+      throw new LedgerError("ACCOUNT_INVALID", `${name} is a control account. Stock is bought with a stock receipt.`);
+    }
+    if (a.type === "income" || a.type === "equity") {
+      throw new LedgerError("ACCOUNT_INVALID", `${name} is an ${a.type} account. Bills go to expense or asset accounts.`);
+    }
+    if (id === company.payableAccountId || id === company.receivableAccountId) {
+      throw new LedgerError("ACCOUNT_INVALID", `${name} can't be used on a bill line.`);
+    }
+    if (id === company.salesTaxAccountId) {
+      throw new LedgerError("ACCOUNT_INVALID", `${name} is the sales tax account. Enter tax as a rate on the line instead.`);
+    }
+  }
+}
+
+/** The supplier's invoice number may appear only once per supplier among bills that aren't void. */
+async function assertUniqueReference(
+  tx: Tx,
+  companyId: number,
+  supplierId: number,
+  reference: string | null,
+  exceptBillId: number | null,
+) {
+  if (!reference) return;
+  const [dup] = await tx
+    .select({ id: bills.id, billNumber: bills.billNumber })
+    .from(bills)
+    .where(
+      and(
+        eq(bills.companyId, companyId),
+        eq(bills.supplierId, supplierId),
+        eq(bills.supplierReference, reference),
+        ne(bills.status, "void"),
+        ...(exceptBillId ? [ne(bills.id, exceptBillId)] : []),
+      ),
+    )
+    .limit(1);
+  if (dup) {
+    throw new LedgerError(
+      "VALIDATION",
+      `This supplier's invoice ${reference} is already entered (${dup.billNumber ? formatBillNumber(dup.billNumber) : "a draft bill"}).`,
+    );
+  }
+}
+
+async function replaceLines(tx: Tx, billId: number, lines: NormalizedLine[]) {
+  await tx.delete(billLines).where(eq(billLines.billId, billId));
+  await tx.insert(billLines).values(lines.map((l) => ({ billId, ...l })));
+}
+
+async function validateDraft(tx: Tx, companyId: number, company: Company, data: NormalizedBill, billId: number | null) {
+  const supplier = await assertSupplier(tx, companyId, data.supplierId, { active: true });
+  await assertLineAccounts(
+    tx,
+    companyId,
+    company,
+    data.lines.map((l) => l.accountId),
+  );
+  await assertUniqueReference(tx, companyId, data.supplierId, data.supplierReference, billId);
+  const dueDate = data.dueDate ?? addDays(data.billDate, supplier.paymentTermsDays);
+  return { supplier, dueDate };
+}
+
+/**
+ * Posts a draft inside an open transaction: assigns the next gapless bill
+ * number and posts the entry. Any failure (closed period, bad account) rolls
+ * the whole transaction back, number included.
+ */
+async function postWithinTx(tx: Tx, companyId: number, billId: number) {
+  const company = await lockCompany(tx, companyId);
+  const bill = await lockBill(tx, companyId, billId);
+  if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "This bill has already been posted.");
+  const supplier = await assertSupplier(tx, companyId, bill.supplierId, { active: true });
+  const lines = await tx.select().from(billLines).where(eq(billLines.billId, billId)).orderBy(asc(billLines.lineNo));
+  if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line before posting.");
+  await assertLineAccounts(
+    tx,
+    companyId,
+    company,
+    lines.map((l) => l.accountId),
+  );
+  await assertUniqueReference(tx, companyId, bill.supplierId, bill.supplierReference, billId);
+  const totals = invoiceTotals(lines);
+  if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A bill total must be greater than zero.");
+  if (!company.payableAccountId) {
+    throw new LedgerError("VALIDATION", "Choose an Accounts Payable account in Bill settings first.");
+  }
+  if (totals.taxTotal.gt(0) && !company.salesTaxAccountId) {
+    throw new LedgerError("VALIDATION", "Choose a sales tax account in Invoice settings first: tax on bills is reclaimed there.");
+  }
+
+  const billNumber = company.nextBillNumber;
+  const label = formatBillNumber(billNumber);
+  // One debit per account, in the order the accounts first appear.
+  const byAccount = new Map<number, ReturnType<typeof money>>();
+  for (const l of lines) byAccount.set(l.accountId, (byAccount.get(l.accountId) ?? money(0)).plus(l.amount));
+  const memo = (bill.supplierReference ? `${supplier.name} ${bill.supplierReference}` : supplier.name).slice(0, 500);
+  const entry = await createEntry(
+    tx,
+    companyId,
+    {
+      date: bill.billDate,
+      description: `Bill ${label}: ${supplier.name}`.slice(0, 500),
+      reference: (bill.supplierReference ? `${label} / ${bill.supplierReference}` : label).slice(0, 100),
+      lines: [
+        ...[...byAccount]
+          .filter(([, amount]) => amount.gt(0))
+          .map(([accountId, amount]) => ({ accountId, debit: toDbAmount(amount), memo })),
+        ...(totals.taxTotal.gt(0)
+          ? [{ accountId: company.salesTaxAccountId!, debit: toDbAmount(totals.taxTotal), memo: `Tax on ${label}` }]
+          : []),
+        { accountId: company.payableAccountId, credit: toDbAmount(totals.total), memo: label },
+      ],
+    },
+    { post: true },
+  );
+  await tx
+    .update(bills)
+    .set({
+      status: "posted",
+      billNumber,
+      subtotal: toDbAmount(totals.subtotal),
+      taxTotal: toDbAmount(totals.taxTotal),
+      total: toDbAmount(totals.total),
+      journalEntryId: entry.id,
+      postedAt: new Date(),
+      postedBy: currentActor()?.userId ?? null,
+    })
+    .where(eq(bills.id, billId));
+  await tx
+    .update(companies)
+    .set({ nextBillNumber: billNumber + 1 })
+    .where(eq(companies.id, companyId));
+  await writeAudit(tx, {
+    companyId,
+    entityType: "bill",
+    entityId: billId,
+    action: "post",
+    details: { billNumber, total: toDbAmount(totals.total), journalEntryId: entry.id },
+  });
+}
+
+async function amountPaid(tx: Executor, billId: number): Promise<string> {
+  const [{ paid }] = await tx.select({ paid: billPaidSql }).from(bills).where(eq(bills.id, billId));
+  return paid;
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+/** Saves a new bill as a draft, or posts it straight away with post: true. */
+export async function createBill(
+  db: Executor,
+  companyId: number,
+  input: BillInput,
+  opts: { post?: boolean } = {},
+): Promise<BillDetail> {
+  const data = normalizeBill(input);
+  const id = await runTx(db, async (tx) => {
+    const company = await lockCompany(tx, companyId);
+    const { dueDate } = await validateDraft(tx, companyId, company, data, null);
+    const [{ id }] = await tx
+      .insert(bills)
+      .values({
+        companyId,
+        status: "draft",
+        supplierId: data.supplierId,
+        billDate: data.billDate,
+        dueDate,
+        supplierReference: data.supplierReference,
+        notes: data.notes,
+        subtotal: data.subtotal,
+        taxTotal: data.taxTotal,
+        total: data.total,
+        createdBy: currentActor()?.userId ?? null,
+      })
+      .$returningId();
+    await replaceLines(tx, id, data.lines);
+    await writeAudit(tx, {
+      companyId,
+      entityType: "bill",
+      entityId: id,
+      action: "create",
+      details: { supplierId: data.supplierId, total: data.total, lines: data.lines.length },
+    });
+    if (opts.post) await postWithinTx(tx, companyId, id);
+    return id;
+  });
+  return getBill(db, companyId, id);
+}
+
+/** Replaces a draft's header and lines. Posted bills cannot be edited. */
+export async function updateBillDraft(
+  db: Executor,
+  companyId: number,
+  billId: number,
+  input: BillInput,
+  opts: { post?: boolean } = {},
+): Promise<BillDetail> {
+  const data = normalizeBill(input);
+  await runTx(db, async (tx) => {
+    const company = await lockCompany(tx, companyId);
+    const bill = await lockBill(tx, companyId, billId);
+    if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted bills cannot be edited. Void the bill instead.");
+    const { dueDate } = await validateDraft(tx, companyId, company, data, billId);
+    await tx
+      .update(bills)
+      .set({
+        supplierId: data.supplierId,
+        billDate: data.billDate,
+        dueDate,
+        supplierReference: data.supplierReference,
+        notes: data.notes,
+        subtotal: data.subtotal,
+        taxTotal: data.taxTotal,
+        total: data.total,
+      })
+      .where(eq(bills.id, billId));
+    await replaceLines(tx, billId, data.lines);
+    await writeAudit(tx, {
+      companyId,
+      entityType: "bill",
+      entityId: billId,
+      action: "update",
+      details: { supplierId: data.supplierId, total: data.total, lines: data.lines.length },
+    });
+    if (opts.post) await postWithinTx(tx, companyId, billId);
+  });
+  return getBill(db, companyId, billId);
+}
+
+export async function postBill(db: Executor, companyId: number, billId: number): Promise<BillDetail> {
+  await runTx(db, (tx) => postWithinTx(tx, companyId, billId));
+  return getBill(db, companyId, billId);
+}
+
+/** Drafts can be discarded. Posted bills are kept forever and voided instead. */
+export async function deleteBillDraft(db: Executor, companyId: number, billId: number): Promise<void> {
+  await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    const bill = await lockBill(tx, companyId, billId);
+    if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted bills cannot be deleted. Void the bill instead.");
+    await tx.delete(billLines).where(eq(billLines.billId, billId));
+    await tx.delete(bills).where(eq(bills.id, billId));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "bill",
+      entityId: billId,
+      action: "delete_draft",
+      details: { supplierId: bill.supplierId, total: bill.total },
+    });
+  });
+}
+
+/** Voids a posted bill by reversing its entry on the given date. Not for receipt bills or bills with payments. */
+export async function voidBill(db: Executor, companyId: number, billId: number, opts: { date: string }): Promise<BillDetail> {
+  if (!isIsoDate(opts.date)) throw new LedgerError("VALIDATION", "Enter a valid void date.");
+  await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    const bill = await lockBill(tx, companyId, billId);
+    if (bill.status === "draft") throw new LedgerError("VALIDATION", "Drafts are deleted, not voided.");
+    if (bill.status === "void") throw new LedgerError("ALREADY_REVERSED", "This bill is already void.");
+    if (bill.receiptId) {
+      const [r] = await tx
+        .select({ n: stockReceipts.receiptNumber })
+        .from(stockReceipts)
+        .where(eq(stockReceipts.id, bill.receiptId));
+      throw new LedgerError(
+        "IMMUTABLE",
+        `This bill came from stock receipt RCV-${String(r?.n ?? 0).padStart(4, "0")}. Void the receipt instead.`,
+      );
+    }
+    if (opts.date < bill.billDate) throw new LedgerError("VALIDATION", "The void date cannot be before the bill date.");
+    const paid = await amountPaid(tx, billId);
+    if (money(paid).gt(0)) {
+      throw new LedgerError(
+        "VALIDATION",
+        `${formatMoney(paid)} has been paid on this bill. Void its payments first, then void the bill.`,
+      );
+    }
+    const label = formatBillNumber(bill.billNumber);
+    const reversal = await reverseEntry(tx, companyId, bill.journalEntryId!, {
+      date: opts.date,
+      description: `Void of bill ${label}`,
+      fromDocument: true,
+    });
+    await tx
+      .update(bills)
+      .set({ status: "void", voidEntryId: reversal.id, voidedAt: new Date() })
+      .where(eq(bills.id, billId));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "bill",
+      entityId: billId,
+      action: "void",
+      details: { billNumber: bill.billNumber, date: opts.date, voidEntryId: reversal.id },
+    });
+  });
+  return getBill(db, companyId, billId);
+}
+
+// ---------------------------------------------------------------------------
+// Bills that come from stock receipts (called by src/lib/inventory/receipts.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Inside the receipt's posting transaction (company locked, receipt already
+ * marked posted): a receipt credited to Accounts Payable becomes a posted
+ * bill sharing its journal entry. Returns the bill id, or null for a receipt
+ * paid from cash or bank.
+ */
+export async function createBillForReceipt(
+  tx: Tx,
+  companyId: number,
+  company: Company,
+  receipt: StockReceipt,
+  supplier: Supplier,
+): Promise<number | null> {
+  if (!company.payableAccountId || receipt.creditAccountId !== company.payableAccountId) return null;
+  const billNumber = company.nextBillNumber;
+  const [{ id }] = await tx
+    .insert(bills)
+    .values({
+      companyId,
+      billNumber,
+      status: "posted",
+      supplierId: supplier.id,
+      billDate: receipt.receiptDate,
+      dueDate: addDays(receipt.receiptDate, supplier.paymentTermsDays),
+      supplierReference: receipt.reference,
+      subtotal: receipt.total,
+      taxTotal: "0.0000",
+      total: receipt.total,
+      receiptId: receipt.id,
+      journalEntryId: receipt.journalEntryId,
+      postedAt: new Date(),
+      createdBy: currentActor()?.userId ?? null,
+      postedBy: currentActor()?.userId ?? null,
+    })
+    .$returningId();
+  await tx
+    .update(companies)
+    .set({ nextBillNumber: billNumber + 1 })
+    .where(eq(companies.id, companyId));
+  company.nextBillNumber = billNumber + 1;
+  await writeAudit(tx, {
+    companyId,
+    entityType: "bill",
+    entityId: id,
+    action: "post",
+    details: { billNumber, total: receipt.total, receiptId: receipt.id, journalEntryId: receipt.journalEntryId },
+  });
+  return id;
+}
+
+/** Before voiding a receipt: its bill (if any) must have no payments. Returns the bill to void. */
+export async function receiptBillForVoid(tx: Tx, receiptId: number) {
+  const [bill] = await tx.select().from(bills).where(eq(bills.receiptId, receiptId)).for("update");
+  if (!bill || bill.status !== "posted") return null;
+  const paid = await amountPaid(tx, bill.id);
+  if (money(paid).gt(0)) {
+    throw new LedgerError(
+      "VALIDATION",
+      `${formatMoney(paid)} has been paid on bill ${formatBillNumber(bill.billNumber)} for this receipt. Void those supplier payments first.`,
+    );
+  }
+  return bill;
+}
+
+/** Voids a receipt's bill with the receipt's reversal (same transaction, before the receipt is marked void). */
+export async function voidReceiptBill(tx: Tx, companyId: number, billId: number, reversalId: number, date: string) {
+  await tx
+    .update(bills)
+    .set({ status: "void", voidEntryId: reversalId, voidedAt: new Date() })
+    .where(and(eq(bills.companyId, companyId), eq(bills.id, billId)));
+  await writeAudit(tx, {
+    companyId,
+    entityType: "bill",
+    entityId: billId,
+    action: "void",
+    details: { date, voidEntryId: reversalId, byReceipt: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+export async function getBill(db: Executor, companyId: number, billId: number) {
+  const [r] = await db
+    .select({ bill: bills, supplier: suppliers, paid: billPaidSql })
+    .from(bills)
+    .innerJoin(suppliers, eq(suppliers.id, bills.supplierId))
+    .where(and(eq(bills.companyId, companyId), eq(bills.id, billId)));
+  if (!r) throw new LedgerError("NOT_FOUND", `Bill ${billId} not found.`);
+  const b = r.bill;
+  const lines = await db
+    .select({
+      id: billLines.id,
+      lineNo: billLines.lineNo,
+      description: billLines.description,
+      accountId: billLines.accountId,
+      accountCode: accounts.code,
+      accountName: accounts.name,
+      quantity: billLines.quantity,
+      unitPrice: billLines.unitPrice,
+      taxRate: billLines.taxRate,
+      amount: billLines.amount,
+      taxAmount: billLines.taxAmount,
+    })
+    .from(billLines)
+    .innerJoin(accounts, eq(accounts.id, billLines.accountId))
+    .where(eq(billLines.billId, billId))
+    .orderBy(asc(billLines.lineNo));
+  // A receipt bill shows the receipt's items instead of lines of its own.
+  const [receipt] = b.receiptId
+    ? await db
+        .select({ id: stockReceipts.id, receiptNumber: stockReceipts.receiptNumber, status: stockReceipts.status })
+        .from(stockReceipts)
+        .where(eq(stockReceipts.id, b.receiptId))
+    : [];
+  const receiptLines = b.receiptId
+    ? await db
+        .select({
+          lineNo: stockReceiptLines.lineNo,
+          itemId: stockReceiptLines.itemId,
+          itemName: items.name,
+          sku: items.sku,
+          unit: items.unit,
+          quantity: stockReceiptLines.quantity,
+          unitCost: stockReceiptLines.unitCost,
+          amount: stockReceiptLines.amount,
+        })
+        .from(stockReceiptLines)
+        .innerJoin(items, eq(items.id, stockReceiptLines.itemId))
+        .where(eq(stockReceiptLines.receiptId, b.receiptId))
+        .orderBy(asc(stockReceiptLines.lineNo))
+    : [];
+  const entryIds = [b.journalEntryId, b.voidEntryId].filter((v): v is number => v !== null);
+  const entries = entryIds.length
+    ? await db
+        .select({ id: journalEntries.id, entryNumber: journalEntries.entryNumber })
+        .from(journalEntries)
+        .where(and(eq(journalEntries.companyId, companyId), inArray(journalEntries.id, entryIds)))
+    : [];
+  const userIds = [b.createdBy, b.postedBy].filter((v): v is number => v !== null);
+  const people = userIds.length
+    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
+    : [];
+  const paid = money(r.paid);
+  return {
+    ...b,
+    label: formatBillNumber(b.billNumber),
+    supplier: { id: r.supplier.id, name: r.supplier.name, email: r.supplier.email, isActive: r.supplier.isActive },
+    lines,
+    receipt: receipt ? { ...receipt, label: `RCV-${String(receipt.receiptNumber ?? 0).padStart(4, "0")}` } : null,
+    receiptLines,
+    amountPaid: toDbAmount(paid),
+    balanceDue: b.status === "posted" ? toDbAmount(money(b.total).minus(paid)) : "0.0000",
+    journalEntry: entries.find((e) => e.id === b.journalEntryId) ?? null,
+    voidEntry: entries.find((e) => e.id === b.voidEntryId) ?? null,
+    createdByName: people.find((p) => p.id === b.createdBy)?.name ?? null,
+    postedByName: people.find((p) => p.id === b.postedBy)?.name ?? null,
+  };
+}
+export type BillDetail = Awaited<ReturnType<typeof getBill>>;
+
+export type BillFilter = BillStatus | "unpaid" | "paid" | "overdue" | "all";
+
+export interface BillSummary {
+  id: number;
+  billNumber: number | null;
+  label: string;
+  status: BillStatus;
+  billDate: string;
+  dueDate: string;
+  supplierReference: string | null;
+  total: string;
+  supplierId: number;
+  supplierName: string;
+  receiptId: number | null;
+  paid: string;
+  balance: string;
+  overdue: boolean;
+}
+
+/** Bills, newest first. Search matches bill number, supplier and the supplier's reference. */
+export async function listBills(
+  db: Executor,
+  companyId: number,
+  opts: { filter?: BillFilter; search?: string; supplierId?: number; today: string; limit?: number },
+): Promise<BillSummary[]> {
+  const conds: SQL[] = [eq(bills.companyId, companyId)];
+  const filter = opts.filter ?? "all";
+  const owing = sql`${bills.total} > ${billPaidSql}`;
+  if (filter === "overdue") conds.push(eq(bills.status, "posted"), sql`${bills.dueDate} < ${opts.today}`, owing);
+  else if (filter === "unpaid") conds.push(eq(bills.status, "posted"), owing);
+  else if (filter === "paid") conds.push(eq(bills.status, "posted"), sql`${bills.total} <= ${billPaidSql}`);
+  else if (filter !== "all") conds.push(eq(bills.status, filter));
+  if (opts.supplierId) conds.push(eq(bills.supplierId, opts.supplierId));
+  const search = opts.search?.trim();
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const number = parseBillNumber(search);
+    conds.push(
+      or(
+        like(suppliers.name, pattern),
+        like(bills.supplierReference, pattern),
+        ...(number !== null ? [eq(bills.billNumber, number)] : []),
+      )!,
+    );
+  }
+  const rows = await db
+    .select({
+      id: bills.id,
+      billNumber: bills.billNumber,
+      status: bills.status,
+      billDate: bills.billDate,
+      dueDate: bills.dueDate,
+      supplierReference: bills.supplierReference,
+      total: bills.total,
+      supplierId: bills.supplierId,
+      supplierName: suppliers.name,
+      receiptId: bills.receiptId,
+      paid: billPaidSql,
+    })
+    .from(bills)
+    .innerJoin(suppliers, eq(suppliers.id, bills.supplierId))
+    .where(and(...conds))
+    .orderBy(desc(bills.billDate), desc(bills.id))
+    .limit(opts.limit ?? 500);
+  return rows.map((r) => {
+    const balance = r.status === "posted" ? money(r.total).minus(r.paid) : money(0);
+    return {
+      ...r,
+      label: formatBillNumber(r.billNumber),
+      paid: toDbAmount(money(r.paid)),
+      balance: toDbAmount(balance),
+      overdue: balance.gt(0) && r.dueDate < opts.today,
+    };
+  });
+}
+
+export interface BillStats {
+  drafts: number;
+  outstandingCount: number;
+  outstanding: string;
+  overdueCount: number;
+  overdue: string;
+}
+
+/** What the company still owes suppliers: posted bills minus payments applied to them. */
+export async function billStats(
+  db: Executor,
+  companyId: number,
+  today: string,
+  opts: { supplierId?: number } = {},
+): Promise<BillStats> {
+  const [row] = await db
+    .select({
+      drafts: sql<string>`COALESCE(SUM(${bills.status} = 'draft'), 0)`,
+      outstandingCount: sql<string>`COALESCE(SUM(${bills.status} = 'posted' AND ${bills.total} > ${billPaidSql}), 0)`,
+      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' THEN ${bills.total} - ${billPaidSql} END), 0)`,
+      overdueCount: sql<string>`COALESCE(SUM(${bills.status} = 'posted' AND ${bills.total} > ${billPaidSql} AND ${bills.dueDate} < ${today}), 0)`,
+      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' AND ${bills.dueDate} < ${today} THEN ${bills.total} - ${billPaidSql} END), 0)`,
+    })
+    .from(bills)
+    .where(and(eq(bills.companyId, companyId), ...(opts.supplierId ? [eq(bills.supplierId, opts.supplierId)] : [])));
+  return {
+    drafts: Number(row.drafts),
+    outstandingCount: Number(row.outstandingCount),
+    outstanding: toDbAmount(money(row.outstanding)),
+    overdueCount: Number(row.overdueCount),
+    overdue: toDbAmount(money(row.overdue)),
+  };
+}
+
+/** The bill a journal entry was posted for (on posting or void), if any. Receipt bills share the receipt's entry. */
+export async function findBillForEntry(db: Executor, companyId: number, entryId: number) {
+  const [row] = await db
+    .select({ id: bills.id, billNumber: bills.billNumber, status: bills.status })
+    .from(bills)
+    .where(and(eq(bills.companyId, companyId), or(eq(bills.journalEntryId, entryId), eq(bills.voidEntryId, entryId))));
+  return row ? { ...row, label: formatBillNumber(row.billNumber) } : null;
+}
+
+/** The bill created for a stock receipt, if any. */
+export async function findBillForReceipt(db: Executor, companyId: number, receiptId: number) {
+  const [row] = await db
+    .select({ id: bills.id, billNumber: bills.billNumber, status: bills.status })
+    .from(bills)
+    .where(and(eq(bills.companyId, companyId), eq(bills.receiptId, receiptId)));
+  return row ? { ...row, label: formatBillNumber(row.billNumber) } : null;
+}

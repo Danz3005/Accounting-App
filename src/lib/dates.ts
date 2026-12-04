@@ -31,3 +31,10 @@ export function formatDate(iso: string): string {
     timeZone: "UTC",
   });
 }
+
+/** iso plus a number of days (negative goes back). */
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

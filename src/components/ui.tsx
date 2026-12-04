@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, money } from "@/lib/money";
 
 export const btn = {
   primary:
@@ -99,6 +99,25 @@ export function InvoiceStatusBadge({
   if (overdue) return <Badge tone="red">Overdue</Badge>;
   if (owed !== null && total !== undefined && owed < Number(total)) return <Badge tone="blue">Partially paid</Badge>;
   return <Badge tone="blue">Issued</Badge>;
+}
+
+export function BillStatusBadge({
+  status,
+  overdue,
+  total,
+  balance,
+}: {
+  status: "draft" | "posted" | "void";
+  overdue?: boolean;
+  total?: string;
+  balance?: string;
+}) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (status === "void") return <Badge tone="slate">Void</Badge>;
+  if (balance !== undefined && money(balance).lte(0)) return <Badge tone="green">Paid</Badge>;
+  if (overdue) return <Badge tone="red">Overdue</Badge>;
+  if (balance !== undefined && total !== undefined && money(balance).lt(total)) return <Badge tone="blue">Partially paid</Badge>;
+  return <Badge tone="blue">Unpaid</Badge>;
 }
 
 export function ReceiptStatusBadge({ status }: { status: "draft" | "posted" | "void" }) {

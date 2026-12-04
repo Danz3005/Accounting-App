@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
+import { listSupplierPayments } from "@/lib/purchasing";
+import { formatDate } from "@/lib/dates";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+
+export const metadata = { title: "Supplier payments" };
+
+export default async function SupplierPaymentsPage({ searchParams }: PageProps<"/supplier-payments">) {
+  const { db, companyId } = await ledgerContext();
+  const sp = await searchParams;
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
+  const payments = await listSupplierPayments(db, companyId, { search: q });
+
+  return (
+    <>
+      <PageHeader
+        title="Supplier payments"
+        subtitle="Money paid to suppliers, applied to their bills."
+        actions={
+          <>
+            <ExportLink href={`/export/supplier-payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
+            <Link href="/supplier-payments/new" className={btn.primary}>
+              Pay supplier
+            </Link>
+          </>
+        }
+      />
+      <form action="/supplier-payments" className="mb-4 flex gap-2">
+        <input
+          type="search"
+          name="q"
+          defaultValue={q}
+          placeholder="Search number, supplier, reference"
+          aria-label="Search supplier payments"
+          className={`${input} w-72`}
+        />
+        <button type="submit" className={btn.secondary}>
+          Search
+        </button>
+      </form>
+      <Card className="overflow-x-auto">
+        {payments.length === 0 ? (
+          <EmptyState title={q ? "No payments match" : "No payments yet"}>
+            {!q && (
+              <Link href="/supplier-payments/new" className="font-medium text-slate-900 underline">
+                Record your first supplier payment
+              </Link>
+            )}
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Payment</th>
+                <th className={th}>Date</th>
+                <th className={th}>Supplier</th>
+                <th className={th}>Method</th>
+                <th className={th}>Reference</th>
+                <th className={thRight}>Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payments.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50">
+                  <td className={td}>
+                    <Link href={`/supplier-payments/${p.id}`} className="font-medium text-slate-900 hover:underline">
+                      {p.label}
+                    </Link>
+                    {p.status === "void" && (
+                      <span className="ml-2">
+                        <Badge>Void</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
+                  <td className={td}>{p.supplierName}</td>
+                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={`${td} text-slate-500`}>{p.reference}</td>
+                  <td className={tdRight}>
+                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

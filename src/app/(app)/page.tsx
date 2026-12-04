@@ -4,6 +4,7 @@ import { accountBalances, listEntries, ACCOUNT_TYPE_LABELS, trialBalance } from 
 import { ACCOUNT_TYPES } from "@/db/schema";
 import { inventorySummary } from "@/lib/inventory";
 import { receivablesCheck } from "@/lib/invoicing";
+import { payablesCheck } from "@/lib/purchasing";
 import { money, sum } from "@/lib/money";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
@@ -11,7 +12,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRi
 export default async function DashboardPage() {
   const { db, company, companyId, inventory } = await ledgerContext();
   const year = todayIso().slice(0, 4);
-  const [balances, yearBalances, recent, drafts, tb, stock, ar] = await Promise.all([
+  const [balances, yearBalances, recent, drafts, tb, stock, ar, ap] = await Promise.all([
     accountBalances(db, companyId),
     accountBalances(db, companyId, { from: `${year}-01-01` }),
     listEntries(db, companyId, { limit: 8 }),
@@ -19,6 +20,7 @@ export default async function DashboardPage() {
     trialBalance(db, companyId),
     inventory ? inventorySummary(db, companyId) : Promise.resolve(null),
     receivablesCheck(db, companyId),
+    payablesCheck(db, companyId),
   ]);
 
   // Balance sheet types as of today; income and expenses for this year only
@@ -83,6 +85,18 @@ export default async function DashboardPage() {
             <Badge tone="amber">
               Receivables <Amount value={ar.ledgerBalance} className="mx-1" /> vs unpaid invoices{" "}
               <Amount value={ar.unpaidInvoices} className="ml-1" />
+            </Badge>
+          )}
+        </Link>
+        <Link href="/reports/aged-payables">
+          {ap.matches ? (
+            <Badge tone="green">
+              Payables match unpaid bills (<Amount value={ap.unpaidBills} />)
+            </Badge>
+          ) : (
+            <Badge tone="amber">
+              Payables <Amount value={ap.ledgerBalance} className="mx-1" /> vs unpaid bills{" "}
+              <Amount value={ap.unpaidBills} className="ml-1" />
             </Badge>
           )}
         </Link>

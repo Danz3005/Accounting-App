@@ -124,7 +124,8 @@ describe("the inventory module is optional", () => {
   it("is off by default: invoices work as before and inventory actions are refused", async () => {
     const ctx = await freshCompany();
     expect(await listFeatures(db, ctx.companyId)).toEqual([]);
-    await expectLedgerError(createSupplier(db, ctx.companyId, { name: "X" }), "FEATURE_DISABLED");
+    // Suppliers are for everyone (bills); stocked items need inventory.
+    expect((await createSupplier(db, ctx.companyId, { name: "X" })).name).toBe("X");
     await expectLedgerError(
       createItem(db, ctx.companyId, { name: "Box", trackStock: true }),
       "FEATURE_DISABLED",

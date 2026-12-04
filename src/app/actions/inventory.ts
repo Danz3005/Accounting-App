@@ -6,7 +6,6 @@ import { createItem, updateItem, type ItemInput } from "@/lib/catalog/items";
 import {
   createLocation,
   createReceipt,
-  createSupplier,
   deleteReceiptDraft,
   disableInventory,
   enableInventory,
@@ -17,12 +16,10 @@ import {
   updateInventorySettings,
   updateLocation,
   updateReceiptDraft,
-  updateSupplier,
   voidReceipt,
   type AdjustmentInput,
   type ReceiptInput,
   type StockCountInput,
-  type SupplierInput,
   type TransferInput,
 } from "@/lib/inventory";
 import { AuthError } from "@/lib/auth/errors";
@@ -148,43 +145,8 @@ export async function updateItemAction(itemId: number, _: ActionState, form: For
 }
 
 // ---------------------------------------------------------------------------
-// Suppliers and locations
+// Locations (supplier actions are in ./purchasing.ts)
 // ---------------------------------------------------------------------------
-
-function supplierFromForm(form: FormData): SupplierInput {
-  return {
-    name: text(form, "name"),
-    email: text(form, "email"),
-    phone: text(form, "phone"),
-    address: text(form, "address"),
-    taxId: text(form, "taxId"),
-  };
-}
-
-export async function createSupplierAction(_: ActionState, form: FormData): Promise<ActionState> {
-  const input = supplierFromForm(form);
-  let supplierId: number;
-  try {
-    supplierId = (await asMember(({ db, companyId }) => createSupplier(db, companyId, input))).id;
-  } catch (err) {
-    return { ...fail(err), values: input as Record<string, string> };
-  }
-  revalidateBooks();
-  redirect(text(form, "returnTo") === "receipt" ? `/inventory/receipts/new?supplier=${supplierId}` : "/suppliers");
-}
-
-export async function updateSupplierAction(supplierId: number, _: ActionState, form: FormData): Promise<ActionState> {
-  const input = supplierFromForm(form);
-  try {
-    await asMember(({ db, companyId }) =>
-      updateSupplier(db, companyId, supplierId, { ...input, isActive: form.get("isActive") === "on" }),
-    );
-  } catch (err) {
-    return { ...fail(err), values: input as Record<string, string> };
-  }
-  revalidateBooks();
-  redirect("/suppliers");
-}
 
 export async function createLocationAction(_: ActionState, form: FormData): Promise<ActionState> {
   const values = { code: text(form, "code"), name: text(form, "name") };

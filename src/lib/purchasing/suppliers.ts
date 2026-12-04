@@ -2,9 +2,11 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import { suppliers, type Supplier } from "@/db/schema";
-import { requireFeature } from "@/lib/features";
 import { writeAudit } from "@/lib/ledger/audit";
 import { LedgerError } from "@/lib/ledger/errors";
+
+// Suppliers: who the company buys from. Used by bills and supplier payments
+// (every company) and by stock receipts (inventory module).
 
 const optionalText = (max: number) =>
   z
@@ -27,6 +29,16 @@ const supplierInput = z.object({
   phone: optionalText(50),
   address: optionalText(1000),
   taxId: optionalText(50),
+  /** Blank keeps the default (30 days) or the current terms. */
+  paymentTermsDays: z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    z.coerce
+      .number({ message: "Payment terms must be a number of days" })
+      .int("Payment terms must be a whole number of days")
+      .min(0, "Payment terms can't be negative")
+      .max(365, "Payment terms can be at most 365 days")
+      .optional(),
+  ),
 });
 export type SupplierInput = z.input<typeof supplierInput>;
 
@@ -60,7 +72,6 @@ export async function getSupplier(db: Executor, companyId: number, id: number): 
 }
 
 export async function createSupplier(db: Executor, companyId: number, input: SupplierInput): Promise<Supplier> {
-  await requireFeature(db, companyId, "inventory");
   const data = parse(input);
   const [{ id }] = await db
     .insert(suppliers)
@@ -76,7 +87,6 @@ export async function updateSupplier(
   id: number,
   input: SupplierInput & { isActive?: boolean },
 ): Promise<Supplier> {
-  await requireFeature(db, companyId, "inventory");
   await getSupplier(db, companyId, id);
   const data = parse(input);
   await db

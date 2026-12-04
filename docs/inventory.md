@@ -38,7 +38,7 @@ Turning it on asks for these accounts:
 | Inventory | Asset | Value of stock on hand |
 | Cost of goods sold | Expense | Cost of stock sold on invoices |
 | Inventory adjustments | Expense | Default offset for losses, damage and count differences; must differ from COGS |
-| Accounts payable | Liability, optional | Default "paid by" account on stock receipts |
+| Accounts payable | Liability, optional | Default "paid by" account on stock receipts (shared with Bills settings) |
 
 When it turns on:
 - The Inventory account becomes a **control account**: manual journal entries can no longer post to it.
@@ -89,9 +89,11 @@ Receipts record stock bought from a supplier.
 1. **Draft.** Choose the supplier, the location, the account that pays for it, and lines of item, quantity and unit cost. Drafts can be edited or deleted and touch nothing.
 2. **Post.** Assigns the RCV number, adds the stock at its cost (qty × unit cost, rounded to cents) and posts **Dr Inventory / Cr the paying account** for the total.
    - The paying account must be an active, postable asset or liability account (Accounts Payable or a cash or bank account) and not a control account.
+   - **On Accounts Payable, the receipt becomes a bill.** In the same transaction a posted bill (BILL-0001…) is created for the same supplier, date and total, due after the supplier's terms. It shares the receipt's journal entry, so nothing posts twice, and shows the receipt's lines. Pay it with a supplier payment like any other bill. Paid from cash or bank, no bill is created.
 3. **Void.** Takes the stock back out at exactly the cost it came in at, and posts the reversing entry. The void date can't be before the receipt date.
    - This is allowed only while **none of the receipt's items has moved since**: not sold, adjusted, transferred or received again. Otherwise the averages would no longer be exact.
    - In that case, correct the mistake with a stock adjustment.
+   - A receipt with a bill voids the bill in the same transaction. This is refused while the bill has payments: void those first. The bill itself can't be voided on its own.
 
 ### Transfers (`/inventory/transfers`)
 
@@ -196,8 +198,9 @@ src/lib/inventory/
   adjustments.ts   adjustments, stock counts, opening stock
   transfers.ts     transfers between locations
   locations.ts     locations
-  suppliers.ts     suppliers
+  suppliers.ts     re-exports src/lib/purchasing/suppliers.ts
   reports.ts       valuation, item movements, dashboard summary
+src/lib/purchasing/bills.ts          bills for receipts on Accounts Payable
 src/lib/invoicing/invoices.ts        stocked invoice lines: COGS on issue, stock back on void
 src/app/(app)/inventory/             pages (each uses inventoryContext(): 404 when the module is off)
 src/app/actions/inventory.ts         server actions
@@ -210,6 +213,5 @@ tests/                               service and raw-SQL guard tests
 - Inventory and COGS accounts are company-wide settings, not per item or category.
 - Weighted-average costing only (no FIFO, no standard cost).
 - One currency (the base currency).
-- Stock receipts are simple purchases. Supplier bills and paying suppliers are not built yet.
 - A receipt can be voided only while its stock is untouched; after that, use an adjustment.
 - One unit of measure per item (quantities may be fractional, such as 2.5 kg). There are no unit conversions, batches, lots or serial numbers.

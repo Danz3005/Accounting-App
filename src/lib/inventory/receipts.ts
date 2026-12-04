@@ -21,6 +21,7 @@ import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, sum, toDbAmount } from "@/lib/money";
+import { createBillForReceipt, receiptBillForVoid, voidReceiptBill } from "@/lib/purchasing/bills";
 import { costIn, docNumber } from "./costing";
 import { assertActiveLocation } from "./locations";
 import { lockInventory } from "./module";
@@ -28,8 +29,11 @@ import { insertMoves, loadStockItems } from "./moves";
 
 // Stock received from suppliers. Drafts are editable and touch nothing.
 // Posting adds the stock and posts Dr Inventory / Cr payable (or cash).
+// Posted on Accounts Payable, it also becomes a posted supplier bill that
+// shares its journal entry (src/lib/purchasing/bills.ts).
 // Voiding takes the stock back out and reverses the entry, but only while
-// the received stock is untouched (otherwise post an adjustment).
+// the received stock is untouched (otherwise post an adjustment) and its
+// bill has no payments; the bill is voided with it.
 
 const lineInput = z.object({
   itemId: z.coerce.number().int().nonnegative().nullish(),
@@ -202,6 +206,8 @@ async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
     action: "post",
     details: { receiptNumber, total: toDbAmount(total), journalEntryId: entry.id },
   });
+  const posted = await lockReceipt(tx, companyId, receiptId);
+  await createBillForReceipt(tx, companyId, company, posted, supplier);
 }
 
 export async function createReceipt(
@@ -315,12 +321,14 @@ export async function voidReceipt(
         `${later.name} has moved since this receipt (sold, adjusted, transferred or received again). Correct it with a stock adjustment instead.`,
       );
     }
+    const bill = await receiptBillForVoid(tx, receiptId);
     const label = docNumber("RCV", receipt.receiptNumber);
     const reversal = await reverseEntry(tx, companyId, receipt.journalEntryId!, {
       date: opts.date,
       description: `Void of stock receipt ${label}`,
       fromDocument: true,
     });
+    if (bill) await voidReceiptBill(tx, companyId, bill.id, reversal.id, opts.date);
     await insertMoves(
       tx,
       companyId,

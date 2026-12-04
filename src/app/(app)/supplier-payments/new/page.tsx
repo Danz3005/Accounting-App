@@ -1,0 +1,66 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { formatDate, todayIso } from "@/lib/dates";
+import { getInvoiceSettings } from "@/lib/invoicing";
+import { listAccounts } from "@/lib/ledger";
+import { getPurchaseSettings, listSuppliers, openBills } from "@/lib/purchasing";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
+import { SupplierPaymentForm } from "../supplier-payment-form";
+
+export const metadata = { title: "Pay supplier" };
+
+export default async function NewSupplierPaymentPage({ searchParams }: PageProps<"/supplier-payments/new">) {
+  const { db, companyId } = await ledgerContext();
+  const sp = await searchParams;
+  const [suppliers, accounts, settings, invoice] = await Promise.all([
+    listSuppliers(db, companyId),
+    listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
+    getPurchaseSettings(db, companyId),
+    getInvoiceSettings(db, companyId),
+  ]);
+  const requested = Number(sp.supplier);
+  const supplier = suppliers.find((s) => s.id === requested) ?? null;
+  const open = supplier ? await openBills(db, companyId, supplier.id) : [];
+  const paidFrom = accounts.filter((a) => a.type === "asset" && !a.isControl && a.id !== invoice.receivableAccountId);
+  const defaultPaidFrom = paidFrom.some((a) => a.id === settings.defaultPaymentAccountId)
+    ? settings.defaultPaymentAccountId
+    : null;
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/supplier-payments", label: "Supplier payments" }}
+        title="Pay supplier"
+        subtitle="Money paid to a supplier. Apply it to one or more of their bills."
+      />
+      {suppliers.length === 0 ? (
+        <Card>
+          <EmptyState title="No suppliers yet">
+            <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
+              Add a supplier
+            </Link>
+          </EmptyState>
+        </Card>
+      ) : (
+        <SupplierPaymentForm
+          key={supplier?.id ?? "none"}
+          suppliers={suppliers.map(({ id, name, isActive }) => ({ id, name: isActive ? name : `${name} (inactive)` }))}
+          supplierId={supplier?.id ?? null}
+          bills={open.map((b) => ({
+            id: b.id,
+            label: b.label,
+            supplierReference: b.supplierReference,
+            billDate: b.billDate,
+            dueDate: formatDate(b.dueDate),
+            total: b.total,
+            balance: b.balance,
+          }))}
+          paidFromAccounts={paidFrom.map(({ id, code, name }) => ({ id, code, name }))}
+          defaultPaidFromAccountId={defaultPaidFrom}
+          preselectBillId={Number(sp.bill) || null}
+          defaultDate={todayIso()}
+        />
+      )}
+    </>
+  );
+}

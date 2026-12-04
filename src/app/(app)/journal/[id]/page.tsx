@@ -3,6 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
 import { findInvoiceForEntry, findPaymentForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
+import { findBillForEntry, findSupplierPaymentForEntry } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
@@ -14,10 +15,12 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
+    findBillForEntry(db, companyId, id),
+    findSupplierPaymentForEntry(db, companyId, id),
   ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
@@ -76,6 +79,24 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
           .{!e.reversalOf && payment.status === "posted" && " To cancel it, void the payment."}
         </div>
       )}
+      {bill && !stockDoc && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/bills/${bill.id}`} className="font-medium underline">
+            bill {bill.label}
+          </Link>
+          .{!e.reversalOf && bill.status === "posted" && " To cancel it, void the bill."}
+        </div>
+      )}
+      {supplierPayment && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/supplier-payments/${supplierPayment.id}`} className="font-medium underline">
+            supplier payment {supplierPayment.label}
+          </Link>
+          .{!e.reversalOf && supplierPayment.status === "posted" && " To cancel it, void the payment."}
+        </div>
+      )}
       {stockDoc && (
         <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Posted by{" "}
@@ -83,6 +104,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             {stockDoc.label}
           </Link>
           .{!e.reversalOf && stockDoc.hint && ` ${stockDoc.hint}`}
+          {bill && (
+            <>
+              {" "}It is also{" "}
+              <Link href={`/bills/${bill.id}`} className="font-medium underline">
+                bill {bill.label}
+              </Link>
+              , owed to the supplier.
+            </>
+          )}
         </div>
       )}
       {e.reversalOf && (
@@ -172,7 +202,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

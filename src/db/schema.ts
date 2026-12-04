@@ -116,6 +116,14 @@ export const companies = mysqlTable("companies", {
   defaultDepositAccountId: idRef("default_deposit_account_id").references((): AnyMySqlColumn => accounts.id, {
     onDelete: "restrict",
   }),
+  /** Next gapless supplier bill number (BILL-0001), assigned when a bill is posted. */
+  nextBillNumber: int("next_bill_number", { unsigned: true }).notNull().default(1),
+  /** Next gapless supplier payment number (BP-0001). */
+  nextSupplierPaymentNumber: int("next_supplier_payment_number", { unsigned: true }).notNull().default(1),
+  /** Where supplier payments are paid from by default (a cash or bank account). */
+  defaultPaymentAccountId: idRef("default_payment_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
   createdAt: createdAt(),
 });
 
@@ -586,6 +594,8 @@ export const suppliers = mysqlTable(
     phone: varchar("phone", { length: 50 }),
     address: varchar("address", { length: 1000 }),
     taxId: varchar("tax_id", { length: 50 }),
+    /** Days from the bill date to its due date, unless a bill says otherwise. */
+    paymentTermsDays: smallint("payment_terms_days", { unsigned: true }).notNull().default(30),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -813,6 +823,162 @@ export const stockMoves = mysqlTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Purchasing: supplier bills and supplier payments.
+// A draft bill touches no ledger. Posting assigns a gapless number and posts
+// Dr expense/asset per line / Dr sales tax (reclaimed) / Cr Accounts Payable.
+// A stock receipt posted on Accounts Payable gets a posted bill that shares
+// the receipt's journal entry (receipt_id set, no lines of its own); it is
+// voided only by voiding the receipt. Supplier payments post Dr AP / Cr
+// bank at once and are corrected by voiding. Triggers in the purchasing
+// triggers migration duplicate these rules.
+// ---------------------------------------------------------------------------
+export const BILL_STATUSES = ["draft", "posted", "void"] as const;
+export type BillStatus = (typeof BILL_STATUSES)[number];
+
+export const bills = mysqlTable(
+  "bills",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    /** Assigned, gapless, when posted. NULL while draft. */
+    billNumber: int("bill_number", { unsigned: true }),
+    status: mysqlEnum("status", BILL_STATUSES).notNull().default("draft"),
+    supplierId: idRef("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "restrict" }),
+    billDate: date("bill_date", { mode: "string" }).notNull(),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    /** The supplier's own invoice number. */
+    supplierReference: varchar("supplier_reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    subtotal: money("subtotal"),
+    taxTotal: money("tax_total"),
+    total: money("total"),
+    /** Set for a bill created by posting a stock receipt on account. */
+    receiptId: idRef("receipt_id").references(() => stockReceipts.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    postedAt: datetime("posted_at", { mode: "date", fsp: 3 }),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    postedBy: idRef("posted_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("bills_company_number_uq").on(t.companyId, t.billNumber),
+    uniqueIndex("bills_receipt_uq").on(t.receiptId),
+    index("bills_company_status_idx").on(t.companyId, t.status),
+    index("bills_supplier_idx").on(t.supplierId),
+    check("bills_dates_chk", sql`${t.dueDate} >= ${t.billDate}`),
+    check(
+      "bills_status_chk",
+      sql`(${t.status} = 'draft' AND ${t.billNumber} IS NULL AND ${t.journalEntryId} IS NULL AND ${t.receiptId} IS NULL)
+        OR (${t.status} = 'posted' AND ${t.billNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NULL)
+        OR (${t.status} = 'void' AND ${t.billNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+    check("bills_totals_chk", sql`${t.total} = ${t.subtotal} + ${t.taxTotal} AND ${t.subtotal} >= 0 AND ${t.taxTotal} >= 0`),
+  ],
+);
+
+export const billLines = mysqlTable(
+  "bill_lines",
+  {
+    id: pk(),
+    billId: idRef("bill_id")
+      .notNull()
+      .references(() => bills.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    /** The expense (or asset) account the line is debited to. */
+    accountId: idRef("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    /** Percent, e.g. 12.0000 for 12%. */
+    taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** quantity x unit price, rounded to cents. */
+    amount: money("amount"),
+    /** amount x tax rate, rounded to cents. */
+    taxAmount: money("tax_amount"),
+  },
+  (t) => [
+    uniqueIndex("bill_lines_bill_line_uq").on(t.billId, t.lineNo),
+    check(
+      "bill_lines_values_chk",
+      sql`${t.quantity} > 0 AND ${t.unitPrice} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100 AND ${t.amount} >= 0 AND ${t.taxAmount} >= 0`,
+    ),
+  ],
+);
+
+export const supplierPayments = mysqlTable(
+  "supplier_payments",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    paymentNumber: int("payment_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", PAYMENT_STATUSES).notNull().default("posted"),
+    supplierId: idRef("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "restrict" }),
+    paymentDate: date("payment_date", { mode: "string" }).notNull(),
+    /** The cash or bank account the money left. */
+    paidFromAccountId: idRef("paid_from_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    method: mysqlEnum("method", PAYMENT_METHODS).notNull().default("bank_transfer"),
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    amount: money("amount"),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("supplier_payments_company_number_uq").on(t.companyId, t.paymentNumber),
+    index("supplier_payments_supplier_idx").on(t.supplierId),
+    check("supplier_payments_amount_chk", sql`${t.amount} > 0`),
+    check(
+      "supplier_payments_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL AND ${t.voidedAt} IS NULL)
+        OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL AND ${t.voidedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const supplierPaymentAllocations = mysqlTable(
+  "supplier_payment_allocations",
+  {
+    id: pk(),
+    paymentId: idRef("payment_id")
+      .notNull()
+      .references(() => supplierPayments.id, { onDelete: "restrict" }),
+    billId: idRef("bill_id")
+      .notNull()
+      .references(() => bills.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+  },
+  (t) => [
+    uniqueIndex("supplier_payment_allocations_payment_bill_uq").on(t.paymentId, t.billId),
+    index("supplier_payment_allocations_bill_idx").on(t.billId),
+    check("supplier_payment_allocations_amount_chk", sql`${t.amount} > 0`),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type CompanyMember = typeof companyMembers.$inferSelect;
@@ -833,3 +999,6 @@ export type StockTransfer = typeof stockTransfers.$inferSelect;
 export type StockMove = typeof stockMoves.$inferSelect;
 export type CustomerPayment = typeof customerPayments.$inferSelect;
 export type PaymentAllocation = typeof paymentAllocations.$inferSelect;
+export type Bill = typeof bills.$inferSelect;
+export type BillLine = typeof billLines.$inferSelect;
+export type SupplierPayment = typeof supplierPayments.$inferSelect;

@@ -1,0 +1,401 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useId, useState } from "react";
+import { saveBillAction } from "@/app/actions/purchasing";
+import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
+import { formatMoney, money } from "@/lib/money";
+import { FormError, submitWithoutReset } from "./action-form";
+import { btn, input, label } from "./ui";
+
+export interface BillSupplierOption {
+  id: number;
+  name: string;
+  paymentTermsDays: number;
+}
+
+export interface BillAccountOption {
+  id: number;
+  code: string;
+  name: string;
+  type: string;
+}
+
+interface Line {
+  key: number;
+  description: string;
+  accountId: string;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string;
+}
+
+export interface BillFormInitial {
+  supplierId: number | null;
+  billDate: string;
+  dueDate: string;
+  supplierReference: string;
+  notes: string;
+  lines: Array<{ description: string; accountId: number; quantity: string; unitPrice: string; taxRate: string }>;
+}
+
+let nextKey = 1;
+
+/** Shows a stored number without needless zeros: "2.5000" -> "2.5". */
+function editable(stored: string, minDecimals = 0): string {
+  const d = money(stored);
+  return d.toFixed(Math.max(minDecimals, d.decimalPlaces()));
+}
+
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string): number | null {
+  const a = Date.parse(`${from}T00:00:00Z`);
+  const b = Date.parse(`${to}T00:00:00Z`);
+  return Number.isNaN(a) || Number.isNaN(b) ? null : Math.round((b - a) / 86_400_000);
+}
+
+const isBlank = (l: Line) => !l.description.trim() && !l.quantity.trim() && !l.unitPrice.trim();
+
+/** A supplier bill: header, expense lines with tax, totals. Saves as draft or posts. */
+export function BillForm({
+  suppliers,
+  accounts,
+  billId = null,
+  initial,
+  defaultDate,
+  canPost,
+}: {
+  suppliers: BillSupplierOption[];
+  /** Accounts a bill line may be debited to (expense and asset accounts). */
+  accounts: BillAccountOption[];
+  billId?: number | null;
+  initial?: BillFormInitial;
+  defaultDate: string;
+  /** False when no Accounts Payable account is set. */
+  canPost: boolean;
+}) {
+  const formId = useId();
+  const [state, action, pending] = useActionState(saveBillAction.bind(null, billId), null);
+  const blankLine = (): Line => ({ key: nextKey++, description: "", accountId: "", quantity: "1", unitPrice: "", taxRate: "" });
+  const termsOf = (id: string) => suppliers.find((s) => String(s.id) === id)?.paymentTermsDays ?? 30;
+
+  const [supplierId, setSupplierId] = useState(initial?.supplierId ? String(initial.supplierId) : "");
+  const [billDate, setBillDate] = useState(initial?.billDate ?? defaultDate);
+  const [dueDate, setDueDate] = useState(
+    initial?.dueDate || addDays(initial?.billDate || defaultDate, termsOf(initial?.supplierId ? String(initial.supplierId) : "")),
+  );
+  const [supplierReference, setSupplierReference] = useState(initial?.supplierReference ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [lines, setLines] = useState<Line[]>(() =>
+    initial?.lines.length
+      ? initial.lines.map((l) => ({
+          key: nextKey++,
+          description: l.description,
+          accountId: String(l.accountId),
+          quantity: editable(l.quantity),
+          unitPrice: editable(l.unitPrice, 2),
+          taxRate: money(l.taxRate).isZero() ? "" : editable(l.taxRate),
+        }))
+      : [blankLine()],
+  );
+
+  const sent = lines.map((l, i) => ({ l, i })).filter(({ l }) => !isBlank(l));
+  const computed = lines.map((l) => {
+    if (isBlank(l)) return { problem: null, amount: null, taxAmount: null };
+    const quantity = l.quantity.trim() === "" ? money(1) : parseQuantityLike(l.quantity);
+    const unitPrice = parseQuantityLike(l.unitPrice);
+    const taxRate = l.taxRate.trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
+    let problem: string | null = null;
+    if (!l.description.trim()) problem = "Enter a description";
+    else if (!quantity || quantity.lte(0)) problem = "Enter a quantity above zero";
+    else if (!unitPrice) problem = "Enter a price";
+    else if (!taxRate || taxRate.gt(100)) problem = "Tax rate must be 0–100%";
+    else if (!l.accountId) problem = "Choose an account";
+    if (!quantity || !unitPrice || !taxRate || taxRate.gt(100)) return { problem, amount: null, taxAmount: null };
+    return { problem, ...lineAmounts(quantity, unitPrice, taxRate) };
+  });
+  const totals = invoiceTotals(
+    computed.filter((c) => c.amount !== null).map((c) => ({ amount: c.amount!, taxAmount: c.taxAmount! })),
+  );
+
+  const serverLineErrors: Record<number, string> = {};
+  for (const [k, msg] of Object.entries(state?.lineErrors ?? {})) {
+    if (sent[Number(k)]) serverLineErrors[sent[Number(k)].i] = msg;
+  }
+
+  const headerOk = supplierId !== "" && billDate !== "" && dueDate !== "" && dueDate >= billDate;
+  const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
+  const canSave = headerOk && linesOk;
+  const postReady = canSave && totals.total.gt(0) && canPost;
+
+  const payload = JSON.stringify({
+    supplierId: Number(supplierId) || null,
+    billDate,
+    dueDate,
+    supplierReference,
+    notes,
+    lines: sent.map(({ l }) => ({
+      description: l.description,
+      accountId: Number(l.accountId) || null,
+      quantity: l.quantity,
+      unitPrice: l.unitPrice,
+      taxRate: l.taxRate,
+    })),
+  });
+
+  function update(key: number, patch: Partial<Line>) {
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  }
+
+  function changeSupplier(next: string) {
+    setSupplierId(next);
+    // The supplier's payment terms set the due date.
+    if (billDate && next) setDueDate(addDays(billDate, termsOf(next)));
+  }
+
+  function changeBillDate(next: string) {
+    const keep = daysBetween(billDate, dueDate);
+    setBillDate(next);
+    if (keep !== null && keep >= 0 && next) setDueDate(addDays(next, keep));
+  }
+
+  const showProblems = Boolean(state?.error);
+  const groups = [
+    { label: "Expenses", list: accounts.filter((a) => a.type === "expense") },
+    { label: "Assets", list: accounts.filter((a) => a.type === "asset") },
+    { label: "Liabilities", list: accounts.filter((a) => a.type === "liability") },
+  ].filter((g) => g.list.length > 0);
+  const terms = daysBetween(billDate, dueDate);
+
+  return (
+    <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <input type="hidden" name="payload" value={payload} />
+      <FormError state={state} />
+
+      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+        <div className="sm:col-span-3">
+          <label className={label} htmlFor={`${formId}-supplier`}>Supplier</label>
+          <select
+            id={`${formId}-supplier`}
+            required
+            value={supplierId}
+            onChange={(e) => changeSupplier(e.target.value)}
+            className={input}
+          >
+            <option value="">Select supplier…</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <Link href="/suppliers/new?returnTo=bill" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
+            + New supplier
+          </Link>
+        </div>
+        <div className="sm:col-span-3">
+          <label className={label} htmlFor={`${formId}-ref`}>Supplier&apos;s invoice number</label>
+          <input
+            id={`${formId}-ref`}
+            maxLength={100}
+            value={supplierReference}
+            onChange={(e) => setSupplierReference(e.target.value)}
+            placeholder="As printed on their invoice"
+            className={input}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className={label} htmlFor={`${formId}-date`}>Bill date</label>
+          <input
+            id={`${formId}-date`}
+            type="date"
+            required
+            value={billDate}
+            onChange={(e) => changeBillDate(e.target.value)}
+            className={input}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className={label} htmlFor={`${formId}-due`}>Due date</label>
+          <input
+            id={`${formId}-due`}
+            type="date"
+            required
+            min={billDate}
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={`${input} ${dueDate && billDate && dueDate < billDate ? "border-red-400" : ""}`}
+          />
+          {dueDate && billDate && dueDate < billDate ? (
+            <p className="mt-1 text-xs text-red-700">Due date is before the bill date</p>
+          ) : (
+            terms !== null && (
+              <p className="mt-1 text-xs text-slate-500">{terms === 0 ? "Due on receipt" : `Net ${terms}`}</p>
+            )
+          )}
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+        <table className="w-full min-w-[860px]">
+          <thead className="bg-slate-50">
+            <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+              <th className="px-3 py-2">Description</th>
+              <th className="w-56 px-3 py-2">Account</th>
+              <th className="w-24 px-3 py-2 text-right">Qty</th>
+              <th className="w-32 px-3 py-2 text-right">Unit price</th>
+              <th className="w-24 px-3 py-2 text-right">Tax %</th>
+              <th className="w-32 px-3 py-2 text-right">Amount</th>
+              <th className="w-10 px-2 py-2" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {lines.map((l, i) => {
+              const c = computed[i];
+              const problem = serverLineErrors[i] ?? (showProblems ? c.problem : null);
+              return (
+                <tr key={l.key} className="align-top">
+                  <td className="px-3 py-2">
+                    <input
+                      aria-label={`Line ${i + 1} description`}
+                      value={l.description}
+                      maxLength={500}
+                      onChange={(e) => update(l.key, { description: e.target.value })}
+                      placeholder="What was bought"
+                      className={input}
+                    />
+                    {problem && <p className="mt-1 text-xs text-red-700">{problem}</p>}
+                  </td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label={`Line ${i + 1} account`}
+                      value={l.accountId}
+                      onChange={(e) => update(l.key, { accountId: e.target.value })}
+                      className={input}
+                    >
+                      <option value="">Select…</option>
+                      {groups.map((g) => (
+                        <optgroup key={g.label} label={g.label}>
+                          {g.list.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.code} · {a.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </td>
+                  {(
+                    [
+                      ["quantity", "1"],
+                      ["unitPrice", "0.00"],
+                      ["taxRate", "0"],
+                    ] as const
+                  ).map(([field, placeholder]) => {
+                    const value = l[field];
+                    const bad = value.trim() !== "" && parseQuantityLike(value) === null;
+                    return (
+                      <td key={field} className="px-3 py-2">
+                        <input
+                          aria-label={`Line ${i + 1} ${field === "unitPrice" ? "unit price" : field === "taxRate" ? "tax rate" : "quantity"}`}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={value}
+                          placeholder={placeholder}
+                          onChange={(e) => update(l.key, { [field]: e.target.value })}
+                          className={`${input} text-right tabular-nums ${bad ? "border-red-400 focus:border-red-500 focus:ring-red-500" : ""}`}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-slate-900">
+                    {c.amount ? formatMoney(c.amount) : ""}
+                    {c.taxAmount && c.taxAmount.gt(0) && (
+                      <div className="text-xs text-slate-500">+{formatMoney(c.taxAmount)} tax</div>
+                    )}
+                  </td>
+                  <td className="px-2 py-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : ls))}
+                      disabled={lines.length <= 1}
+                      className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:invisible"
+                      aria-label={`Remove line ${i + 1}`}
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="border-t border-slate-200 bg-slate-50 px-3 py-2">
+          <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
+            + Add line
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-6 sm:grid-cols-[1fr_18rem]">
+        <div>
+          <label className={label} htmlFor={`${formId}-notes`}>Notes</label>
+          <textarea
+            id={`${formId}-notes`}
+            rows={3}
+            maxLength={2000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Internal notes (optional)"
+            className={input}
+          />
+        </div>
+        <dl className="space-y-1 self-start rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+          <div className="flex justify-between">
+            <dt className="text-slate-500">Subtotal</dt>
+            <dd className="tabular-nums">{formatMoney(totals.subtotal)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-slate-500">Tax (reclaimable)</dt>
+            <dd className="tabular-nums">{formatMoney(totals.taxTotal)}</dd>
+          </div>
+          <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+            <dt>Total</dt>
+            <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-slate-500">
+          {canPost
+            ? "Drafts can be edited any time. Posting assigns the bill number and records what you owe in Accounts Payable."
+            : "Set the Accounts Payable account in Bill settings before posting. You can still save drafts."}
+        </p>
+        <div className="flex gap-2">
+          <button type="submit" name="intent" value="draft" disabled={!canSave || pending} className={btn.secondary}>
+            Save draft
+          </button>
+          <button
+            type="submit"
+            name="intent"
+            value="post"
+            disabled={!postReady || pending}
+            className={btn.primary}
+            onClick={(e) => {
+              if (!window.confirm("Post this bill? It gets a number, is posted to the ledger and can no longer be edited."))
+                e.preventDefault();
+            }}
+          >
+            {pending ? "Saving…" : "Save & post"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

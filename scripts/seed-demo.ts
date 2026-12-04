@@ -7,6 +7,9 @@
  *
  *   npm run db:seed-demo -- dann@mail.com
  *
+ * Stock bought on account becomes supplier bills (paid by supplier payments
+ * on the 20th), and the utilities arrive as monthly bills.
+ *
  * It refuses to run twice for the same company (it looks for its customers).
  * The company needs the inventory module on, with its accounts set.
  */
@@ -16,7 +19,7 @@ import { closeDb, getDb, type Executor } from "../src/db";
 import { accounts, companyMembers, customers, itemStock, users } from "../src/db/schema";
 import { createItem } from "../src/lib/catalog/items";
 import { hasFeature } from "../src/lib/features";
-import { countSheet, createLocation, createReceipt, createSupplier, getInventorySettings, listLocations } from "../src/lib/inventory";
+import { countSheet, createLocation, createReceipt, getInventorySettings, listLocations } from "../src/lib/inventory";
 import { postAdjustment, postStockCount } from "../src/lib/inventory/adjustments";
 import { accountNet } from "../src/lib/inventory/module";
 import { voidReceipt } from "../src/lib/inventory/receipts";
@@ -26,6 +29,9 @@ import { createInvoice, voidInvoice, type InvoiceLineInput } from "../src/lib/in
 import { recordPayment, voidPayment, type PaymentInput } from "../src/lib/invoicing/payments";
 import { runAs } from "../src/lib/ledger/audit";
 import { createEntry } from "../src/lib/ledger/entries";
+import { createBill } from "../src/lib/purchasing/bills";
+import { openBills, recordSupplierPayment } from "../src/lib/purchasing/supplier-payments";
+import { createSupplier } from "../src/lib/purchasing/suppliers";
 
 const START = "2026-06-01";
 const END = "2026-12-03"; // last day with activity (today is 2026-12-04)
@@ -82,7 +88,9 @@ const SUPPLIERS = [
   { name: "Atlas Espresso Equipment", email: "orders@atlas-espresso.example", phone: "555-0201", address: "900 Industrial Way\nPortsmouth", taxId: "AT-449120" },
   { name: "Highland Roasters", email: "wholesale@highlandroast.example", phone: "555-0202", address: "15 Mill Rd\nHighland", taxId: "HR-118833" },
   { name: "PackRight Supplies", email: "sales@packright.example", phone: "555-0203", address: "61 Depot St\nOgdenville", taxId: "PR-552019" },
+  { name: "Springfield Power & Water", email: "billing@spw.example", phone: "555-0299", address: "1 Utility Plaza\nSpringfield", taxId: "SPW-000417", paymentTermsDays: 14 },
 ];
+const UTILITY_SUPPLIER = 3; // index into SUPPLIERS: billed monthly, not a stock supplier
 
 type Stocked = {
   key: string;
@@ -430,15 +438,56 @@ async function seed(db: Executor, companyId: number) {
       await journal(day, "Loan repayment", [[LOAN, "dr", "450.00"], [BANK, "cr", "450.00"]], `LN-7781-${month}`);
     }
     if (dom === 12) {
-      await expense(day, `Electricity and water ${month}`, UTILITIES, BANK, vary("310.00", 0.15));
+      // The utility bill arrives (8% tax, reclaimed) and is paid two weeks later.
+      const bill = await createBill(
+        db,
+        companyId,
+        {
+          supplierId: supplierIds[UTILITY_SUPPLIER],
+          billDate: day,
+          supplierReference: `SPW-${month.replace("-", "")}`,
+          lines: [
+            { description: `Electricity ${month}`, accountId: UTILITIES, unitPrice: vary("220.00", 0.15), taxRate: "8" },
+            { description: `Water and sewerage ${month}`, accountId: UTILITIES, unitPrice: vary("65.00", 0.1), taxRate: "8" },
+          ],
+        },
+        { post: true },
+      );
+      schedule(addDays(day, 14), async () => {
+        await recordSupplierPayment(db, companyId, {
+          supplierId: supplierIds[UTILITY_SUPPLIER],
+          paymentDate: currentDay,
+          paidFromAccountId: BANK,
+          method: "bank_transfer",
+          reference: `DD-SPW-${month}`,
+          amount: cents(new Decimal(bill.total)),
+          allocations: [{ billId: bill.id, amount: cents(new Decimal(bill.total)) }],
+        });
+      });
     }
     if (dom === 18) {
       await expense(day, "Office and cleaning supplies", SUPPLIES, CASH, vary("140.00", 0.3));
     }
     if (dom === 20) {
-      // Settle what we owe suppliers from last month's receipts.
-      const ap = new Decimal(await accountNet(db, companyId, AP, addDays(`${month}-01`, -1)));
-      if (ap.lt(0)) await journal(day, "Payment to suppliers", [[AP, "dr", cents(ap.neg())], [BANK, "cr", cents(ap.neg())]], `BACS-${month}`);
+      // Pay the stock suppliers' bills from before this month. Atlas's
+      // November run is short of cash: half now, the rest later.
+      for (const sup of [0, 1, 2]) {
+        const open = (await openBills(db, companyId, supplierIds[sup])).filter((b) => b.billDate < `${month}-01`);
+        const share = sup === 0 && month === "2026-11" ? 0.5 : 1;
+        const allocations = open
+          .map((b) => ({ billId: b.id, amount: cents(new Decimal(b.balance).times(share).toDecimalPlaces(2, Decimal.ROUND_DOWN)) }))
+          .filter((a) => new Decimal(a.amount).gt(0));
+        if (allocations.length === 0) continue;
+        await recordSupplierPayment(db, companyId, {
+          supplierId: supplierIds[sup],
+          paymentDate: day,
+          paidFromAccountId: BANK,
+          method: "bank_transfer",
+          reference: `BACS-${month}-${sup + 1}`,
+          amount: cents(allocations.reduce((t, a) => t.plus(a.amount), new Decimal(0))),
+          allocations,
+        });
+      }
       // Hand the quarter's sales tax over after each quarter ends.
       if (["2026-07", "2026-10"].includes(month)) {
         const tax = new Decimal(await accountNet(db, companyId, TAX, addDays(`${month}-01`, -1)));
@@ -551,10 +600,17 @@ async function seed(db: Executor, companyId: number) {
       { itemId: itemId.install, description: SERVICES[0].name, quantity: "2", unitPrice: SERVICES[0].salePrice, taxRate: "0", revenueAccountId: SERVICE },
     ],
   });
+  await createBill(db, companyId, {
+    supplierId: supplierIds[UTILITY_SUPPLIER],
+    billDate: END,
+    supplierReference: "SPW-202612-EST",
+    notes: "Estimated December bill, to check against the real one.",
+    lines: [{ description: "Electricity December (estimate)", accountId: UTILITIES, unitPrice: "235.00", taxRate: "8" }],
+  });
   await createEntry(db, companyId, {
     date: END,
-    description: "Accrue December electricity (estimate)",
-    lines: [{ accountId: UTILITIES, debit: "320.00" }, { accountId: AP, credit: "320.00" }],
+    description: "Depreciation of van and fit-out (December, to post at month end)",
+    lines: [{ accountId: DEPRECIATION, debit: "160.00" }, { accountId: ACC_DEP, credit: "160.00" }],
   });
 
   const issued = invoices.filter((x) => !x.voided);

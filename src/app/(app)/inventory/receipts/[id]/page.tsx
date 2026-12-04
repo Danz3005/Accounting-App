@@ -4,6 +4,7 @@ import { formatQty, getReceipt } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { findBillForReceipt } from "@/lib/purchasing";
 import { deleteReceiptDraftAction, postReceiptAction } from "@/app/actions/inventory";
 import { ActionButton } from "@/components/action-form";
 import { Amount, btn, Card, PageHeader, ReceiptStatusBadge, td, tdRight, th, thRight } from "@/components/ui";
@@ -15,6 +16,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
   const { db, companyId } = await inventoryContext();
   const id = parseId((await params).id);
   const r = await orNotFound(getReceipt(db, companyId, id));
+  const bill = await findBillForReceipt(db, companyId, id);
 
   return (
     <>
@@ -73,6 +75,15 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
                 entry #{r.voidEntry.entryNumber}
               </Link>
               {r.voidedAt && ` on ${r.voidedAt.toLocaleString("en-US")}`}.
+            </>
+          )}
+          {bill && (
+            <>
+              {" "}Owed to the supplier as{" "}
+              <Link href={`/bills/${bill.id}`} className="font-medium underline">
+                bill {bill.label}
+              </Link>
+              {bill.status === "void" && " (void)"}.
             </>
           )}
         </div>
@@ -149,6 +160,12 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
       {r.status === "posted" && (
         <Card className="mt-6 p-4">
           <h2 className="mb-3 text-sm font-semibold">Void this receipt</h2>
+          {bill && (
+            <p className="mb-3 text-sm text-slate-500">
+              Voiding also voids bill {bill.label}. A receipt whose bill has payments can&apos;t be voided: void the
+              supplier payments first.
+            </p>
+          )}
           <VoidReceiptForm receiptId={r.id} defaultDate={todayIso()} />
         </Card>
       )}

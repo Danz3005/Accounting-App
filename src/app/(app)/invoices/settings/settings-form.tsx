@@ -53,7 +53,7 @@ export function SettingsForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-500">Credited with the tax on each invoice. Required to issue invoices with tax.</p>
+        <p className="mt-1 text-xs text-slate-500">Credited with the tax on each invoice and debited with the tax reclaimed on bills. Required for invoices and bills with tax.</p>
       </div>
       <div>
         <label className={label} htmlFor="defaultDepositAccountId">Deposit payments to</label>

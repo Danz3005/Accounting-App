@@ -21,9 +21,18 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - An invoice with posted payments can't be voided; void the payments first. AR stays a normal account; the dashboard compares its balance to unpaid invoices (`receivablesCheck`).
 - Triggers in `drizzle/0008_payment_triggers.sql` duplicate these rules.
 
-## Reports (`src/lib/ledger/statements.ts`, `src/lib/invoicing/aging.ts`, `src/lib/exports.ts`)
+## Purchasing rules (`src/lib/purchasing`)
+- Suppliers are for every company (no `requireFeature`). Bills mirror invoices: drafts touch no ledger; posting (inside `runTx`, company row locked) assigns the gapless `companies.next_bill_number` and posts Dr line accounts / Dr sales tax account (tax is reclaimed) / Cr `companies.payable_account_id`. Same rounding as `calc.ts`.
+- Bill line accounts: active, postable, not control, income, equity, AP, AR or the tax account. A supplier reference is unique per supplier among non-void bills.
+- A stock receipt posted on the AP account gets a posted bill in the same transaction (`createBillForReceipt`), sharing its journal entry and with no bill lines. Voiding the receipt voids the bill (refused while it has payments); `voidBill` refuses receipt bills.
+- Posted bills are immutable; void posts the reversal. A bill with posted payments can't be voided. Paid status is derived (`billPaidSql`), bills are never updated for payments.
+- Supplier payments mirror customer payments: gapless `next_supplier_payment_number`, Dr AP / Cr a non-control asset (not AR), fully applied to posted bills of the same supplier, never beyond balance; void via `voidSupplierPayment`. `reverseEntry` refuses bill and supplier payment entries.
+- AP stays a normal account; `payablesCheck` and aged payables (`aging.ts`, rebuilt as of a date) reconcile to it. The AP account can't change while bills are unpaid.
+- Triggers in `drizzle/0011_purchasing_triggers.sql` duplicate these rules.
+
+## Reports (`src/lib/ledger/statements.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`)
 - Reports read posted entries only. The year-end close is computed, never posted: fiscal years are calendar years, and the balance sheet shows earlier years' profit (retained earnings) and this year's (current year earnings) as computed equity lines. Don't add closing entries.
-- Aged receivables are rebuilt as of a date (later voids and payments don't count) and must reconcile to the AR balance on that date.
+- Aged receivables and payables are rebuilt as of a date (later voids and payments don't count) and must reconcile to the AR / AP balance on that date.
 - CSV goes through `toCsv` (`src/lib/csv.ts`), which neutralises formula-like text. Export routes check access like pages (`ledgerContext()`; audit log owners only; inventory exports 404 when the module is off).
 
 ## Optional modules and inventory (`src/lib/features.ts`, `src/lib/inventory`, `src/lib/catalog`)

@@ -1,22 +1,32 @@
 import Link from "next/link";
-import { inventoryContext } from "@/lib/context";
-import { listSuppliers } from "@/lib/inventory";
-import { Badge, btn, Card, EmptyState, PageHeader, td, th } from "@/components/ui";
+import { ledgerContext } from "@/lib/context";
+import { todayIso } from "@/lib/dates";
+import { listBills, listSuppliers } from "@/lib/purchasing";
+import { money } from "@/lib/money";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage() {
-  const { db, companyId } = await inventoryContext();
-  const suppliers = await listSuppliers(db, companyId);
+  const { db, companyId } = await ledgerContext();
+  const [suppliers, unpaid] = await Promise.all([
+    listSuppliers(db, companyId),
+    listBills(db, companyId, { filter: "unpaid", today: todayIso(), limit: 100_000 }),
+  ]);
+  const owed = new Map<number, ReturnType<typeof money>>();
+  for (const b of unpaid) owed.set(b.supplierId, (owed.get(b.supplierId) ?? money(0)).plus(b.balance));
   return (
     <>
       <PageHeader
         title="Suppliers"
-        subtitle="The businesses you buy stock from."
+        subtitle="The businesses you buy from."
         actions={
-          <Link href="/suppliers/new" className={btn.primary}>
-            New supplier
-          </Link>
+          <>
+            <ExportLink href="/export/suppliers" />
+            <Link href="/suppliers/new" className={btn.primary}>
+              New supplier
+            </Link>
+          </>
         }
       />
       <Card>
@@ -33,7 +43,9 @@ export default async function SuppliersPage() {
                 <th className={th}>Name</th>
                 <th className={th}>Email</th>
                 <th className={th}>Phone</th>
+                <th className={th}>Terms</th>
                 <th className={th}>Status</th>
+                <th className={thRight}>You owe</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -46,7 +58,11 @@ export default async function SuppliersPage() {
                   </td>
                   <td className={`${td} text-slate-500`}>{s.email}</td>
                   <td className={`${td} text-slate-500`}>{s.phone}</td>
+                  <td className={`${td} text-slate-500`}>{s.paymentTermsDays === 0 ? "On receipt" : `Net ${s.paymentTermsDays}`}</td>
                   <td className={td}>{s.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                  <td className={tdRight}>
+                    <Amount value={(owed.get(s.id) ?? money(0)).toFixed(4)} blankZero />
+                  </td>
                 </tr>
               ))}
             </tbody>

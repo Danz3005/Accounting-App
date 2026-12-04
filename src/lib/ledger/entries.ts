@@ -4,7 +4,9 @@ import type { Executor, Tx } from "@/db";
 import {
   accounts,
   companies,
+  bills,
   customerPayments,
+  supplierPayments,
   invoices,
   journalEntries,
   journalLines,
@@ -289,6 +291,21 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
       ),
     );
   if (payment) return `payment PAY-${pad(payment.n)}`;
+  const [bill] = await db
+    .select({ n: bills.billNumber })
+    .from(bills)
+    .where(and(eq(bills.companyId, companyId), or(eq(bills.journalEntryId, entryId), eq(bills.voidEntryId, entryId))));
+  if (bill) return `bill BILL-${pad(bill.n)}`;
+  const [supplierPayment] = await db
+    .select({ n: supplierPayments.paymentNumber })
+    .from(supplierPayments)
+    .where(
+      and(
+        eq(supplierPayments.companyId, companyId),
+        or(eq(supplierPayments.journalEntryId, entryId), eq(supplierPayments.voidEntryId, entryId)),
+      ),
+    );
+  if (supplierPayment) return `supplier payment BP-${pad(supplierPayment.n)}`;
   return null;
 }
 

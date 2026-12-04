@@ -35,6 +35,8 @@ export const AUDIT_ENTITY_TYPES = [
   "customer",
   "invoice",
   "customer_payment",
+  "bill",
+  "supplier_payment",
   "item",
   "location",
   "supplier",
@@ -52,6 +54,8 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   customer: "Customer",
   invoice: "Invoice",
   customer_payment: "Payment",
+  bill: "Bill",
+  supplier_payment: "Supplier payment",
   item: "Product or service",
   location: "Location",
   supplier: "Supplier",
@@ -99,6 +103,10 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return `/invoices/${entityId}`;
     case "customer_payment":
       return `/payments/${entityId}`;
+    case "bill":
+      return `/bills/${entityId}`;
+    case "supplier_payment":
+      return `/supplier-payments/${entityId}`;
     case "item":
       return `/items/${entityId}`;
     case "location":

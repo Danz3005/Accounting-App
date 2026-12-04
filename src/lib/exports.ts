@@ -19,6 +19,10 @@ import {
   type StatementSection,
 } from "@/lib/ledger";
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
+import { agedPayables } from "@/lib/purchasing/aging";
+import { listBills, type BillFilter } from "@/lib/purchasing/bills";
+import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
+import { listSuppliers } from "@/lib/purchasing/suppliers";
 
 // CSV versions of the reports and lists. Each takes the same query
 // parameters as its page and returns a file name and the CSV text.
@@ -168,6 +172,29 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  "aged-payables": async ({ db, companyId, params }) => {
+    const asOf = date(params, "asOf") ?? todayIso();
+    const ap = await agedPayables(db, companyId, { asOf });
+    return {
+      name: `aged-payables-${asOf}`,
+      headers: ["Supplier", "Bill", "Supplier invoice", "Bill date", "Due date", "Days past due", "Age", "Total", "Paid", "Balance"],
+      rows: ap.suppliers.flatMap((s) =>
+        s.bills.map((b) => [
+          s.name,
+          b.label,
+          b.supplierReference,
+          b.billDate,
+          b.dueDate,
+          b.daysPastDue,
+          AGING_BUCKET_LABELS[b.bucket],
+          csvMoney(b.total),
+          csvMoney(b.paid),
+          csvMoney(b.balance),
+        ]),
+      ),
+    };
+  },
+
   "general-ledger": async ({ db, companyId, params }) => {
     const accountId = Number(params.get("account"));
     if (!Number.isSafeInteger(accountId) || accountId <= 0) throw new ExportNotFound();
@@ -244,6 +271,51 @@ const EXPORTS: Record<string, Exporter> = {
       name: "payments",
       headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount"],
       rows: list.map((p) => [p.label, p.status, p.paymentDate, p.customerName, PAYMENT_METHOD_LABELS[p.method], p.reference, csvMoney(p.amount)]),
+    };
+  },
+
+  bills: async ({ db, companyId, params }) => {
+    const status = (params.get("status") ?? "all") as BillFilter;
+    const allowed = ["all", "draft", "posted", "void", "overdue", "unpaid", "paid"];
+    const list = await listBills(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      today: todayIso(),
+      limit: 100_000,
+    });
+    return {
+      name: "bills",
+      headers: ["Bill", "Status", "Supplier", "Supplier invoice", "Bill date", "Due date", "Total", "Paid", "Balance", "Overdue"],
+      rows: list.map((b) => [
+        b.label,
+        b.status,
+        b.supplierName,
+        b.supplierReference,
+        b.billDate,
+        b.dueDate,
+        csvMoney(b.total),
+        csvMoney(b.paid),
+        csvMoney(b.balance),
+        b.overdue ? "yes" : "",
+      ]),
+    };
+  },
+
+  "supplier-payments": async ({ db, companyId, params }) => {
+    const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    return {
+      name: "supplier-payments",
+      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount"],
+      rows: list.map((p) => [p.label, p.status, p.paymentDate, p.supplierName, PAYMENT_METHOD_LABELS[p.method], p.reference, csvMoney(p.amount)]),
+    };
+  },
+
+  suppliers: async ({ db, companyId }) => {
+    const list = await listSuppliers(db, companyId);
+    return {
+      name: "suppliers",
+      headers: ["Name", "Email", "Phone", "Address", "Tax ID", "Payment terms (days)", "Active"],
+      rows: list.map((s) => [s.name, s.email, s.phone, s.address, s.taxId, s.paymentTermsDays, s.isActive ? "yes" : "no"]),
     };
   },
 
