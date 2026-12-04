@@ -1,0 +1,192 @@
+import { and, asc, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
+import type { Executor } from "@/db";
+import { accounts, journalEntries, journalLines, type AccountType } from "@/db/schema";
+import { isIsoDate } from "@/lib/dates";
+import { money, sum, toDbAmount } from "@/lib/money";
+import { getAccount, normalBalance } from "./accounts";
+import { LedgerError } from "./errors";
+
+/** Only posted entries count towards balances and reports. */
+const posted = eq(journalEntries.status, "posted");
+
+function checkDate(label: string, d?: string) {
+  if (d !== undefined && !isIsoDate(d)) throw new LedgerError("VALIDATION", `Invalid ${label} date.`);
+}
+
+export interface AccountBalance {
+  accountId: number;
+  code: string;
+  name: string;
+  type: AccountType;
+  totalDebit: string;
+  totalCredit: string;
+  /** Debits minus credits. Positive means a debit balance. */
+  net: string;
+  /** Balance in the account's normal direction (positive is normal). */
+  balance: string;
+}
+
+/** Posted totals per postable account of the company, up to asOf (inclusive). */
+export async function accountBalances(
+  db: Executor,
+  companyId: number,
+  opts: { asOf?: string } = {},
+): Promise<AccountBalance[]> {
+  checkDate("as-of", opts.asOf);
+  const joinCond: SQL[] = [eq(journalEntries.id, journalLines.entryId), posted];
+  if (opts.asOf) joinCond.push(lte(journalEntries.entryDate, opts.asOf));
+
+  const rows = await db
+    .select({
+      accountId: accounts.id,
+      code: accounts.code,
+      name: accounts.name,
+      type: accounts.type,
+      totalDebit: sql<string>`COALESCE(SUM(CASE WHEN ${journalEntries.id} IS NOT NULL THEN ${journalLines.debit} END), 0)`,
+      totalCredit: sql<string>`COALESCE(SUM(CASE WHEN ${journalEntries.id} IS NOT NULL THEN ${journalLines.credit} END), 0)`,
+    })
+    .from(accounts)
+    .leftJoin(journalLines, eq(journalLines.accountId, accounts.id))
+    .leftJoin(journalEntries, and(...joinCond))
+    .where(and(eq(accounts.companyId, companyId), eq(accounts.isPostable, true)))
+    .groupBy(accounts.id)
+    .orderBy(asc(accounts.code));
+
+  return rows.map((r) => {
+    const net = money(r.totalDebit).minus(r.totalCredit);
+    return {
+      ...r,
+      totalDebit: toDbAmount(money(r.totalDebit)),
+      totalCredit: toDbAmount(money(r.totalCredit)),
+      net: toDbAmount(net),
+      balance: toDbAmount(normalBalance(r.type) === "debit" ? net : net.neg()),
+    };
+  });
+}
+
+export interface TrialBalance {
+  asOf: string | null;
+  rows: Array<AccountBalance & { debitBalance: string; creditBalance: string }>;
+  totalDebit: string;
+  totalCredit: string;
+  balanced: boolean;
+}
+
+/**
+ * Each account's net balance in the debit or credit column. In a correct
+ * double-entry ledger both columns always total the same.
+ */
+export async function trialBalance(
+  db: Executor,
+  companyId: number,
+  opts: { asOf?: string; includeZero?: boolean } = {},
+): Promise<TrialBalance> {
+  const balances = await accountBalances(db, companyId, opts);
+  const rows = balances
+    .filter((b) => opts.includeZero || !money(b.net).isZero())
+    .map((b) => {
+      const net = money(b.net);
+      return {
+        ...b,
+        debitBalance: toDbAmount(net.gt(0) ? net : money(0)),
+        creditBalance: toDbAmount(net.lt(0) ? net.neg() : money(0)),
+      };
+    });
+  const totalDebit = sum(rows.map((r) => r.debitBalance));
+  const totalCredit = sum(rows.map((r) => r.creditBalance));
+  return {
+    asOf: opts.asOf ?? null,
+    rows,
+    totalDebit: toDbAmount(totalDebit),
+    totalCredit: toDbAmount(totalCredit),
+    balanced: totalDebit.eq(totalCredit),
+  };
+}
+
+export interface LedgerLine {
+  lineId: number;
+  entryId: number;
+  entryNumber: number;
+  entryDate: string;
+  description: string;
+  memo: string | null;
+  debit: string;
+  credit: string;
+  /** Running balance in the account's normal direction. */
+  balance: string;
+}
+
+export interface GeneralLedger {
+  account: { id: number; code: string; name: string; type: AccountType; normal: "debit" | "credit" };
+  from: string | null;
+  to: string | null;
+  openingBalance: string;
+  lines: LedgerLine[];
+  totalDebit: string;
+  totalCredit: string;
+  closingBalance: string;
+}
+
+/** Every posted line of one account in a date range, with running balance. */
+export async function generalLedger(
+  db: Executor,
+  companyId: number,
+  accountId: number,
+  opts: { from?: string; to?: string } = {},
+): Promise<GeneralLedger> {
+  checkDate("from", opts.from);
+  checkDate("to", opts.to);
+  const account = await getAccount(db, companyId, accountId);
+  const normal = normalBalance(account.type);
+  const sign = (debit: string, credit: string) =>
+    normal === "debit" ? money(debit).minus(credit) : money(credit).minus(debit);
+
+  let opening = money(0);
+  if (opts.from) {
+    const [o] = await db
+      .select({
+        debit: sql<string>`COALESCE(SUM(${journalLines.debit}), 0)`,
+        credit: sql<string>`COALESCE(SUM(${journalLines.credit}), 0)`,
+      })
+      .from(journalLines)
+      .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+      .where(and(eq(journalLines.accountId, accountId), posted, lt(journalEntries.entryDate, opts.from)));
+    opening = sign(o.debit, o.credit);
+  }
+
+  const conds: SQL[] = [eq(journalLines.accountId, accountId), posted];
+  if (opts.from) conds.push(gte(journalEntries.entryDate, opts.from));
+  if (opts.to) conds.push(lte(journalEntries.entryDate, opts.to));
+  const rows = await db
+    .select({
+      lineId: journalLines.id,
+      entryId: journalEntries.id,
+      entryNumber: journalEntries.entryNumber,
+      entryDate: journalEntries.entryDate,
+      description: journalEntries.description,
+      memo: journalLines.memo,
+      debit: journalLines.debit,
+      credit: journalLines.credit,
+    })
+    .from(journalLines)
+    .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .where(and(...conds))
+    .orderBy(asc(journalEntries.entryDate), asc(journalEntries.entryNumber), asc(journalLines.lineNo));
+
+  let running = opening;
+  const lines: LedgerLine[] = rows.map((r) => {
+    running = running.plus(sign(r.debit, r.credit));
+    return { ...r, entryNumber: r.entryNumber ?? 0, balance: toDbAmount(running) };
+  });
+
+  return {
+    account: { id: account.id, code: account.code, name: account.name, type: account.type, normal },
+    from: opts.from ?? null,
+    to: opts.to ?? null,
+    openingBalance: toDbAmount(opening),
+    lines,
+    totalDebit: toDbAmount(sum(rows.map((r) => r.debit))),
+    totalCredit: toDbAmount(sum(rows.map((r) => r.credit))),
+    closingBalance: toDbAmount(running),
+  };
+}

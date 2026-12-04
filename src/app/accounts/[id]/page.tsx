@@ -1,0 +1,174 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { ACCOUNT_TYPE_LABELS, generalLedger, getAccount, listAccounts } from "@/lib/ledger";
+import { orNotFound, parseId } from "@/lib/load";
+import { formatDate, isIsoDate } from "@/lib/dates";
+import { setAccountActiveAction } from "@/app/actions/ledger";
+import { ActionButton } from "@/components/action-form";
+import { Amount, Badge, btn, Card, EmptyState, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { EditAccountForm } from "./edit-account-form";
+
+export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
+  const { db, companyId } = await ledgerContext();
+  const id = parseId((await params).id);
+  const sp = await searchParams;
+  const from = typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : undefined;
+  const to = typeof sp.to === "string" && isIsoDate(sp.to) ? sp.to : undefined;
+
+  const account = await orNotFound(getAccount(db, companyId, id));
+  const gl = account.isPostable ? await generalLedger(db, companyId, id, { from, to }) : null;
+  const childAccounts = account.isPostable
+    ? []
+    : (await listAccounts(db, companyId)).filter((a) => a.parentId === account.id);
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/accounts", label: "Chart of accounts" }}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="tabular-nums text-slate-400">{account.code}</span> {account.name}
+            {!account.isPostable && <Badge>Header</Badge>}
+            {!account.isActive && <Badge tone="red">Inactive</Badge>}
+          </span>
+        }
+        subtitle={`${ACCOUNT_TYPE_LABELS[account.type]} account${account.description ? ` · ${account.description}` : ""}`}
+        actions={
+          account.isActive ? (
+            <ActionButton
+              action={setAccountActiveAction.bind(null, account.id, false)}
+              confirm="Deactivate this account? It will no longer be available for new entries. Its history stays."
+            >
+              Deactivate
+            </ActionButton>
+          ) : (
+            <ActionButton action={setAccountActiveAction.bind(null, account.id, true)}>Reactivate</ActionButton>
+          )
+        }
+      />
+
+      {gl ? (
+        <>
+          <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+            <div>
+              <label className={label} htmlFor="from">From</label>
+              <input id="from" name="from" type="date" defaultValue={from} className={input} />
+            </div>
+            <div>
+              <label className={label} htmlFor="to">To</label>
+              <input id="to" name="to" type="date" defaultValue={to} className={input} />
+            </div>
+            <button type="submit" className={btn.secondary}>
+              Filter
+            </button>
+            {(from || to) && (
+              <Link href={`/accounts/${id}`} className={btn.ghost}>
+                Clear
+              </Link>
+            )}
+          </form>
+
+          <Card>
+            <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              General ledger
+              <span className="ml-2 text-xs font-normal text-slate-500">
+                normal balance: {gl.account.normal}; posted entries only
+              </span>
+            </div>
+            <table className="w-full">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={th}>Date</th>
+                  <th className={th}>#</th>
+                  <th className={th}>Description</th>
+                  <th className={thRight}>Debit</th>
+                  <th className={thRight}>Credit</th>
+                  <th className={thRight}>Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {from && (
+                  <tr className="bg-slate-50/50">
+                    <td className={`${td} text-slate-500`} colSpan={5}>
+                      Opening balance at {formatDate(from)}
+                    </td>
+                    <td className={`${tdRight} font-medium`}>
+                      <Amount value={gl.openingBalance} />
+                    </td>
+                  </tr>
+                )}
+                {gl.lines.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>
+                      <EmptyState title="No posted activity in this range" />
+                    </td>
+                  </tr>
+                ) : (
+                  gl.lines.map((l) => (
+                    <tr key={l.lineId} className="hover:bg-slate-50">
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(l.entryDate)}</td>
+                      <td className={`${td} tabular-nums`}>
+                        <Link href={`/journal/${l.entryId}`} className="text-slate-500 hover:underline">
+                          {l.entryNumber}
+                        </Link>
+                      </td>
+                      <td className={td}>
+                        {l.description}
+                        {l.memo && <span className="block text-xs text-slate-500">{l.memo}</span>}
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={l.debit} blankZero />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={l.credit} blankZero />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={l.balance} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+                <tr>
+                  <td className={td} colSpan={3}>
+                    {to ? `Closing balance at ${formatDate(to)}` : "Closing balance"}
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={gl.totalDebit} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={gl.totalCredit} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={gl.closingBalance} />
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </Card>
+        </>
+      ) : (
+        <Card className="p-4 text-sm text-slate-600">
+          <p>This is a header account. It groups other accounts and cannot be posted to.</p>
+          {childAccounts.length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {childAccounts.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/accounts/${c.id}`} className="hover:underline">
+                    <span className="tabular-nums text-slate-400">{c.code}</span> {c.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      <Card className="mt-6 p-4">
+        <h2 className="mb-3 text-sm font-semibold">Edit details</h2>
+        <EditAccountForm accountId={account.id} name={account.name} description={account.description ?? ""} />
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { accountBalances, listEntries, ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
+import { ACCOUNT_TYPES } from "@/db/schema";
+import { money, sum } from "@/lib/money";
+import { formatDate } from "@/lib/dates";
+import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+
+export default async function DashboardPage() {
+  const { db, company, companyId } = await ledgerContext();
+  const [balances, recent, drafts, tb] = await Promise.all([
+    accountBalances(db, companyId),
+    listEntries(db, companyId, { limit: 8 }),
+    listEntries(db, companyId, { status: "draft", limit: 1000 }),
+    trialBalance(db, companyId),
+  ]);
+
+  const byType = Object.fromEntries(
+    ACCOUNT_TYPES.map((t) => [t, sum(balances.filter((b) => b.type === t).map((b) => b.balance))]),
+  ) as Record<(typeof ACCOUNT_TYPES)[number], ReturnType<typeof money>>;
+  const netIncome = byType.income.minus(byType.expense);
+
+  return (
+    <>
+      <PageHeader
+        title={company.name}
+        subtitle={`All amounts in ${company.baseCurrency}. Balances include posted entries only.`}
+        actions={
+          <Link href="/journal/new" className={btn.primary}>
+            New journal entry
+          </Link>
+        }
+      />
+
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
+        {ACCOUNT_TYPES.map((t) => (
+          <Card key={t} className="p-4">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{ACCOUNT_TYPE_LABELS[t]}</div>
+            <div className="mt-1 text-lg font-semibold">
+              <Amount value={byType[t].toFixed(4)} />
+            </div>
+          </Card>
+        ))}
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Net income</div>
+          <div className="mt-1 text-lg font-semibold">
+            <Amount value={netIncome.toFixed(4)} />
+          </div>
+        </Card>
+      </div>
+
+      <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
+        {tb.balanced ? (
+          <Badge tone="green">Trial balance in balance</Badge>
+        ) : (
+          <Badge tone="red">Trial balance out of balance</Badge>
+        )}
+        {drafts.length > 0 && (
+          <Link href="/journal?status=draft">
+            <Badge tone="amber">
+              {drafts.length} draft{drafts.length === 1 ? "" : "s"} awaiting posting
+            </Badge>
+          </Link>
+        )}
+      </div>
+
+      <Card>
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-semibold">Recent journal entries</h2>
+          <Link href="/journal" className={btn.ghost}>
+            View all →
+          </Link>
+        </div>
+        {recent.length === 0 ? (
+          <EmptyState title="No journal entries yet">
+            <Link href="/journal/new" className="font-medium text-slate-900 underline">
+              Record your first entry
+            </Link>
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>#</th>
+                <th className={th}>Date</th>
+                <th className={th}>Description</th>
+                <th className={th}>Status</th>
+                <th className={thRight}>Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {recent.map((e) => (
+                <tr key={e.id} className="hover:bg-slate-50">
+                  <td className={`${td} tabular-nums text-slate-500`}>{e.entryNumber ?? "—"}</td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(e.entryDate)}</td>
+                  <td className={td}>
+                    <Link href={`/journal/${e.id}`} className="font-medium text-slate-900 hover:underline">
+                      {e.description}
+                    </Link>
+                  </td>
+                  <td className={td}>
+                    <StatusBadge status={e.status} reversed={e.isReversed} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={e.totalDebit} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

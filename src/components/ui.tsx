@@ -1,0 +1,103 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { formatMoney } from "@/lib/money";
+
+export const btn = {
+  primary:
+    "inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300",
+  secondary:
+    "inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50",
+  danger:
+    "inline-flex items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
+  ghost: "inline-flex items-center gap-1 rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+};
+
+export const input =
+  "block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500";
+
+export const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500";
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  back,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  back?: { href: string; label: string };
+}) {
+  return (
+    <div className="mb-6">
+      {back && (
+        <Link href={back.href} className="mb-2 inline-block text-sm text-slate-500 hover:text-slate-900">
+          ← {back.label}
+        </Link>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;
+}
+
+export function Badge({
+  tone = "slate",
+  children,
+}: {
+  tone?: "slate" | "green" | "amber" | "red" | "blue";
+  children: ReactNode;
+}) {
+  const tones = {
+    slate: "bg-slate-100 text-slate-700 ring-slate-200",
+    green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    amber: "bg-amber-50 text-amber-800 ring-amber-200",
+    red: "bg-red-50 text-red-700 ring-red-200",
+    blue: "bg-sky-50 text-sky-700 ring-sky-200",
+  };
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tones[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function StatusBadge({ status, reversed }: { status: "draft" | "posted"; reversed?: boolean }) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (reversed) return <Badge tone="slate">Reversed</Badge>;
+  return <Badge tone="green">Posted</Badge>;
+}
+
+/** Right-aligned, tabular amount. Negative amounts are shown in parentheses. */
+export function Amount({ value, blankZero = false, className = "" }: { value: string; blankZero?: boolean; className?: string }) {
+  const text = formatMoney(value, { blankZero });
+  const negative = text.startsWith("-");
+  return (
+    <span className={`tabular-nums ${negative ? "text-red-700" : ""} ${className}`}>
+      {negative ? `(${text.slice(1)})` : text}
+    </span>
+  );
+}
+
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="px-6 py-12 text-center">
+      <p className="text-sm font-medium text-slate-900">{title}</p>
+      {children && <div className="mt-2 text-sm text-slate-500">{children}</div>}
+    </div>
+  );
+}
+
+export const th = "px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-slate-500";
+export const thRight = "px-4 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-slate-500";
+export const td = "px-4 py-2.5 text-sm text-slate-700";
+export const tdRight = "px-4 py-2.5 text-right text-sm text-slate-900";
