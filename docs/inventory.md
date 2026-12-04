@@ -1,0 +1,215 @@
+# Inventory
+
+Inventory is an **optional module**. A company turns it on only if it buys and sells physical stock. With it off, none of its pages, fields or rules appear, and the app works fully for service firms, consultancies and non-profits.
+
+This page explains how the module works, for users and for developers. The short rules for working on the code are in `CLAUDE.md`.
+
+- [The model](#the-model)
+- [Turning it on and off](#turning-it-on-and-off)
+- [Items and locations](#items-and-locations)
+- [Stock documents](#stock-documents)
+- [Selling stock on invoices](#selling-stock-on-invoices)
+- [Weighted-average costing](#weighted-average-costing)
+- [Reports and reconciliation](#reports-and-reconciliation)
+- [How correctness is enforced](#how-correctness-is-enforced)
+- [Code map](#code-map)
+- [Limits for now](#limits-for-now)
+
+## The model
+
+- **Perpetual inventory.** Stock quantity and value change the moment a document is posted, not at period end. The Inventory account in the general ledger always holds the value of the stock on hand.
+- **Weighted-average cost.**
+  - Each item has one quantity and one total value for the whole company.
+  - Its average cost is value ÷ quantity.
+  - Quantity is also tracked per location, but value is not: a unit costs the same wherever it sits.
+- **A ledger of stock moves.**
+  - Every change in stock is an immutable row in `stock_moves`: item, location, date, kind, quantity and value, signed so that in is positive and out is negative.
+  - Each row is written in the same transaction as the journal entry that values it.
+  - Stock levels are caches built from these rows, never edited directly.
+
+## Turning it on and off
+
+**Settings → Features** (owners only), or during company setup ("This business buys and sells physical stock").
+
+Turning it on asks for these accounts:
+
+| Setting | Type | Used for |
+|---|---|---|
+| Inventory | Asset | Value of stock on hand |
+| Cost of goods sold | Expense | Cost of stock sold on invoices |
+| Inventory adjustments | Expense | Default offset for losses, damage and count differences; must differ from COGS |
+| Accounts payable | Liability, optional | Default "paid by" account on stock receipts |
+
+When it turns on:
+- The Inventory account becomes a **control account**: manual journal entries can no longer post to it.
+- A first location, **Main** (`MAIN`), is created if the company has none.
+- The change is written to the audit log.
+
+**Turning it off** works only when no item has stock on hand and there are no draft receipts. All history is kept, and the Inventory account stops being a control account.
+
+**Changing the Inventory account** later (Inventory → Settings) is only allowed while no stock is held, because the stock's value lives in that account. The other accounts can change at any time.
+
+## Items and locations
+
+**Items.**
+- The Products & Services catalog (`items`) is for every company, with or without inventory.
+- Ticking **Track stock** on an item needs the inventory module.
+- A tracked item:
+  - starts with no stock; stock only comes from documents.
+  - can't stop tracking stock or be deactivated while it holds stock (adjust it to zero first).
+  - can have a **reorder level**; items at or below it count as "low stock".
+- Items are never deleted, only deactivated.
+
+**Locations** are warehouses, shops, vans and so on.
+- A location that still holds stock can't be deactivated; transfer or adjust the stock out first.
+- At least one location must stay active.
+
+**Suppliers** (the `/suppliers` page) are chosen on stock receipts. Inactive suppliers can't be used on new receipts.
+
+## Stock documents
+
+Every stock document:
+- needs a date in an **open fiscal period**, even a transfer, which posts nothing.
+- gets a **gapless number** from the `companies` row, assigned under the company row lock.
+- is immutable once posted.
+
+| Document | Number | Stock | Journal entry |
+|---|---|---|---|
+| Stock receipt | RCV-0001 | In, at one location | Dr Inventory / Cr payable or cash |
+| Transfer | TRF-0001 | Out of one location, into another | None |
+| Adjustment | ADJ-0001 | In or out | Dr Inventory / Cr offset (increase), or Dr offset / Cr Inventory (decrease) |
+| Stock count | ADJ- | The differences from a count | As an adjustment |
+| Opening stock | ADJ- | In | Against equity, or none if already in the ledger |
+| Issued invoice | INV- | Out, from the ship-from location | Dr COGS / Cr Inventory, in the sale's entry |
+
+### Stock receipts (`/inventory/receipts`)
+
+Receipts record stock bought from a supplier.
+
+1. **Draft.** Choose the supplier, the location, the account that pays for it, and lines of item, quantity and unit cost. Drafts can be edited or deleted and touch nothing.
+2. **Post.** Assigns the RCV number, adds the stock at its cost (qty × unit cost, rounded to cents) and posts **Dr Inventory / Cr the paying account** for the total.
+   - The paying account must be an active, postable asset or liability account (Accounts Payable or a cash or bank account) and not a control account.
+3. **Void.** Takes the stock back out at exactly the cost it came in at, and posts the reversing entry. The void date can't be before the receipt date.
+   - This is allowed only while **none of the receipt's items has moved since**: not sold, adjusted, transferred or received again. Otherwise the averages would no longer be exact.
+   - In that case, correct the mistake with a stock adjustment.
+
+### Transfers (`/inventory/transfers`)
+
+Move quantity from one location to another. Value doesn't change, because cost is company-wide, so **no journal entry is posted**. The source location must hold enough of each item.
+
+### Adjustments (`/inventory/adjustments`)
+
+These cover losses, damage, theft, found stock and similar changes. Each line has a signed quantity: `-3` takes three units out, `2` adds two.
+
+- **Out** is valued at the current average cost.
+- **In** uses the unit cost entered. Without one, it uses:
+  1. the current average cost;
+  2. if there is no stock, the item's last posted receipt cost;
+  3. otherwise zero.
+- The net value change posts against an **offset account**. The default is the inventory adjustments expense account; any active, postable account other than a control account or the Inventory account itself can be chosen.
+- An adjustment is posted as soon as it is saved. To fix a mistake, post another adjustment.
+
+### Stock count (`/inventory/count`)
+
+Pick a location. The count sheet lists every active tracked item with its expected quantity there. Enter what was counted: only the differences are posted, as one adjustment of kind `count`. If every count matches the records, nothing is posted.
+
+### Opening stock
+
+This is an adjustment of kind `opening`, for stock the business already had when it started using the app. Only increases are allowed. Two ways to post it:
+
+- **Against equity** (or another offset account): Dr Inventory / Cr equity. Use this when the ledger doesn't hold the stock's value yet.
+- **Already in the ledger:** stock only, no journal entry. Use this when the opening balance entry already debited Inventory.
+
+## Selling stock on invoices
+
+An invoice line that uses a tracked item is a stocked line. A draft invoice touches neither stock nor ledger. When an invoice with stocked lines is **issued**, in the same transaction:
+
+1. The invoice must have a **ship-from location**.
+2. Stock is checked at that location, and **overselling is refused**. The error says how much is there, for example "Only 3 pcs of Widget in stock at Main".
+3. Each stocked line is costed at the current average cost and recorded as a `sale` move.
+4. The invoice's single journal entry gets **Dr Cost of goods sold / Cr Inventory** in addition to the usual Dr Accounts Receivable / Cr revenue / Cr sales tax lines.
+
+The invoice page then shows the cost and the gross margin.
+
+**Voiding** the invoice reverses that whole entry and returns the goods to the same location at **exactly the cost they left at** (a `sale_void` move), so the reversal and the stock agree to the cent. Voiding an invoice that sold stock needs the inventory module to be on.
+
+## Weighted-average costing
+
+All in `src/lib/inventory/costing.ts`, as pure functions:
+
+- **In:** value added = quantity × unit cost, rounded half up to cents.
+- **Out:** value removed = item value × quantity out ÷ quantity on hand, rounded half up to cents.
+- **Last units:** when the quantity out equals everything on hand, all the remaining value goes with it, so an item with no stock always has no value and no stray cents.
+
+Example:
+
+| Step | Quantity | Value | Average |
+|---|---|---|---|
+| Receive 10 at 5.00 | 10 | 50.00 | 5.0000 |
+| Receive 5 at 6.00 | 15 | 80.00 | 5.3333 |
+| Sell 4: 80.00 × 4 ÷ 15 = 21.333… → **21.33** | 11 | 58.67 | 5.3336 |
+| Sell 11, the last units: takes **58.67** | 0 | 0.00 | – |
+
+When one document has several lines for the same item, each line is costed after the previous one (the `StockLedger` helper in `moves.ts` keeps the running totals).
+
+## Reports and reconciliation
+
+- **Stock on hand** (`/inventory`): every tracked item with its quantity per location, total on hand, average cost and value, plus a count of items below their reorder level and a filter to show only those.
+- **Item movements** (on the item's page under Products & Services): every move of one item, oldest first, with the running quantity and value.
+- **Inventory valuation** (`/reports/inventory-valuation`):
+  - Stock per item and per location as of any date, rebuilt from the stock moves.
+  - Compared with the Inventory account's GL balance on the same date.
+  - The two must always match. The dashboard shows a badge and turns red if they don't.
+
+The figures match because every move's value is posted to the Inventory account in the same transaction, and the Inventory account can't be touched any other way.
+
+## How correctness is enforced
+
+The service layer (`src/lib/inventory`) checks every rule and returns friendly errors. Triggers in `drizzle/0006_inventory_triggers.sql` enforce the core rules again, even for raw SQL.
+
+- **Transactions.** Every stock document runs inside `runTx`. It locks the company row first, which also checks that the module is on and its accounts are set (`lockInventory`), then locks the items and the per-location stock rows `FOR UPDATE`. Two sales can't take the same last unit.
+- **One writer for the caches.**
+  - The trigger `stock_moves_bi` is the only code that updates `items.quantity_on_hand` and `items.inventory_value` (company-wide) and `item_stock` (per location).
+  - It refuses moves that would make stock negative at a location or company-wide, or leave value on an item with no stock.
+  - It refuses transfers that carry value.
+  - Direct writes to the caches are refused.
+- **Immutability.**
+  - Stock moves can't be updated or deleted.
+  - Posted receipts change only by being voided once.
+  - Adjustments, transfers and their lines are immutable.
+  - Items are never deleted.
+- **Same company.** Items, locations, suppliers and accounts on a document must all belong to the document's company.
+- **Control account.** Manual journal entries can't use the Inventory account; documents pass `allowControl`. `reverseEntry` refuses to reverse a document's entry directly, so it can only be undone through its document: voiding a receipt or invoice, or posting an adjustment.
+- **Periods.** Stock documents need an open fiscal period, so a closed period's stock can't change.
+- **Audit.** Every document writes an `audit_log` row naming the user, and every stock move records who made it.
+
+## Code map
+
+```
+src/lib/features.ts                  per-company modules (hasFeature, requireFeature)
+src/lib/catalog/items.ts             products & services, the track-stock switch
+src/lib/inventory/
+  module.ts        turn on/off, account settings, lockInventory, accountNet
+  costing.ts       weighted-average maths, document numbers
+  moves.ts         insertMoves, stock lookups, StockLedger, open-period check
+  receipts.ts      stock receipts: draft, post, void
+  adjustments.ts   adjustments, stock counts, opening stock
+  transfers.ts     transfers between locations
+  locations.ts     locations
+  suppliers.ts     suppliers
+  reports.ts       valuation, item movements, dashboard summary
+src/lib/invoicing/invoices.ts        stocked invoice lines: COGS on issue, stock back on void
+src/app/(app)/inventory/             pages (each uses inventoryContext(): 404 when the module is off)
+src/app/actions/inventory.ts         server actions
+drizzle/0006_inventory_triggers.sql  database guards
+tests/                               service and raw-SQL guard tests
+```
+
+## Limits for now
+
+- Inventory and COGS accounts are company-wide settings, not per item or category.
+- Weighted-average costing only (no FIFO, no standard cost).
+- One currency (the base currency).
+- Stock receipts are simple purchases. Supplier bills and paying suppliers are not built yet.
+- A receipt can be voided only while its stock is untouched; after that, use an adjustment.
+- One unit of measure per item (quantities may be fractional, such as 2.5 kg). There are no unit conversions, batches, lots or serial numbers.

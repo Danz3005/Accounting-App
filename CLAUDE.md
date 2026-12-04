@@ -28,6 +28,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - The inventory account is a control account (`accounts.is_control`): manual entries can't use it; only documents pass `allowControl`. A document's entry (invoice, receipt, adjustment) is reversed only through that document (`reverseEntry` refuses otherwise; void receipts only while their stock is untouched).
 - Issuing an invoice with stocked lines checks stock at its ship-from location (blocks oversell) and adds Dr COGS / Cr Inventory to the same entry. Stock documents (incl. transfers) need an open period. RCV/ADJ/TRF numbers are gapless on `companies`.
 - The valuation report must always reconcile to the inventory GL balance. Triggers in `drizzle/0006_inventory_triggers.sql` duplicate these rules.
+- `docs/inventory.md` explains the module in full; update it when inventory behaviour changes.
 
 ## Auth rules
 - Every page reads ledger data through `ledgerContext()` (session + membership). Every server action re-checks the session and membership (`asMember` in `src/app/actions/member.ts`) and runs inside `runAs(actor)`, so audit rows and journal entries record the user.
