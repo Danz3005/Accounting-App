@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
-import { Amount, Badge, btn, Card, EmptyState, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Trial balance" };
 
@@ -18,7 +18,12 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
       <PageHeader
         title="Trial balance"
         subtitle={`${company.name} · as of ${formatDate(asOf)} · ${company.baseCurrency}`}
-        actions={tb.balanced ? <Badge tone="green">In balance</Badge> : <Badge tone="red">Out of balance</Badge>}
+        actions={
+          <>
+            {tb.balanced ? <Badge tone="green">In balance</Badge> : <Badge tone="red">Out of balance</Badge>}
+            <ExportLink href={`/export/trial-balance?asOf=${asOf}${includeZero ? "&zero=1" : ""}`} />
+          </>
+        }
       />
       <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
         <div>

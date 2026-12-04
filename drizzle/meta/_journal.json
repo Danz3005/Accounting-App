@@ -64,6 +64,13 @@
       "when": 1796364737045,
       "tag": "0008_payment_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1796370949840,
+      "tag": "0009_audit_log_index",
+      "breakpoints": true
     }
   ]
 }

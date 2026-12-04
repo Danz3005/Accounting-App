@@ -487,7 +487,11 @@ export const auditLog = mysqlTable(
     details: json("details"),
     createdAt: createdAt(),
   },
-  (t) => [index("audit_log_entity_idx").on(t.companyId, t.entityType, t.entityId)],
+  (t) => [
+    index("audit_log_entity_idx").on(t.companyId, t.entityType, t.entityId),
+    // The viewer pages newest first by id.
+    index("audit_log_company_id_idx").on(t.companyId, t.id),
+  ],
 );
 
 // ---------------------------------------------------------------------------

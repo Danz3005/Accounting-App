@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { getCustomer, listInvoices } from "@/lib/invoicing";
+import { AGING_BUCKET_LABELS, AGING_BUCKETS, agedReceivables, getCustomer, listInvoices } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, sum } from "@/lib/money";
@@ -13,7 +13,12 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const c = await orNotFound(getCustomer(db, companyId, id));
-  const invoices = await listInvoices(db, companyId, { customerId: id, today: todayIso() });
+  const today = todayIso();
+  const [invoices, aging] = await Promise.all([
+    listInvoices(db, companyId, { customerId: id, today }),
+    agedReceivables(db, companyId, { asOf: today, customerId: id }),
+  ]);
+  const owed = aging.customers[0];
   const openBalance = sum(invoices.map((i) => i.balance));
 
   return (
@@ -49,7 +54,28 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
             isActive: c.isActive,
           }}
         />
-        <Card className="self-start">
+        <div className="flex flex-col gap-6">
+        {owed && (
+          <Card>
+            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              Owed by age
+              <Link href="/reports/aged-receivables" className="text-xs font-normal text-slate-500 hover:underline">
+                Aged receivables →
+              </Link>
+            </h2>
+            <dl className="grid grid-cols-5 divide-x divide-slate-100">
+              {AGING_BUCKETS.map((b) => (
+                <div key={b} className="px-4 py-3">
+                  <dt className="text-xs uppercase tracking-wide text-slate-500">{AGING_BUCKET_LABELS[b]}</dt>
+                  <dd className="mt-1 text-sm font-medium">
+                    <Amount value={owed.buckets[b]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
+        <Card>
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Invoices</h2>
           {invoices.length === 0 ? (
             <EmptyState title="No invoices for this customer yet" />
@@ -84,6 +110,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
             </table>
           )}
         </Card>
+        </div>
       </div>
     </>
   );

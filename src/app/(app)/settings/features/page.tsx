@@ -4,6 +4,7 @@ import { accountNet, getInventorySettings } from "@/lib/inventory";
 import { formatMoney, money } from "@/lib/money";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { DisableInventoryButton, EnableInventoryForm } from "./features-forms";
+import { SettingsTabs } from "../subnav";
 
 export const metadata = { title: "Features" };
 
@@ -23,6 +24,7 @@ export default async function FeaturesPage() {
         title="Features"
         subtitle="Turn on only what this business needs. The ledger, invoicing and the product & service catalog are always on."
       />
+      <SettingsTabs current="/settings/features" isOwner={isOwner} />
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">

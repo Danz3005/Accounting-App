@@ -1,0 +1,345 @@
+import type { Executor } from "@/db";
+import { listCustomers } from "@/lib/invoicing/customers";
+import { listItems } from "@/lib/catalog/items";
+import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
+import { isIsoDate, todayIso } from "@/lib/dates";
+import { money } from "@/lib/money";
+import { inventoryValuation } from "@/lib/inventory/reports";
+import { listLocations } from "@/lib/inventory/locations";
+import { AGING_BUCKET_LABELS, agedReceivables } from "@/lib/invoicing/aging";
+import { listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
+import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
+import {
+  ACCOUNT_TYPE_LABELS,
+  balanceSheet,
+  generalLedger,
+  listJournalLines,
+  profitAndLoss,
+  trialBalance,
+  type StatementSection,
+} from "@/lib/ledger";
+import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
+
+// CSV versions of the reports and lists. Each takes the same query
+// parameters as its page and returns a file name and the CSV text.
+
+export interface ExportContext {
+  db: Executor;
+  companyId: number;
+  companyName: string;
+  isOwner: boolean;
+  inventory: boolean;
+  params: URLSearchParams;
+}
+
+export interface ExportFile {
+  filename: string;
+  csv: string;
+}
+
+/** Thrown for exports this user may not have; the route answers 404. */
+export class ExportNotFound extends Error {}
+
+const date = (p: URLSearchParams, key: string) => {
+  const v = p.get(key);
+  return v && isIsoDate(v) ? v : undefined;
+};
+/** Debit or credit column: blank when zero. */
+const side = (v: string) => (money(v).isZero() ? "" : csvMoney(v));
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "company";
+
+function sectionRows(section: StatementSection, withCompare: boolean): CsvValue[][] {
+  const rows: CsvValue[][] = [];
+  for (const g of section.groups) {
+    for (const l of g.lines) {
+      rows.push([
+        section.title,
+        g.name ?? "",
+        l.code,
+        l.name,
+        csvMoney(l.amount),
+        ...(withCompare ? [csvMoney(l.compare)] : []),
+      ]);
+    }
+  }
+  rows.push([
+    section.title,
+    "",
+    "",
+    `Total ${section.title.toLowerCase()}`,
+    csvMoney(section.total),
+    ...(withCompare ? [csvMoney(section.compareTotal)] : []),
+  ]);
+  return rows;
+}
+
+type Exporter = (ctx: ExportContext) => Promise<{ name: string; headers: string[]; rows: CsvValue[][] }>;
+
+const EXPORTS: Record<string, Exporter> = {
+  "trial-balance": async ({ db, companyId, params }) => {
+    const asOf = date(params, "asOf") ?? todayIso();
+    const tb = await trialBalance(db, companyId, { asOf, includeZero: params.get("zero") === "1" });
+    return {
+      name: `trial-balance-${asOf}`,
+      headers: ["Code", "Account", "Type", "Debit", "Credit"],
+      rows: [
+        ...tb.rows.map((r) => [r.code, r.name, ACCOUNT_TYPE_LABELS[r.type], csvMoney(r.debitBalance), csvMoney(r.creditBalance)]),
+        ["", "Total", "", csvMoney(tb.totalDebit), csvMoney(tb.totalCredit)],
+      ],
+    };
+  },
+
+  "profit-and-loss": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const compare = params.get("compare") === "1";
+    const pl = await profitAndLoss(db, companyId, { from, to, compare });
+    const result = (label: string, r: { amount: string; compare: string | null }): CsvValue[] => [
+      "",
+      "",
+      "",
+      label,
+      csvMoney(r.amount),
+      ...(compare ? [csvMoney(r.compare)] : []),
+    ];
+    return {
+      name: `profit-and-loss-${from}-to-${to}`,
+      headers: [
+        "Section",
+        "Group",
+        "Code",
+        "Account",
+        `${from} to ${to}`,
+        ...(pl.compare ? [`${pl.compare.from} to ${pl.compare.to}`] : []),
+      ],
+      rows: [
+        ...sectionRows(pl.income, compare),
+        ...(pl.grossProfit ? [...sectionRows(pl.costOfSales, compare), result("Gross profit", pl.grossProfit)] : []),
+        ...sectionRows(pl.expenses, compare),
+        result("Net profit", pl.netProfit),
+      ],
+    };
+  },
+
+  "balance-sheet": async ({ db, companyId, params }) => {
+    const asOf = date(params, "asOf") ?? todayIso();
+    const bs = await balanceSheet(db, companyId, { asOf });
+    const year = asOf.slice(0, 4);
+    return {
+      name: `balance-sheet-${asOf}`,
+      headers: ["Section", "Group", "Code", "Account", asOf],
+      rows: [
+        ...sectionRows(bs.assets, false),
+        ...sectionRows(bs.liabilities, false),
+        ...sectionRows(bs.equity, false),
+        ["Equity", "", "", `Retained earnings from years before ${year}`, csvMoney(bs.priorYearsEarnings)],
+        ["Equity", "", "", `Current year earnings (${year} to date)`, csvMoney(bs.currentYearEarnings)],
+        ["Equity", "", "", "Total equity", csvMoney(bs.totalEquity)],
+        ["", "", "", "Total liabilities and equity", csvMoney(bs.totalLiabilitiesAndEquity)],
+      ],
+    };
+  },
+
+  "aged-receivables": async ({ db, companyId, params }) => {
+    const asOf = date(params, "asOf") ?? todayIso();
+    const ar = await agedReceivables(db, companyId, { asOf });
+    return {
+      name: `aged-receivables-${asOf}`,
+      headers: ["Customer", "Invoice", "Issue date", "Due date", "Days past due", "Age", "Total", "Paid", "Balance"],
+      rows: ar.customers.flatMap((c) =>
+        c.invoices.map((i) => [
+          c.name,
+          i.label,
+          i.issueDate,
+          i.dueDate,
+          i.daysPastDue,
+          AGING_BUCKET_LABELS[i.bucket],
+          csvMoney(i.total),
+          csvMoney(i.paid),
+          csvMoney(i.balance),
+        ]),
+      ),
+    };
+  },
+
+  "general-ledger": async ({ db, companyId, params }) => {
+    const accountId = Number(params.get("account"));
+    if (!Number.isSafeInteger(accountId) || accountId <= 0) throw new ExportNotFound();
+    const gl = await generalLedger(db, companyId, accountId, { from: date(params, "from"), to: date(params, "to") });
+    return {
+      name: `ledger-${gl.account.code}${gl.from ? `-from-${gl.from}` : ""}${gl.to ? `-to-${gl.to}` : ""}`,
+      headers: ["Date", "Entry", "Description", "Memo", "Debit", "Credit", "Balance"],
+      rows: [
+        ...(gl.from ? [[gl.from, "", "Opening balance", "", "", "", csvMoney(gl.openingBalance)]] : []),
+        ...gl.lines.map((l) => [
+          l.entryDate,
+          l.entryNumber || "",
+          l.description,
+          l.memo,
+          side(l.debit),
+          side(l.credit),
+          csvMoney(l.balance),
+        ]),
+      ],
+    };
+  },
+
+  journal: async ({ db, companyId, params }) => {
+    const rows = await listJournalLines(db, companyId, { from: date(params, "from"), to: date(params, "to") });
+    return {
+      name: "journal",
+      headers: ["Entry", "Date", "Status", "Description", "Reference", "Line", "Account code", "Account", "Debit", "Credit", "Memo"],
+      rows: rows.map((r) => [
+        r.entryNumber ?? "",
+        r.entryDate,
+        r.status,
+        r.description,
+        r.reference,
+        r.lineNo,
+        r.accountCode,
+        r.accountName,
+        side(r.debit),
+        side(r.credit),
+        r.memo,
+      ]),
+    };
+  },
+
+  invoices: async ({ db, companyId, params }) => {
+    const status = (params.get("status") ?? "all") as InvoiceFilter;
+    const allowed = ["all", "draft", "issued", "void", "overdue", "unpaid", "paid"];
+    const list = await listInvoices(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      today: todayIso(),
+      limit: 100_000,
+    });
+    return {
+      name: "invoices",
+      headers: ["Invoice", "Status", "Customer", "Issue date", "Due date", "Reference", "Total", "Paid", "Balance", "Overdue"],
+      rows: list.map((i) => [
+        i.label,
+        i.status,
+        i.customerName,
+        i.issueDate,
+        i.dueDate,
+        i.reference,
+        csvMoney(i.total),
+        csvMoney(i.paid),
+        csvMoney(i.balance),
+        i.overdue ? "yes" : "",
+      ]),
+    };
+  },
+
+  payments: async ({ db, companyId, params }) => {
+    const list = await listPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    return {
+      name: "payments",
+      headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount"],
+      rows: list.map((p) => [p.label, p.status, p.paymentDate, p.customerName, PAYMENT_METHOD_LABELS[p.method], p.reference, csvMoney(p.amount)]),
+    };
+  },
+
+  customers: async ({ db, companyId }) => {
+    const list = await listCustomers(db, companyId);
+    return {
+      name: "customers",
+      headers: ["Name", "Email", "Phone", "Billing address", "Tax ID", "Active"],
+      rows: list.map((c) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive ? "yes" : "no"]),
+    };
+  },
+
+  items: async ({ db, companyId, params, inventory }) => {
+    const list = await listItems(db, companyId, { search: params.get("q") ?? undefined });
+    return {
+      name: "products-and-services",
+      headers: [
+        "SKU",
+        "Name",
+        "Unit",
+        "Sale price",
+        "Tax %",
+        ...(inventory ? ["Track stock", "On hand", "Stock value", "Reorder level"] : []),
+        "Active",
+      ],
+      rows: list.map((i) => [
+        i.sku,
+        i.name,
+        i.unit,
+        csvMoney(i.salePrice),
+        csvQty(i.taxRate),
+        ...(inventory
+          ? [i.trackStock ? "yes" : "no", i.trackStock ? csvQty(i.quantityOnHand) : "", i.trackStock ? csvMoney(i.inventoryValue) : "", csvQty(i.reorderLevel)]
+          : []),
+        i.isActive ? "yes" : "no",
+      ]),
+    };
+  },
+
+  "inventory-valuation": async ({ db, companyId, params, inventory }) => {
+    if (!inventory) throw new ExportNotFound();
+    const asOf = date(params, "asOf");
+    const [v, locations] = await Promise.all([inventoryValuation(db, companyId, { asOf }), listLocations(db, companyId)]);
+    return {
+      name: `inventory-valuation-${asOf ?? todayIso()}`,
+      headers: ["SKU", "Item", "Unit", ...locations.map((l) => `Qty ${l.code}`), "On hand", "Average cost", "Value"],
+      rows: [
+        ...v.rows.map((r) => [
+          r.sku,
+          r.name,
+          r.unit,
+          ...locations.map((l) => csvQty(r.byLocation[l.id] ?? "0")),
+          csvQty(r.quantity),
+          r.averageCost ? money(r.averageCost).toDecimalPlaces(4).toFixed() : "",
+          csvMoney(r.value),
+        ]),
+        ["", "Total", "", ...locations.map(() => ""), "", "", csvMoney(v.totalValue)],
+      ],
+    };
+  },
+
+  "audit-log": async ({ db, companyId, params, isOwner }) => {
+    if (!isOwner) throw new ExportNotFound();
+    const filter = {
+      entityType: params.get("type") || undefined,
+      actorUserId: Number(params.get("user")) || undefined,
+      from: date(params, "from"),
+      to: date(params, "to"),
+    };
+    const rows: CsvValue[][] = [];
+    let cursor: number | undefined;
+    // Page through everything (capped, so a huge log can't exhaust memory).
+    while (rows.length < 100_000) {
+      const page = await listAuditLog(db, companyId, { ...filter, cursor, limit: 500 });
+      for (const r of page.rows) {
+        rows.push([
+          r.createdAt.toISOString(),
+          r.actor ?? "System",
+          r.action,
+          AUDIT_ENTITY_LABELS[r.entityType as AuditEntityType] ?? r.entityType,
+          r.entityId,
+          formatAuditDetails(r.details),
+        ]);
+      }
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return { name: "audit-log", headers: ["When (UTC)", "User", "Action", "Record", "Record ID", "Details"], rows };
+  },
+};
+
+export const EXPORT_NAMES = Object.keys(EXPORTS);
+
+export async function buildExport(report: string, ctx: ExportContext): Promise<ExportFile> {
+  const exporter = EXPORTS[report];
+  if (!exporter) throw new ExportNotFound();
+  const { name, headers, rows } = await exporter(ctx);
+  return { filename: `${slug(ctx.companyName)}-${name}.csv`, csv: toCsv(headers, rows) };
+}

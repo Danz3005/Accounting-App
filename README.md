@@ -9,8 +9,8 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Journal entries: drafts can be edited or deleted; posting needs debits equal to credits and assigns gapless entry numbers; posted entries are corrected with a reversing entry.
 - [x] Fiscal years and periods. Posting into a closed period is blocked.
 - [x] Trial balance for any date, plus each account's ledger with a date filter.
-- [x] Dashboard: balances by account type, net income, recent entries, drafts waiting, trial balance check.
-- [x] Audit log of every change and who made it (stored in the database; no viewer page yet).
+- [x] Dashboard: balances by account type, this year's income and net income, recent entries, drafts waiting, trial balance check.
+- [x] Audit log of every change and who made it, with a viewer for owners (Settings → Audit log).
 - [x] Database triggers that enforce the same rules again, even for raw SQL.
 - [x] Exact money: `DECIMAL(19,4)` in the database, never JS floating-point numbers.
 
@@ -31,6 +31,12 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Dashboard check that Accounts Receivable matches unpaid invoices.
 - [x] Invoice settings: receivable, sales tax and default deposit accounts.
 
+### Reports
+- [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
+- [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
+- [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
+- [x] CSV export of every report and list (Export CSV button on each page).
+
 ### Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only).
 - [x] Products & Services catalog for every company, with an item picker on invoice lines.
@@ -45,13 +51,12 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
 ### Not built yet
 - [ ] Supplier bills and paying suppliers (receipts are simple purchases for now).
-- [ ] Financial statements: profit & loss, balance sheet, cash flow (only the trial balance exists).
-- [ ] Aged receivables and payables.
+- [ ] Cash flow statement.
+- [ ] Aged payables (needs supplier bills).
 - [ ] Credit notes, unapplied payments / customer credit, recurring invoices, emailing invoices.
 - [ ] Bank accounts and bank reconciliation.
 - [ ] Multiple currencies (base currency only).
-- [ ] Audit log viewer page.
-- [ ] CSV import and export.
+- [ ] CSV import.
 
 ## Getting started
 
@@ -88,6 +93,24 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Two layers of enforcement.** The service layer (`src/lib/ledger`) checks every rule and returns friendly errors. MariaDB triggers and CHECK constraints (`drizzle/0001_ledger_triggers.sql`) enforce the same rules again, even for raw SQL.
 - **Concurrency.** Every ledger write locks its company row first. Connections use READ COMMITTED (no gap locks between companies), and `runTx` retries a transaction that InnoDB aborts with a deadlock.
 - **Audit log.** Every change is written to `audit_log` in the same transaction.
+
+## Reports
+
+- **Profit & loss** (Reports → Profit & Loss) covers any date range; the default is this year to date.
+  - Income, cost of sales (the COGS and inventory adjustment accounts), gross profit, expenses and net profit, grouped under the chart's header accounts.
+  - **Compare** adds the previous period: the months just before for whole months, the same dates last year for year to date, otherwise the same number of days just before.
+- **Balance sheet** for any date: assets, liabilities and equity. It checks that assets equal liabilities plus equity.
+- **Year-end close is computed, not posted.** Fiscal years are calendar years. Nothing is run at year end: the balance sheet shows earlier years' profit as *retained earnings* and this year's as *current year earnings*. Income and expense accounts are never zeroed, so a P&L works for any range.
+- **Aged receivables** for any date shows what each customer owed then, by days past due.
+  - It is rebuilt from history: an invoice voided later still counts, and payments made or voided later don't.
+  - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
+  - Each customer's page shows their own aging.
+- **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
+- **CSV export:**
+  - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.
+  - The journal export lists every line of every entry.
+  - Files open cleanly in Excel. Text that a spreadsheet would run as a formula is prefixed with `'`.
+- Reports read posted entries only.
 
 ## Invoicing
 
@@ -144,13 +167,13 @@ Open the app and **register**. The first account on a fresh installation becomes
 ```
 src/db/schema.ts          tables
 drizzle/                  migrations (0001, 0004, 0006, 0008 = triggers, hand-written)
-src/lib/ledger/           ledger service: accounts, periods, entries, reports
-src/lib/invoicing/        customers, invoices (draft/issue/void), payments, invoice settings
+src/lib/ledger/           ledger service: accounts, periods, entries, reports, statements (P&L, balance sheet), audit log
+src/lib/invoicing/        customers, invoices (draft/issue/void), payments, aging, invoice settings
 src/lib/catalog/          products & services
 src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
 src/lib/features.ts       per-company optional modules
 src/lib/auth/             users, passwords, sessions, memberships
-src/lib/money.ts          exact decimal helpers
+src/lib/money.ts          exact decimal helpers;  src/lib/csv.ts + exports.ts  CSV export (route: src/app/(app)/export/[report])
 docs/                     guides (inventory.md)
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
 src/app/actions/          server actions (ledger.ts, invoicing.ts, inventory.ts, auth.ts; member.ts = asMember)

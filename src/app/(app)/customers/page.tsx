@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { listCustomers } from "@/lib/invoicing";
-import { Badge, btn, Card, EmptyState, PageHeader, td, th } from "@/components/ui";
+import { Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, th } from "@/components/ui";
 
 export const metadata = { title: "Customers" };
 
@@ -14,9 +14,12 @@ export default async function CustomersPage() {
         title="Customers"
         subtitle="The people and businesses you invoice."
         actions={
-          <Link href="/customers/new" className={btn.primary}>
-            New customer
-          </Link>
+          <>
+            <ExportLink href="/export/customers" />
+            <Link href="/customers/new" className={btn.primary}>
+              New customer
+            </Link>
+          </>
         }
       />
       <Card>

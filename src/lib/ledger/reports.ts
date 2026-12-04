@@ -18,6 +18,8 @@ export interface AccountBalance {
   code: string;
   name: string;
   type: AccountType;
+  /** The header account it sits under, if any. */
+  parentId: number | null;
   totalDebit: string;
   totalCredit: string;
   /** Debits minus credits. Positive means a debit balance. */
@@ -26,14 +28,19 @@ export interface AccountBalance {
   balance: string;
 }
 
-/** Posted totals per postable account of the company, up to asOf (inclusive). */
+/**
+ * Posted totals per postable account of the company, up to asOf (inclusive).
+ * With from, only entries dated from that day on count (activity for a range).
+ */
 export async function accountBalances(
   db: Executor,
   companyId: number,
-  opts: { asOf?: string } = {},
+  opts: { from?: string; asOf?: string } = {},
 ): Promise<AccountBalance[]> {
+  checkDate("from", opts.from);
   checkDate("as-of", opts.asOf);
   const joinCond: SQL[] = [eq(journalEntries.id, journalLines.entryId), posted];
+  if (opts.from) joinCond.push(gte(journalEntries.entryDate, opts.from));
   if (opts.asOf) joinCond.push(lte(journalEntries.entryDate, opts.asOf));
 
   const rows = await db
@@ -42,6 +49,7 @@ export async function accountBalances(
       code: accounts.code,
       name: accounts.name,
       type: accounts.type,
+      parentId: accounts.parentId,
       totalDebit: sql<string>`COALESCE(SUM(CASE WHEN ${journalEntries.id} IS NOT NULL THEN ${journalLines.debit} END), 0)`,
       totalCredit: sql<string>`COALESCE(SUM(CASE WHEN ${journalEntries.id} IS NOT NULL THEN ${journalLines.credit} END), 0)`,
     })
@@ -189,4 +197,33 @@ export async function generalLedger(
     totalCredit: toDbAmount(sum(rows.map((r) => r.credit))),
     closingBalance: toDbAmount(running),
   };
+}
+
+/** Every line of every journal entry (drafts included, with their status), oldest first, for export. */
+export async function listJournalLines(db: Executor, companyId: number, opts: { from?: string; to?: string } = {}) {
+  checkDate("from", opts.from);
+  checkDate("to", opts.to);
+  const conds: SQL[] = [eq(journalEntries.companyId, companyId)];
+  if (opts.from) conds.push(gte(journalEntries.entryDate, opts.from));
+  if (opts.to) conds.push(lte(journalEntries.entryDate, opts.to));
+  return db
+    .select({
+      entryId: journalEntries.id,
+      entryNumber: journalEntries.entryNumber,
+      entryDate: journalEntries.entryDate,
+      status: journalEntries.status,
+      description: journalEntries.description,
+      reference: journalEntries.reference,
+      lineNo: journalLines.lineNo,
+      accountCode: accounts.code,
+      accountName: accounts.name,
+      debit: journalLines.debit,
+      credit: journalLines.credit,
+      memo: journalLines.memo,
+    })
+    .from(journalLines)
+    .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
+    .where(and(...conds))
+    .orderBy(asc(journalEntries.entryDate), asc(journalEntries.id), asc(journalLines.lineNo));
 }

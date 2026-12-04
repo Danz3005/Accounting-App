@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Executor } from "@/db";
+import { and, desc, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
 import { auditLog } from "@/db/schema";
+import { isIsoDate } from "@/lib/dates";
+import { LedgerError } from "./errors";
 
 /** The signed-in user a piece of work is done for. */
 export interface Actor {
@@ -23,24 +26,45 @@ export function currentActor(): Actor | undefined {
   return actorStorage.getStore();
 }
 
+/** Every kind of record the audit log talks about. */
+export const AUDIT_ENTITY_TYPES = [
+  "account",
+  "journal_entry",
+  "fiscal_period",
+  "company",
+  "customer",
+  "invoice",
+  "customer_payment",
+  "item",
+  "location",
+  "supplier",
+  "stock_receipt",
+  "stock_adjustment",
+  "stock_transfer",
+] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
+  account: "Account",
+  journal_entry: "Journal entry",
+  fiscal_period: "Fiscal period",
+  company: "Company",
+  customer: "Customer",
+  invoice: "Invoice",
+  customer_payment: "Payment",
+  item: "Product or service",
+  location: "Location",
+  supplier: "Supplier",
+  stock_receipt: "Stock receipt",
+  stock_adjustment: "Stock adjustment",
+  stock_transfer: "Stock transfer",
+};
+
 export async function writeAudit(
   db: Executor,
   entry: {
     companyId: number;
-    entityType:
-      | "account"
-      | "journal_entry"
-      | "fiscal_period"
-      | "company"
-      | "customer"
-      | "invoice"
-      | "item"
-      | "location"
-      | "supplier"
-      | "stock_receipt"
-      | "stock_adjustment"
-      | "stock_transfer"
-      | "customer_payment";
+    entityType: AuditEntityType;
     entityId: number;
     action: string;
     details?: Record<string, unknown>;
@@ -56,4 +80,116 @@ export async function writeAudit(
     actor: actor?.email ?? null,
     details: entry.details ?? null,
   });
+}
+
+/** The page that shows an audited record, if it has one. */
+export function auditEntityHref(entityType: string, entityId: number): string | null {
+  switch (entityType as AuditEntityType) {
+    case "account":
+      return `/accounts/${entityId}`;
+    case "journal_entry":
+      return `/journal/${entityId}`;
+    case "fiscal_period":
+      return "/periods";
+    case "company":
+      return "/settings/features";
+    case "customer":
+      return `/customers/${entityId}`;
+    case "invoice":
+      return `/invoices/${entityId}`;
+    case "customer_payment":
+      return `/payments/${entityId}`;
+    case "item":
+      return `/items/${entityId}`;
+    case "location":
+      return "/inventory/locations";
+    case "supplier":
+      return `/suppliers/${entityId}`;
+    case "stock_receipt":
+      return `/inventory/receipts/${entityId}`;
+    case "stock_adjustment":
+      return `/inventory/adjustments/${entityId}`;
+    case "stock_transfer":
+      return `/inventory/transfers/${entityId}`;
+    default:
+      return null;
+  }
+}
+
+export interface AuditRow {
+  id: number;
+  createdAt: Date;
+  actorUserId: number | null;
+  actor: string | null;
+  entityType: string;
+  entityId: number;
+  action: string;
+  details: unknown;
+}
+
+/**
+ * The company's audit log, newest first, a page at a time. Pass the last
+ * page's nextCursor as cursor for the next (older) page. Dates filter on the
+ * day the change was made (UTC).
+ */
+export async function listAuditLog(
+  db: Executor,
+  companyId: number,
+  opts: {
+    entityType?: string;
+    actorUserId?: number;
+    from?: string;
+    to?: string;
+    cursor?: number;
+    limit?: number;
+  } = {},
+): Promise<{ rows: AuditRow[]; nextCursor: number | null }> {
+  if ((opts.from && !isIsoDate(opts.from)) || (opts.to && !isIsoDate(opts.to))) {
+    throw new LedgerError("VALIDATION", "Enter a valid date range.");
+  }
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 500);
+  const conds: SQL[] = [eq(auditLog.companyId, companyId)];
+  if (opts.entityType) conds.push(eq(auditLog.entityType, opts.entityType));
+  if (opts.actorUserId) conds.push(eq(auditLog.actorUserId, opts.actorUserId));
+  if (opts.from) conds.push(gte(auditLog.createdAt, new Date(`${opts.from}T00:00:00Z`)));
+  if (opts.to) conds.push(lte(auditLog.createdAt, new Date(`${opts.to}T23:59:59.999Z`)));
+  if (opts.cursor) conds.push(lt(auditLog.id, opts.cursor));
+  const rows = await db
+    .select()
+    .from(auditLog)
+    .where(and(...conds))
+    .orderBy(desc(auditLog.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  return {
+    rows: page.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      actorUserId: r.actorUserId,
+      actor: r.actor,
+      entityType: r.entityType,
+      entityId: r.entityId,
+      action: r.action,
+      details: r.details,
+    })),
+    nextCursor: rows.length > limit ? page[page.length - 1].id : null,
+  };
+}
+
+/** The people who appear in the company's audit log, for a filter. */
+export async function auditActors(db: Executor, companyId: number) {
+  return db
+    .select({ actorUserId: auditLog.actorUserId, actor: sql<string | null>`MAX(${auditLog.actor})` })
+    .from(auditLog)
+    .where(eq(auditLog.companyId, companyId))
+    .groupBy(auditLog.actorUserId);
+}
+
+/** Short "key: value" text for an audit row's details. */
+export function formatAuditDetails(details: unknown): string {
+  if (details === null || details === undefined) return "";
+  if (typeof details !== "object") return String(details);
+  return Object.entries(details as Record<string, unknown>)
+    .map(([k, v]) => `${k}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}`)
+    .join(" · ");
 }

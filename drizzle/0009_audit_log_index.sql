@@ -1,0 +1,1 @@
+CREATE INDEX `audit_log_company_id_idx` ON `audit_log` (`company_id`,`id`);
