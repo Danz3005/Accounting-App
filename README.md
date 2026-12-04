@@ -127,6 +127,7 @@ Open the app and **register**. The first account on a fresh installation becomes
   - The Inventory account is a control account: manual journal entries can't post to it, and document entries can only be undone by voiding or adjusting the document.
   - The **Inventory valuation** report (any as-of date) compares stock value with the GL balance, and the dashboard flags any difference.
   - Stock moves are an immutable ledger. Database triggers (`drizzle/0006_inventory_triggers.sql`) keep stock caches in step and refuse negative stock.
+- **Full guide:** [docs/inventory.md](docs/inventory.md) covers documents, costing with a worked example, reconciliation and enforcement.
 - **Simplifications for now:** inventory and COGS accounts are company-wide settings (not per item); receipts are simple purchases (supplier bills and payments come later); a receipt can be voided only while its stock is untouched.
 
 ## Users and access
@@ -150,6 +151,7 @@ src/lib/inventory/        module switch, locations, suppliers, receipts, adjustm
 src/lib/features.ts       per-company optional modules
 src/lib/auth/             users, passwords, sessions, memberships
 src/lib/money.ts          exact decimal helpers
+docs/                     guides (inventory.md)
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
 src/app/actions/          server actions (ledger.ts, invoicing.ts, inventory.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
