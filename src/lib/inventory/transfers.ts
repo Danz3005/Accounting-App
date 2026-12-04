@@ -99,9 +99,11 @@ export async function postTransfer(db: Executor, companyId: number, input: Trans
       tx,
       companyId,
       d.transferDate,
+      // In before out: moving all of an item's stock out first would leave it
+      // briefly with no quantity but its value, which the trigger refuses.
       lines.flatMap((l) => [
-        { itemId: l.itemId, locationId: d.fromLocationId, quantity: l.quantity.neg(), value: money(0), kind: "transfer_out" as const, transferId: id },
         { itemId: l.itemId, locationId: d.toLocationId, quantity: l.quantity, value: money(0), kind: "transfer_in" as const, transferId: id },
+        { itemId: l.itemId, locationId: d.fromLocationId, quantity: l.quantity.neg(), value: money(0), kind: "transfer_out" as const, transferId: id },
       ]),
     );
     await tx

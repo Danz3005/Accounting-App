@@ -421,6 +421,20 @@ describe("adjustments, counts and transfers", () => {
     await expectLedgerError(updateLocation(db, companyId, store.id, { name: "Store", isActive: false }), "VALIDATION");
   });
 
+  it("a transfer can move all of an item's stock to another location", async () => {
+    const { companyId, receive, widget, main, store, reconcile } = await stockCompany();
+    await receive("10", "5");
+    await postTransfer(db, companyId, {
+      fromLocationId: main.id,
+      toLocationId: store.id,
+      transferDate: "2026-03-03",
+      lines: [{ itemId: widget.id, quantity: "10" }],
+    });
+    const v = await reconcile();
+    expect(v.rows[0].byLocation).toEqual({ [main.id]: "0.0000", [store.id]: "10.0000" });
+    expect(v.rows[0].value).toBe("50.0000");
+  });
+
   it("closed periods block every stock document, transfers included", async () => {
     const { companyId, receive, widget, main, store } = await stockCompany();
     await receive("5", "5");

@@ -16,6 +16,7 @@
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file=.env scripts/seed.ts",
     "db:seed-e2e": "tsx --env-file=.env scripts/seed-e2e.ts",
+    "db:seed-demo": "tsx --env-file=.env scripts/seed-demo.ts",
     "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts"
   },
   "dependencies": {
