@@ -2,6 +2,55 @@
 
 Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
+## Features
+
+### Ledger core
+- [x] Chart of accounts: codes, five account types, header vs postable accounts, active/inactive. New companies get a starter chart.
+- [x] Journal entries: drafts can be edited or deleted; posting needs debits equal to credits and assigns gapless entry numbers; posted entries are corrected with a reversing entry.
+- [x] Fiscal years and periods. Posting into a closed period is blocked.
+- [x] Trial balance for any date, plus each account's ledger with a date filter.
+- [x] Dashboard: balances by account type, net income, recent entries, drafts waiting, trial balance check.
+- [x] Audit log of every change and who made it (stored in the database; no viewer page yet).
+- [x] Database triggers that enforce the same rules again, even for raw SQL.
+- [x] Exact money: `DECIMAL(19,4)` in the database, never JS floating-point numbers.
+
+### Users and access
+- [x] Register and sign in: argon2id hashing, database sessions, lockout after 5 failed logins, no user enumeration.
+- [x] Registration can be closed (`REGISTRATION_OPEN=false`); command-line password reset.
+- [x] Company setup for new users; Members page with owner and member roles.
+- [x] Every page and server action re-checks the session and company membership.
+
+### Invoicing
+- [x] Customers: create, edit, deactivate.
+- [x] Invoices go draft → issued → void, with gapless numbers (INV-0001…) assigned at issue.
+- [x] Issuing posts Dr Accounts Receivable / Cr revenue per line / Cr sales tax.
+- [x] Per-line tax, totals rounded half up to cents, print/PDF view.
+- [x] Invoice list with status filters, search, and outstanding and overdue totals.
+- [x] Invoice settings: receivable and sales tax accounts.
+
+### Optional modules
+- [x] Modules switched on per company, at setup or in Settings → Features (owners only).
+- [x] Products & Services catalog for every company, with an item picker on invoice lines.
+
+### Inventory (when switched on)
+- [x] Multiple locations and a supplier list.
+- [x] Perpetual inventory at weighted-average cost.
+- [x] Stock receipts (draft, post, void), transfers between locations, adjustments, opening stock and stock counts.
+- [x] Invoices block overselling, post cost of goods sold, and show the gross margin.
+- [x] The Inventory account is locked to manual journal entries.
+- [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
+
+### Not built yet
+- [ ] Recording customer payments against invoices ("outstanding" currently means issued and not voided).
+- [ ] Supplier bills and paying suppliers (receipts are simple purchases for now).
+- [ ] Financial statements: profit & loss, balance sheet, cash flow (only the trial balance exists).
+- [ ] Aged receivables and payables.
+- [ ] Credit notes, recurring invoices, emailing invoices.
+- [ ] Bank accounts and bank reconciliation.
+- [ ] Multiple currencies (base currency only).
+- [ ] Audit log viewer page.
+- [ ] CSV import and export.
+
 ## Getting started
 
 ```bash
