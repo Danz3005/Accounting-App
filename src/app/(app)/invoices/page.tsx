@@ -1,0 +1,158 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { invoiceStats, listInvoices, type InvoiceFilter } from "@/lib/invoicing";
+import { formatDate, todayIso } from "@/lib/dates";
+import { Amount, btn, Card, EmptyState, input, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+
+export const metadata = { title: "Invoices" };
+
+const FILTERS: Array<{ key: InvoiceFilter; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "draft", label: "Drafts" },
+  { key: "issued", label: "Issued" },
+  { key: "overdue", label: "Overdue" },
+  { key: "void", label: "Void" },
+];
+
+function href(filter: InvoiceFilter, q: string) {
+  const params = new URLSearchParams();
+  if (filter !== "all") params.set("status", filter);
+  if (q) params.set("q", q);
+  const s = params.toString();
+  return s ? `/invoices?${s}` : "/invoices";
+}
+
+export default async function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
+  const { db, companyId } = await ledgerContext();
+  const sp = await searchParams;
+  const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
+  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
+  const today = todayIso();
+  const [rows, stats] = await Promise.all([
+    listInvoices(db, companyId, { filter, search: q, today }),
+    invoiceStats(db, companyId, today),
+  ]);
+
+  return (
+    <>
+      <PageHeader
+        title="Invoices"
+        subtitle="Draft, issue and keep every invoice you send."
+        actions={
+          <>
+            <Link href="/invoices/settings" className={btn.secondary}>
+              Settings
+            </Link>
+            <Link href="/invoices/new" className={btn.primary}>
+              New invoice
+            </Link>
+          </>
+        }
+      />
+
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Outstanding</div>
+          <div className="mt-1 text-lg font-semibold">
+            <Amount value={stats.outstanding} />
+          </div>
+          <div className="text-xs text-slate-500">
+            {stats.outstandingCount} issued invoice{stats.outstandingCount === 1 ? "" : "s"}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Overdue</div>
+          <div className={`mt-1 text-lg font-semibold ${stats.overdueCount ? "text-red-700" : ""}`}>
+            <Amount value={stats.overdue} />
+          </div>
+          <div className="text-xs text-slate-500">
+            {stats.overdueCount} past due date
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Drafts</div>
+          <div className="mt-1 text-lg font-semibold">{stats.drafts}</div>
+          <div className="text-xs text-slate-500">not yet issued</div>
+        </Card>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1">
+          {FILTERS.map((f) => (
+            <Link
+              key={f.key}
+              href={href(f.key, q)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                filter === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {f.label}
+            </Link>
+          ))}
+        </div>
+        <form action="/invoices" className="flex gap-2">
+          {filter !== "all" && <input type="hidden" name="status" value={filter} />}
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Search number, customer, reference"
+            aria-label="Search invoices"
+            className={`${input} w-72`}
+          />
+          <button type="submit" className={btn.secondary}>
+            Search
+          </button>
+        </form>
+      </div>
+
+      <Card>
+        {rows.length === 0 ? (
+          <EmptyState title={q || filter !== "all" ? "No invoices match" : "No invoices yet"}>
+            {!q && filter === "all" && (
+              <Link href="/invoices/new" className="font-medium text-slate-900 underline">
+                Create your first invoice
+              </Link>
+            )}
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Invoice</th>
+                <th className={th}>Customer</th>
+                <th className={th}>Issued</th>
+                <th className={th}>Due</th>
+                <th className={th}>Status</th>
+                <th className={thRight}>Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((i) => (
+                <tr key={i.id} className="hover:bg-slate-50">
+                  <td className={td}>
+                    <Link href={`/invoices/${i.id}`} className="font-medium text-slate-900 hover:underline">
+                      {i.label}
+                    </Link>
+                    {i.reference && <div className="text-xs text-slate-500">{i.reference}</div>}
+                  </td>
+                  <td className={td}>{i.customerName}</td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
+                  <td className={`${td} whitespace-nowrap ${i.overdue ? "font-medium text-red-700" : ""}`}>
+                    {formatDate(i.dueDate)}
+                  </td>
+                  <td className={td}>
+                    <InvoiceStatusBadge status={i.status} overdue={i.overdue} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={i.total} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

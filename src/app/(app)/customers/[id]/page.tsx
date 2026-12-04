@@ -1,0 +1,80 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { getCustomer, listInvoices } from "@/lib/invoicing";
+import { orNotFound, parseId } from "@/lib/load";
+import { formatDate, todayIso } from "@/lib/dates";
+import { CustomerForm } from "@/components/customer-form";
+import { Amount, btn, Card, EmptyState, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+
+export const metadata = { title: "Customer" };
+
+export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
+  const { db, companyId } = await ledgerContext();
+  const id = parseId((await params).id);
+  const c = await orNotFound(getCustomer(db, companyId, id));
+  const invoices = await listInvoices(db, companyId, { customerId: id, today: todayIso() });
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/customers", label: "Customers" }}
+        title={c.name}
+        actions={
+          c.isActive ? (
+            <Link href={`/invoices/new?customer=${c.id}`} className={btn.primary}>
+              New invoice
+            </Link>
+          ) : null
+        }
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,36rem)_1fr]">
+        <CustomerForm
+          customerId={c.id}
+          initial={{
+            name: c.name,
+            email: c.email ?? "",
+            phone: c.phone ?? "",
+            address: c.address ?? "",
+            taxId: c.taxId ?? "",
+            isActive: c.isActive,
+          }}
+        />
+        <Card className="self-start">
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Invoices</h2>
+          {invoices.length === 0 ? (
+            <EmptyState title="No invoices for this customer yet" />
+          ) : (
+            <table className="w-full">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={th}>Invoice</th>
+                  <th className={th}>Date</th>
+                  <th className={th}>Status</th>
+                  <th className={thRight}>Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {invoices.map((i) => (
+                  <tr key={i.id} className="hover:bg-slate-50">
+                    <td className={td}>
+                      <Link href={`/invoices/${i.id}`} className="font-medium text-slate-900 hover:underline">
+                        {i.label}
+                      </Link>
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
+                    <td className={td}>
+                      <InvoiceStatusBadge status={i.status} overdue={i.overdue} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={i.total} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

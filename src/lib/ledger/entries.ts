@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
-import { accounts, companies, journalEntries, journalLines, type EntryStatus } from "@/db/schema";
+import { accounts, companies, invoices, journalEntries, journalLines, users, type EntryStatus } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
 import { money, parseAmount, sum, toDbAmount } from "@/lib/money";
-import { writeAudit } from "./audit";
+import { currentActor, writeAudit } from "./audit";
 import { LedgerError } from "./errors";
 import { findPeriodForDate } from "./periods";
 import { runTx } from "./tx";
@@ -118,7 +118,7 @@ export function normalizeEntry(input: EntryInput, opts: { requireBalanced: boole
  * Every entry mutation locks the company row first. This serializes ledger
  * writes per company, keeps entry numbers gapless and rules out deadlocks.
  */
-async function lockCompany(tx: Tx, companyId: number) {
+export async function lockCompany(tx: Tx, companyId: number) {
   const [company] = await tx.select().from(companies).where(eq(companies.id, companyId)).for("update");
   if (!company) throw new LedgerError("NOT_FOUND", `Company ${companyId} not found.`);
   return company;
@@ -170,7 +170,7 @@ async function insertLines(tx: Tx, entryId: number, lines: NormalizedLine[]) {
  * what is stored, assigns the next gapless entry number, and records it.
  * The database triggers check the same rules again on the status change.
  */
-async function postWithrunTx(tx: Tx, companyId: number, entryId: number) {
+async function postWithinTx(tx: Tx, companyId: number, entryId: number) {
   const company = await lockCompany(tx, companyId);
   const entry = await lockEntry(tx, companyId, entryId);
   if (entry.status !== "draft") throw new LedgerError("IMMUTABLE", "This entry is already posted.");
@@ -203,7 +203,7 @@ async function postWithrunTx(tx: Tx, companyId: number, entryId: number) {
   const entryNumber = company.nextEntryNumber;
   await tx
     .update(journalEntries)
-    .set({ status: "posted", entryNumber, postedAt: new Date() })
+    .set({ status: "posted", entryNumber, postedAt: new Date(), postedBy: currentActor()?.userId ?? null })
     .where(eq(journalEntries.id, entryId));
   await tx
     .update(companies)
@@ -246,6 +246,7 @@ export async function createEntry(
         description: data.description,
         reference: data.reference,
         status: "draft",
+        createdBy: currentActor()?.userId ?? null,
       })
       .$returningId();
     await insertLines(tx, id, data.lines);
@@ -256,7 +257,7 @@ export async function createEntry(
       action: "create",
       details: { date: data.date, total: data.totalDebit, lines: data.lines.length },
     });
-    if (opts.post) await postWithrunTx(tx, companyId, id);
+    if (opts.post) await postWithinTx(tx, companyId, id);
     return id;
   });
   return getEntry(db, companyId, id);
@@ -295,13 +296,13 @@ export async function updateDraft(
       action: "update",
       details: { date: data.date, total: data.totalDebit, lines: data.lines.length },
     });
-    if (opts.post) await postWithrunTx(tx, companyId, entryId);
+    if (opts.post) await postWithinTx(tx, companyId, entryId);
   });
   return getEntry(db, companyId, entryId);
 }
 
 export async function postEntry(db: Executor, companyId: number, entryId: number): Promise<EntryDetail> {
-  await runTx(db, (tx) => postWithrunTx(tx, companyId, entryId));
+  await runTx(db, (tx) => postWithinTx(tx, companyId, entryId));
   return getEntry(db, companyId, entryId);
 }
 
@@ -333,7 +334,7 @@ export async function reverseEntry(
   db: Executor,
   companyId: number,
   entryId: number,
-  opts: { date: string; description?: string },
+  opts: { date: string; description?: string; /** Only voidInvoice may reverse an invoice's entry. */ allowInvoiceEntry?: boolean },
 ): Promise<EntryDetail> {
   if (!isIsoDate(opts.date)) throw new LedgerError("VALIDATION", "Enter a valid reversal date.");
   const reversalId = await runTx(db, async (tx) => {
@@ -350,6 +351,20 @@ export async function reverseEntry(
       .from(journalEntries)
       .where(eq(journalEntries.reversalOfId, entryId));
     if (existing) throw new LedgerError("ALREADY_REVERSED", "This entry has already been reversed.");
+    if (!opts.allowInvoiceEntry) {
+      // Reversing an invoice's entry by hand would leave the invoice issued
+      // with nothing behind it in the ledger: void the invoice instead.
+      const [invoice] = await tx
+        .select({ invoiceNumber: invoices.invoiceNumber })
+        .from(invoices)
+        .where(and(eq(invoices.companyId, companyId), eq(invoices.journalEntryId, entryId)));
+      if (invoice) {
+        throw new LedgerError(
+          "IMMUTABLE",
+          `This entry was posted by invoice INV-${String(invoice.invoiceNumber).padStart(4, "0")}. Void the invoice instead.`,
+        );
+      }
+    }
 
     const lines = await tx
       .select()
@@ -365,6 +380,7 @@ export async function reverseEntry(
         reference: original.reference,
         status: "draft",
         reversalOfId: entryId,
+        createdBy: currentActor()?.userId ?? null,
       })
       .$returningId();
     await insertLines(
@@ -385,7 +401,7 @@ export async function reverseEntry(
       action: "create_reversal",
       details: { reversalOf: entryId, originalNumber: original.entryNumber },
     });
-    await postWithrunTx(tx, companyId, id);
+    await postWithinTx(tx, companyId, id);
     return id;
   });
   return getEntry(db, companyId, reversalId);
@@ -407,6 +423,8 @@ export interface EntryDetail {
   createdAt: Date;
   reversalOf: { id: number; entryNumber: number | null } | null;
   reversedBy: { id: number; entryNumber: number | null } | null;
+  createdBy: { id: number; name: string } | null;
+  postedBy: { id: number; name: string } | null;
   totalDebit: string;
   totalCredit: string;
   lines: Array<{
@@ -455,6 +473,12 @@ export async function getEntry(db: Executor, companyId: number, entryId: number)
         .where(eq(journalEntries.id, entry.reversalOfId))
     : [];
 
+  const people = await namesById(
+    db,
+    [entry.createdBy, entry.postedBy].filter((x): x is number => x !== null),
+  );
+  const person = (id: number | null) => (id && people.has(id) ? { id, name: people.get(id)! } : null);
+
   return {
     id: entry.id,
     companyId: entry.companyId,
@@ -467,10 +491,21 @@ export async function getEntry(db: Executor, companyId: number, entryId: number)
     createdAt: entry.createdAt,
     reversalOf: reversalOf ?? null,
     reversedBy: reversedBy ?? null,
+    createdBy: person(entry.createdBy),
+    postedBy: person(entry.postedBy),
     totalDebit: toDbAmount(sum(lines.map((l) => l.debit))),
     totalCredit: toDbAmount(sum(lines.map((l) => l.credit))),
     lines,
   };
+}
+
+async function namesById(db: Executor, ids: number[]): Promise<Map<number, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(inArray(users.id, [...new Set(ids)]));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 export interface EntrySummary {

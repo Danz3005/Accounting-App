@@ -1,0 +1,664 @@
+import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
+import type { Executor, Tx } from "@/db";
+import {
+  accounts,
+  companies,
+  customers,
+  invoiceLines,
+  invoices,
+  journalEntries,
+  users,
+  type InvoiceStatus,
+} from "@/db/schema";
+import { isIsoDate } from "@/lib/dates";
+import { money, toDbAmount } from "@/lib/money";
+import { currentActor, writeAudit } from "@/lib/ledger/audit";
+import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
+import { LedgerError } from "@/lib/ledger/errors";
+import { runTx } from "@/lib/ledger/tx";
+import { formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
+
+// ---------------------------------------------------------------------------
+// Input validation
+// ---------------------------------------------------------------------------
+
+const lineInput = z.object({
+  description: z.string().trim().max(500).nullish(),
+  quantity: z.union([z.string(), z.number()]).nullish(),
+  unitPrice: z.union([z.string(), z.number()]).nullish(),
+  taxRate: z.union([z.string(), z.number()]).nullish(),
+  revenueAccountId: z.coerce.number().int().nonnegative().nullish(),
+});
+
+const invoiceInput = z
+  .object({
+    customerId: z.coerce.number({ message: "Choose a customer" }).int().positive("Choose a customer"),
+    issueDate: z.string().refine(isIsoDate, "Enter a valid issue date"),
+    dueDate: z.string().refine(isIsoDate, "Enter a valid due date"),
+    reference: z.string().trim().max(100).nullish(),
+    notes: z.string().trim().max(2000).nullish(),
+    lines: z.array(lineInput).max(200, "An invoice can have at most 200 lines"),
+  })
+  .refine((v) => v.dueDate >= v.issueDate, { message: "The due date cannot be before the issue date" });
+
+export type InvoiceInput = z.input<typeof invoiceInput>;
+export type InvoiceLineInput = z.input<typeof lineInput>;
+
+export interface NormalizedInvoiceLine {
+  lineNo: number;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string;
+  amount: string;
+  taxAmount: string;
+  revenueAccountId: number;
+}
+
+export interface NormalizedInvoice {
+  customerId: number;
+  issueDate: string;
+  dueDate: string;
+  reference: string | null;
+  notes: string | null;
+  lines: NormalizedInvoiceLine[];
+  subtotal: string;
+  taxTotal: string;
+  total: string;
+}
+
+const isBlankLine = (l: InvoiceLineInput) =>
+  !l.description?.trim() && !String(l.quantity ?? "").trim() && !String(l.unitPrice ?? "").trim();
+
+/**
+ * Validates an invoice and computes its line amounts and totals. Completely
+ * blank lines are dropped; every other line needs a description, a positive
+ * quantity, a price, a tax rate between 0 and 100% and a revenue account.
+ */
+export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
+  const parsed = invoiceInput.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new LedgerError("VALIDATION", issue.message, { path: issue.path });
+  }
+  const data = parsed.data;
+  const lineErrors: Record<number, string> = {};
+  const lines: NormalizedInvoiceLine[] = [];
+
+  data.lines.forEach((l, i) => {
+    if (isBlankLine(l)) return;
+    const description = l.description?.trim() ?? "";
+    const quantity = parseQuantityLike(l.quantity);
+    const unitPrice = parseQuantityLike(l.unitPrice);
+    const taxRate = String(l.taxRate ?? "").trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
+    let error: string | undefined;
+    if (!description) error = "Enter a description";
+    else if (!quantity || quantity.lte(0)) error = "Quantity must be a positive number (up to 4 decimals)";
+    else if (!unitPrice) error = "Price must be a number of zero or more (up to 4 decimals)";
+    else if (!taxRate || taxRate.gt(100)) error = "Tax rate must be between 0 and 100%";
+    else if (!l.revenueAccountId) error = "Choose a revenue account";
+    if (error) {
+      lineErrors[i] = error;
+      return;
+    }
+    const { amount, taxAmount } = lineAmounts(quantity!, unitPrice!, taxRate!);
+    lines.push({
+      lineNo: lines.length + 1,
+      description,
+      quantity: toDbAmount(quantity!),
+      unitPrice: toDbAmount(unitPrice!),
+      taxRate: toDbAmount(taxRate!),
+      amount: toDbAmount(amount),
+      taxAmount: toDbAmount(taxAmount),
+      revenueAccountId: l.revenueAccountId!,
+    });
+  });
+
+  if (Object.keys(lineErrors).length > 0) {
+    throw new LedgerError("VALIDATION", "Some lines are invalid.", { lineErrors });
+  }
+  if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line item.");
+
+  const totals = invoiceTotals(lines);
+  return {
+    customerId: data.customerId,
+    issueDate: data.issueDate,
+    dueDate: data.dueDate,
+    reference: data.reference || null,
+    notes: data.notes || null,
+    lines,
+    subtotal: toDbAmount(totals.subtotal),
+    taxTotal: toDbAmount(totals.taxTotal),
+    total: toDbAmount(totals.total),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function lockInvoice(tx: Tx, companyId: number, invoiceId: number) {
+  const [row] = await tx
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), eq(invoices.id, invoiceId)))
+    .for("update");
+  if (!row) throw new LedgerError("NOT_FOUND", `Invoice ${invoiceId} not found.`);
+  return row;
+}
+
+async function assertCustomer(tx: Tx, companyId: number, customerId: number, opts: { active: boolean }) {
+  const [c] = await tx
+    .select()
+    .from(customers)
+    .where(and(eq(customers.companyId, companyId), eq(customers.id, customerId)));
+  if (!c) throw new LedgerError("VALIDATION", "Choose a customer.");
+  if (opts.active && !c.isActive) throw new LedgerError("VALIDATION", `${c.name} is inactive.`);
+  return c;
+}
+
+/** Revenue accounts must be active, postable income accounts of this company. */
+async function assertRevenueAccounts(tx: Tx, companyId: number, accountIds: number[]) {
+  const ids = [...new Set(accountIds)];
+  const rows = await tx
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), inArray(accounts.id, ids)));
+  const byId = new Map(rows.map((a) => [a.id, a]));
+  for (const id of ids) {
+    const a = byId.get(id);
+    if (!a) throw new LedgerError("ACCOUNT_INVALID", `Account ${id} does not exist in this company.`);
+    if (a.type !== "income") throw new LedgerError("ACCOUNT_INVALID", `${a.code} ${a.name} is not an income account.`);
+    if (!a.isPostable) throw new LedgerError("ACCOUNT_INVALID", `${a.code} ${a.name} is a header account.`);
+    if (!a.isActive) throw new LedgerError("ACCOUNT_INVALID", `${a.code} ${a.name} is inactive.`);
+  }
+}
+
+async function replaceLines(tx: Tx, invoiceId: number, lines: NormalizedInvoiceLine[]) {
+  await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
+  await tx.insert(invoiceLines).values(lines.map((l) => ({ invoiceId, ...l })));
+}
+
+/**
+ * Issues a draft inside an open transaction: assigns the next gapless
+ * invoice number and posts Dr Accounts Receivable / Cr Revenue (per
+ * account) / Cr Taxes Payable. If posting fails (closed period, bad
+ * account), the whole transaction rolls back, number included.
+ */
+async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
+  const company = await lockCompany(tx, companyId);
+  const invoice = await lockInvoice(tx, companyId, invoiceId);
+  if (invoice.status !== "draft") throw new LedgerError("IMMUTABLE", "This invoice has already been issued.");
+
+  const customer = await assertCustomer(tx, companyId, invoice.customerId, { active: true });
+  const lines = await tx
+    .select()
+    .from(invoiceLines)
+    .where(eq(invoiceLines.invoiceId, invoiceId))
+    .orderBy(asc(invoiceLines.lineNo));
+  if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line item before issuing.");
+  await assertRevenueAccounts(
+    tx,
+    companyId,
+    lines.map((l) => l.revenueAccountId),
+  );
+
+  const totals = invoiceTotals(lines);
+  if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "An invoice total must be greater than zero.");
+  if (!company.receivableAccountId) {
+    throw new LedgerError("VALIDATION", "Choose an Accounts Receivable account in Invoice settings first.");
+  }
+  if (totals.taxTotal.gt(0) && !company.salesTaxAccountId) {
+    throw new LedgerError("VALIDATION", "Choose a sales tax account in Invoice settings first.");
+  }
+
+  const invoiceNumber = company.nextInvoiceNumber;
+  const label = formatInvoiceNumber(invoiceNumber);
+
+  // One credit per revenue account, in the order the accounts first appear.
+  const revenue = new Map<number, ReturnType<typeof money>>();
+  for (const l of lines) revenue.set(l.revenueAccountId, (revenue.get(l.revenueAccountId) ?? money(0)).plus(l.amount));
+  const entryLines = [
+    { accountId: company.receivableAccountId, debit: toDbAmount(totals.total), memo: customer.name.slice(0, 500) },
+    ...[...revenue]
+      .filter(([, amount]) => amount.gt(0))
+      .map(([accountId, amount]) => ({ accountId, credit: toDbAmount(amount), memo: label })),
+    ...(totals.taxTotal.gt(0)
+      ? [{ accountId: company.salesTaxAccountId!, credit: toDbAmount(totals.taxTotal), memo: `Sales tax ${label}` }]
+      : []),
+  ];
+
+  const entry = await createEntry(
+    tx,
+    companyId,
+    {
+      date: invoice.issueDate,
+      description: `Invoice ${label}: ${customer.name}`.slice(0, 500),
+      reference: label,
+      lines: entryLines,
+    },
+    { post: true },
+  );
+
+  await tx
+    .update(invoices)
+    .set({
+      status: "issued",
+      invoiceNumber,
+      journalEntryId: entry.id,
+      issuedAt: new Date(),
+      issuedBy: currentActor()?.userId ?? null,
+    })
+    .where(eq(invoices.id, invoiceId));
+  await tx
+    .update(companies)
+    .set({ nextInvoiceNumber: invoiceNumber + 1 })
+    .where(eq(companies.id, companyId));
+  await writeAudit(tx, {
+    companyId,
+    entityType: "invoice",
+    entityId: invoiceId,
+    action: "issue",
+    details: { invoiceNumber, total: toDbAmount(totals.total), journalEntryId: entry.id },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+/** Saves a new invoice as a draft, or issues it straight away with issue: true. */
+export async function createInvoice(
+  db: Executor,
+  companyId: number,
+  input: InvoiceInput,
+  opts: { issue?: boolean } = {},
+): Promise<InvoiceDetail> {
+  const data = normalizeInvoice(input);
+  const id = await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    await assertCustomer(tx, companyId, data.customerId, { active: true });
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      data.lines.map((l) => l.revenueAccountId),
+    );
+    const [{ id }] = await tx
+      .insert(invoices)
+      .values({
+        companyId,
+        customerId: data.customerId,
+        status: "draft",
+        issueDate: data.issueDate,
+        dueDate: data.dueDate,
+        reference: data.reference,
+        notes: data.notes,
+        subtotal: data.subtotal,
+        taxTotal: data.taxTotal,
+        total: data.total,
+        createdBy: currentActor()?.userId ?? null,
+      })
+      .$returningId();
+    await replaceLines(tx, id, data.lines);
+    await writeAudit(tx, {
+      companyId,
+      entityType: "invoice",
+      entityId: id,
+      action: "create",
+      details: { customerId: data.customerId, total: data.total, lines: data.lines.length },
+    });
+    if (opts.issue) await issueWithinTx(tx, companyId, id);
+    return id;
+  });
+  return getInvoice(db, companyId, id);
+}
+
+/** Replaces a draft's header and lines. Issued invoices cannot be edited. */
+export async function updateInvoiceDraft(
+  db: Executor,
+  companyId: number,
+  invoiceId: number,
+  input: InvoiceInput,
+  opts: { issue?: boolean } = {},
+): Promise<InvoiceDetail> {
+  const data = normalizeInvoice(input);
+  await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    const invoice = await lockInvoice(tx, companyId, invoiceId);
+    if (invoice.status !== "draft") {
+      throw new LedgerError("IMMUTABLE", "Issued invoices cannot be edited. Void the invoice instead.");
+    }
+    await assertCustomer(tx, companyId, data.customerId, { active: true });
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      data.lines.map((l) => l.revenueAccountId),
+    );
+    await tx
+      .update(invoices)
+      .set({
+        customerId: data.customerId,
+        issueDate: data.issueDate,
+        dueDate: data.dueDate,
+        reference: data.reference,
+        notes: data.notes,
+        subtotal: data.subtotal,
+        taxTotal: data.taxTotal,
+        total: data.total,
+      })
+      .where(eq(invoices.id, invoiceId));
+    await replaceLines(tx, invoiceId, data.lines);
+    await writeAudit(tx, {
+      companyId,
+      entityType: "invoice",
+      entityId: invoiceId,
+      action: "update",
+      details: { customerId: data.customerId, total: data.total, lines: data.lines.length },
+    });
+    if (opts.issue) await issueWithinTx(tx, companyId, invoiceId);
+  });
+  return getInvoice(db, companyId, invoiceId);
+}
+
+export async function issueInvoice(db: Executor, companyId: number, invoiceId: number): Promise<InvoiceDetail> {
+  await runTx(db, (tx) => issueWithinTx(tx, companyId, invoiceId));
+  return getInvoice(db, companyId, invoiceId);
+}
+
+/** Drafts can be discarded. Issued invoices are kept forever and voided instead. */
+export async function deleteInvoiceDraft(db: Executor, companyId: number, invoiceId: number): Promise<void> {
+  await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    const invoice = await lockInvoice(tx, companyId, invoiceId);
+    if (invoice.status !== "draft") {
+      throw new LedgerError("IMMUTABLE", "Issued invoices cannot be deleted. Void the invoice instead.");
+    }
+    await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
+    await tx.delete(invoices).where(eq(invoices.id, invoiceId));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "invoice",
+      entityId: invoiceId,
+      action: "delete_draft",
+      details: { customerId: invoice.customerId, total: invoice.total },
+    });
+  });
+}
+
+/**
+ * Voids an issued invoice by reversing its journal entry on the given date.
+ * The invoice keeps its number and stays on file, marked void.
+ */
+export async function voidInvoice(
+  db: Executor,
+  companyId: number,
+  invoiceId: number,
+  opts: { date: string },
+): Promise<InvoiceDetail> {
+  if (!isIsoDate(opts.date)) throw new LedgerError("VALIDATION", "Enter a valid void date.");
+  await runTx(db, async (tx) => {
+    await lockCompany(tx, companyId);
+    const invoice = await lockInvoice(tx, companyId, invoiceId);
+    if (invoice.status === "draft") throw new LedgerError("VALIDATION", "Drafts are deleted, not voided.");
+    if (invoice.status === "void") throw new LedgerError("ALREADY_REVERSED", "This invoice is already void.");
+    if (opts.date < invoice.issueDate) {
+      throw new LedgerError("VALIDATION", "The void date cannot be before the invoice's issue date.");
+    }
+    const label = formatInvoiceNumber(invoice.invoiceNumber);
+    const reversal = await reverseEntry(tx, companyId, invoice.journalEntryId!, {
+      date: opts.date,
+      description: `Void of invoice ${label}`,
+      allowInvoiceEntry: true,
+    });
+    await tx
+      .update(invoices)
+      .set({ status: "void", voidEntryId: reversal.id, voidedAt: new Date() })
+      .where(eq(invoices.id, invoiceId));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "invoice",
+      entityId: invoiceId,
+      action: "void",
+      details: { invoiceNumber: invoice.invoiceNumber, date: opts.date, voidEntryId: reversal.id },
+    });
+  });
+  return getInvoice(db, companyId, invoiceId);
+}
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+export interface InvoiceDetail {
+  id: number;
+  companyId: number;
+  invoiceNumber: number | null;
+  label: string;
+  status: InvoiceStatus;
+  issueDate: string;
+  dueDate: string;
+  reference: string | null;
+  notes: string | null;
+  subtotal: string;
+  taxTotal: string;
+  total: string;
+  issuedAt: Date | null;
+  voidedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  customer: {
+    id: number;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+    taxId: string | null;
+    isActive: boolean;
+  };
+  journalEntry: { id: number; entryNumber: number | null } | null;
+  voidEntry: { id: number; entryNumber: number | null } | null;
+  createdBy: string | null;
+  issuedBy: string | null;
+  lines: Array<{
+    id: number;
+    lineNo: number;
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    taxRate: string;
+    amount: string;
+    taxAmount: string;
+    revenueAccountId: number;
+    accountCode: string;
+    accountName: string;
+  }>;
+}
+
+export async function getInvoice(db: Executor, companyId: number, invoiceId: number): Promise<InvoiceDetail> {
+  const [inv] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), eq(invoices.id, invoiceId)));
+  if (!inv) throw new LedgerError("NOT_FOUND", `Invoice ${invoiceId} not found.`);
+
+  const [customer] = await db
+    .select()
+    .from(customers)
+    .where(and(eq(customers.companyId, companyId), eq(customers.id, inv.customerId)));
+  const lines = await db
+    .select({
+      id: invoiceLines.id,
+      lineNo: invoiceLines.lineNo,
+      description: invoiceLines.description,
+      quantity: invoiceLines.quantity,
+      unitPrice: invoiceLines.unitPrice,
+      taxRate: invoiceLines.taxRate,
+      amount: invoiceLines.amount,
+      taxAmount: invoiceLines.taxAmount,
+      revenueAccountId: invoiceLines.revenueAccountId,
+      accountCode: accounts.code,
+      accountName: accounts.name,
+    })
+    .from(invoiceLines)
+    .innerJoin(accounts, eq(accounts.id, invoiceLines.revenueAccountId))
+    .where(eq(invoiceLines.invoiceId, invoiceId))
+    .orderBy(asc(invoiceLines.lineNo));
+
+  const entryIds = [inv.journalEntryId, inv.voidEntryId].filter((v): v is number => v !== null);
+  const entries = entryIds.length
+    ? await db
+        .select({ id: journalEntries.id, entryNumber: journalEntries.entryNumber })
+        .from(journalEntries)
+        .where(and(eq(journalEntries.companyId, companyId), inArray(journalEntries.id, entryIds)))
+    : [];
+  const userIds = [inv.createdBy, inv.issuedBy].filter((v): v is number => v !== null);
+  const people = userIds.length
+    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
+    : [];
+  const entry = (id: number | null) => entries.find((e) => e.id === id) ?? null;
+  const person = (id: number | null) => people.find((p) => p.id === id)?.name ?? null;
+
+  return {
+    id: inv.id,
+    companyId: inv.companyId,
+    invoiceNumber: inv.invoiceNumber,
+    label: formatInvoiceNumber(inv.invoiceNumber),
+    status: inv.status,
+    issueDate: inv.issueDate,
+    dueDate: inv.dueDate,
+    reference: inv.reference,
+    notes: inv.notes,
+    subtotal: inv.subtotal,
+    taxTotal: inv.taxTotal,
+    total: inv.total,
+    issuedAt: inv.issuedAt,
+    voidedAt: inv.voidedAt,
+    createdAt: inv.createdAt,
+    updatedAt: inv.updatedAt,
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      address: customer.address,
+      taxId: customer.taxId,
+      isActive: customer.isActive,
+    },
+    journalEntry: entry(inv.journalEntryId),
+    voidEntry: entry(inv.voidEntryId),
+    createdBy: person(inv.createdBy),
+    issuedBy: person(inv.issuedBy),
+    lines,
+  };
+}
+
+export interface InvoiceSummary {
+  id: number;
+  invoiceNumber: number | null;
+  label: string;
+  status: InvoiceStatus;
+  issueDate: string;
+  dueDate: string;
+  reference: string | null;
+  total: string;
+  customerId: number;
+  customerName: string;
+  /** Issued and past its due date. */
+  overdue: boolean;
+}
+
+export type InvoiceFilter = InvoiceStatus | "overdue" | "all";
+
+/** Lists invoices, newest first. Search matches invoice number, customer and reference. */
+export async function listInvoices(
+  db: Executor,
+  companyId: number,
+  opts: { filter?: InvoiceFilter; search?: string; customerId?: number; today: string; limit?: number },
+): Promise<InvoiceSummary[]> {
+  const conds: SQL[] = [eq(invoices.companyId, companyId)];
+  const filter = opts.filter ?? "all";
+  if (filter === "overdue") {
+    conds.push(eq(invoices.status, "issued"), sql`${invoices.dueDate} < ${opts.today}`);
+  } else if (filter !== "all") {
+    conds.push(eq(invoices.status, filter));
+  }
+  if (opts.customerId) conds.push(eq(invoices.customerId, opts.customerId));
+  const search = opts.search?.trim();
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const number = parseInvoiceNumber(search);
+    conds.push(
+      or(
+        like(customers.name, pattern),
+        like(invoices.reference, pattern),
+        ...(number !== null ? [eq(invoices.invoiceNumber, number)] : []),
+      )!,
+    );
+  }
+  const rows = await db
+    .select({
+      id: invoices.id,
+      invoiceNumber: invoices.invoiceNumber,
+      status: invoices.status,
+      issueDate: invoices.issueDate,
+      dueDate: invoices.dueDate,
+      reference: invoices.reference,
+      total: invoices.total,
+      customerId: invoices.customerId,
+      customerName: customers.name,
+    })
+    .from(invoices)
+    .innerJoin(customers, eq(customers.id, invoices.customerId))
+    .where(and(...conds))
+    .orderBy(desc(invoices.issueDate), desc(invoices.id))
+    .limit(opts.limit ?? 500);
+  return rows.map((r) => ({
+    ...r,
+    label: formatInvoiceNumber(r.invoiceNumber),
+    overdue: r.status === "issued" && r.dueDate < opts.today,
+  }));
+}
+
+export interface InvoiceStats {
+  drafts: number;
+  outstandingCount: number;
+  outstanding: string;
+  overdueCount: number;
+  overdue: string;
+}
+
+/** Totals for issued (not voided) invoices. Payments are not tracked yet, so issued = outstanding. */
+export async function invoiceStats(db: Executor, companyId: number, today: string): Promise<InvoiceStats> {
+  const [row] = await db
+    .select({
+      drafts: sql<string>`COALESCE(SUM(${invoices.status} = 'draft'), 0)`,
+      outstandingCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued'), 0)`,
+      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.total} END), 0)`,
+      overdueCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today}), 0)`,
+      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today} THEN ${invoices.total} END), 0)`,
+    })
+    .from(invoices)
+    .where(eq(invoices.companyId, companyId));
+  return {
+    drafts: Number(row.drafts),
+    outstandingCount: Number(row.outstandingCount),
+    outstanding: toDbAmount(money(row.outstanding)),
+    overdueCount: Number(row.overdueCount),
+    overdue: toDbAmount(money(row.overdue)),
+  };
+}
+
+/** The invoice a journal entry was posted for (on issue or void), if any. */
+export async function findInvoiceForEntry(db: Executor, companyId: number, entryId: number) {
+  const [row] = await db
+    .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber, status: invoices.status })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, companyId),
+        or(eq(invoices.journalEntryId, entryId), eq(invoices.voidEntryId, entryId)),
+      ),
+    );
+  return row ? { ...row, label: formatInvoiceNumber(row.invoiceNumber) } : null;
+}

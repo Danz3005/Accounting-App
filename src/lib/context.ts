@@ -2,17 +2,19 @@ import "server-only";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { getDefaultCompany } from "@/lib/ledger";
+import { getMembership } from "@/lib/auth/members";
+import { requireUser } from "@/lib/auth/session";
 
 /**
- * Opens the request's ledger context: defers rendering to request time (no
- * database access during the build) and resolves the current company.
- * The UI is single-company for now; sends you to /setup if none exists.
+ * Opens the request's ledger context: defers rendering to request time,
+ * requires a signed-in user, and resolves the company they belong to.
+ * Users without a company are sent to /welcome.
  */
 export async function ledgerContext() {
   await connection();
+  const user = await requireUser();
   const db = getDb();
-  const company = await getDefaultCompany(db);
-  if (!company) redirect("/setup");
-  return { db, company, companyId: company.id };
+  const membership = await getMembership(db, user.id);
+  if (!membership) redirect("/welcome");
+  return { db, user, company: membership.company, companyId: membership.company.id, role: membership.role };
 }

@@ -77,6 +77,13 @@ export function StatusBadge({ status, reversed }: { status: "draft" | "posted"; 
   return <Badge tone="green">Posted</Badge>;
 }
 
+export function InvoiceStatusBadge({ status, overdue }: { status: "draft" | "issued" | "void"; overdue?: boolean }) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (status === "void") return <Badge tone="slate">Void</Badge>;
+  if (overdue) return <Badge tone="red">Overdue</Badge>;
+  return <Badge tone="blue">Issued</Badge>;
+}
+
 /** Right-aligned, tabular amount. Negative amounts are shown in parentheses. */
 export function Amount({ value, blankZero = false, className = "" }: { value: string; blankZero?: boolean; className?: string }) {
   const text = formatMoney(value, { blankZero });

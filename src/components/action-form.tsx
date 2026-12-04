@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, type ReactNode } from "react";
-import type { ActionState } from "@/app/actions/ledger";
+import type { ActionState } from "@/app/actions/state";
 import { btn } from "./ui";
 
 /**

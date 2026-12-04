@@ -14,7 +14,9 @@
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
-    "db:seed": "tsx --env-file=.env scripts/seed.ts"
+    "db:seed": "tsx --env-file=.env scripts/seed.ts",
+    "db:seed-e2e": "tsx --env-file=.env scripts/seed-e2e.ts",
+    "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts"
   },
   "dependencies": {
     "decimal.js": "^10.6.0",

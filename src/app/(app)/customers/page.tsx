@@ -1,0 +1,58 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { listCustomers } from "@/lib/invoicing";
+import { Badge, btn, Card, EmptyState, PageHeader, td, th } from "@/components/ui";
+
+export const metadata = { title: "Customers" };
+
+export default async function CustomersPage() {
+  const { db, companyId } = await ledgerContext();
+  const customers = await listCustomers(db, companyId);
+  return (
+    <>
+      <PageHeader
+        title="Customers"
+        subtitle="The people and businesses you invoice."
+        actions={
+          <Link href="/customers/new" className={btn.primary}>
+            New customer
+          </Link>
+        }
+      />
+      <Card>
+        {customers.length === 0 ? (
+          <EmptyState title="No customers yet">
+            <Link href="/customers/new" className="font-medium text-slate-900 underline">
+              Add your first customer
+            </Link>
+          </EmptyState>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Name</th>
+                <th className={th}>Email</th>
+                <th className={th}>Phone</th>
+                <th className={th}>Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {customers.map((c) => (
+                <tr key={c.id} className="hover:bg-slate-50">
+                  <td className={td}>
+                    <Link href={`/customers/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                      {c.name}
+                    </Link>
+                  </td>
+                  <td className={`${td} text-slate-500`}>{c.email}</td>
+                  <td className={`${td} text-slate-500`}>{c.phone}</td>
+                  <td className={td}>{c.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

@@ -13,7 +13,7 @@ npm run db:seed           # "My Company", starter chart of accounts, fiscal peri
 npm run dev               # http://localhost:3000
 ```
 
-If you skip the seed, the app opens a setup page to create your company.
+Open the app and **register**. The first account on a fresh installation becomes owner of the seeded company. If you skipped the seed, you'll be asked to set up a company instead.
 
 ## Scripts
 
@@ -23,6 +23,8 @@ If you skip the seed, the app opens a setup page to create your company.
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | New migration from changes in `src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations to `DB_NAME` |
+| `npm run db:seed-e2e` | Demo user and company in the test DB, for the `web-e2e` dev server on port 3001 (credentials in `scripts/seed-e2e.ts`) |
+| `npm run user:reset-password` | Set a user's password from the terminal |
 | `npm run db:down` | Stop the database container (data is kept in the `ledger_dbdata` volume) |
 
 ## How the ledger stays correct
@@ -36,13 +38,36 @@ If you skip the seed, the app opens a setup page to create your company.
 - **Concurrency.** Every ledger write locks its company row first. Connections use READ COMMITTED (no gap locks between companies), and `runTx` retries a transaction that InnoDB aborts with a deadlock.
 - **Audit log.** Every change is written to `audit_log` in the same transaction.
 
+## Invoicing
+
+- **Customers** hold name, email, phone, billing address and tax ID. Inactive customers keep their invoices but can't be invoiced.
+- **Drafts** can be saved, edited and deleted freely. They have no number and post nothing.
+- **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
+- **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
+- **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
+- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view (Print / PDF).
+- **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
+- Payments against invoices aren't tracked yet, so "outstanding" means issued and not voided.
+
+## Users and access
+
+- **Sign-in.** Email and password. Passwords are hashed with argon2id (Node's built-in `crypto.argon2`). Sessions are stored in the database: the HttpOnly cookie holds a random token and only its SHA-256 hash is saved. Sessions last 30 days, are extended when used, and are revoked on sign-out.
+- **Brute-force protection.** Login errors never reveal whether an email exists. After 5 failed attempts the account locks for 15 minutes.
+- **Companies.** A user sees only the books of a company they belong to (`company_members`, role `owner` or `member`). Owners add people (who must register first) and remove them on the Members page. A company always keeps at least one owner. Anyone without a company can set up their own.
+- **Registration** is open by default. Set `REGISTRATION_OPEN=false` in `.env` to close it.
+- **Accountability.** The audit log records the user behind every change, and journal entries record who created and who posted them.
+- **Where it's enforced.** Every page and server action checks the session against the database, plus membership for ledger data. `src/proxy.ts` only redirects visitors with no cookie to `/login` early.
+
 ## Layout
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001 = triggers, hand-written)
+drizzle/                  migrations (0001, 0004 = triggers, hand-written)
 src/lib/ledger/           ledger service: accounts, periods, entries, reports
+src/lib/invoicing/        customers, invoices (draft/issue/void), invoice settings
+src/lib/auth/             users, passwords, sessions, memberships
 src/lib/money.ts          exact decimal helpers
-src/app/                  pages + server actions (src/app/actions/ledger.ts)
+src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
+src/app/actions/          server actions (ledger.ts, invoicing.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
 ```

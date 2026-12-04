@@ -1,0 +1,163 @@
+import Link from "next/link";
+import { ledgerContext } from "@/lib/context";
+import { getEntry } from "@/lib/ledger";
+import { findInvoiceForEntry } from "@/lib/invoicing";
+import { orNotFound, parseId } from "@/lib/load";
+import { formatDate, todayIso } from "@/lib/dates";
+import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
+import { ActionButton } from "@/components/action-form";
+import { Amount, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { ReverseForm } from "./reverse-form";
+
+export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
+  const { db, companyId } = await ledgerContext();
+  const id = parseId((await params).id);
+  const e = await orNotFound(getEntry(db, companyId, id));
+  const invoice = await findInvoiceForEntry(db, companyId, id);
+  const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/journal", label: "Journal" }}
+        title={
+          <span className="flex items-center gap-3">
+            {e.entryNumber ? `Entry #${e.entryNumber}` : "Draft entry"}
+            <StatusBadge status={e.status} reversed={Boolean(e.reversedBy)} />
+          </span>
+        }
+        subtitle={e.description}
+        actions={
+          e.status === "draft" ? (
+            <>
+              <ActionButton
+                action={deleteDraftAction.bind(null, e.id)}
+                variant="danger"
+                confirm="Delete this draft? This cannot be undone."
+              >
+                Delete draft
+              </ActionButton>
+              <Link href={`/journal/${e.id}/edit`} className={btn.secondary}>
+                Edit
+              </Link>
+              <ActionButton action={postEntryAction.bind(null, e.id)} variant="primary" pendingLabel="Posting…">
+                Post entry
+              </ActionButton>
+            </>
+          ) : null
+        }
+      />
+
+      {e.status === "draft" && !balanced && (
+        <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This draft is not balanced yet. Edit it so debits equal credits before posting.
+        </div>
+      )}
+      {invoice && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/invoices/${invoice.id}`} className="font-medium underline">
+            invoice {invoice.label}
+          </Link>
+          .{!e.reversalOf && invoice.status === "issued" && " To cancel it, void the invoice."}
+        </div>
+      )}
+      {e.reversalOf && (
+        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          This entry reverses{" "}
+          <Link href={`/journal/${e.reversalOf.id}`} className="font-medium underline">
+            entry #{e.reversalOf.entryNumber}
+          </Link>
+          .
+        </div>
+      )}
+      {e.reversedBy && (
+        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          Reversed by{" "}
+          <Link href={`/journal/${e.reversedBy.id}`} className="font-medium underline">
+            entry #{e.reversedBy.entryNumber}
+          </Link>
+          .
+        </div>
+      )}
+
+      <Card className="mb-6">
+        <dl className="grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-4">
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Date</dt>
+            <dd className="mt-0.5 font-medium">{formatDate(e.entryDate)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Reference</dt>
+            <dd className="mt-0.5 font-medium">{e.reference || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Posted</dt>
+            <dd className="mt-0.5 font-medium">{e.postedAt ? e.postedAt.toLocaleString("en-US") : "—"}</dd>
+            {e.postedBy && <dd className="text-xs text-slate-500">by {e.postedBy.name}</dd>}
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">Created</dt>
+            <dd className="mt-0.5 font-medium">{e.createdAt.toLocaleString("en-US")}</dd>
+            {e.createdBy && <dd className="text-xs text-slate-500">by {e.createdBy.name}</dd>}
+          </div>
+        </dl>
+      </Card>
+
+      <Card>
+        <table className="w-full">
+          <thead className="bg-slate-50">
+            <tr>
+              <th className={th}>Account</th>
+              <th className={th}>Memo</th>
+              <th className={thRight}>Debit</th>
+              <th className={thRight}>Credit</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {e.lines.map((l) => (
+              <tr key={l.id}>
+                <td className={td}>
+                  <Link href={`/accounts/${l.accountId}`} className="hover:underline">
+                    <span className="tabular-nums text-slate-500">{l.accountCode}</span>{" "}
+                    <span className={Number(l.credit) > 0 ? "pl-6" : ""}>{l.accountName}</span>
+                  </Link>
+                </td>
+                <td className={`${td} text-slate-500`}>{l.memo}</td>
+                <td className={tdRight}>
+                  <Amount value={l.debit} blankZero />
+                </td>
+                <td className={tdRight}>
+                  <Amount value={l.credit} blankZero />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+            <tr>
+              <td className={td} colSpan={2}>
+                Total
+              </td>
+              <td className={tdRight}>
+                <Amount value={e.totalDebit} />
+              </td>
+              <td className={tdRight}>
+                <Amount value={e.totalCredit} />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </Card>
+
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && (
+        <Card className="mt-6 p-4">
+          <h2 className="text-sm font-semibold">Correct this entry</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Posted entries cannot be edited or deleted. To undo it, post a reversing entry that swaps every debit and credit.
+          </p>
+          <ReverseForm entryId={e.id} defaultDate={todayIso()} />
+        </Card>
+      )}
+    </>
+  );
+}
