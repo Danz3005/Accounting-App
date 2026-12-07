@@ -5,14 +5,15 @@ import { getSupplierPayment } from "@/lib/purchasing";
 import { voidSupplierPaymentAction } from "@/app/actions/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money, sum } from "@/lib/money";
 import { Amount, Badge, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { VoidForm } from "@/components/void-form";
 
 export const metadata = { title: "Supplier payment" };
 
 export default async function SupplierPaymentPage({ params }: PageProps<"/supplier-payments/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company } = await ledgerContext();
   const id = parseId((await params).id);
   const p = await orNotFound(getSupplierPayment(db, companyId, id));
   const today = todayIso();
@@ -27,7 +28,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
             {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
           </span>
         }
-        subtitle={`${p.supplierName} · ${formatMoney(p.amount)}`}
+        subtitle={`${p.supplierName} · ${inCurrency(p.amount, p.currency)}`}
       />
 
       <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
@@ -81,6 +82,29 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
             </dd>
           </div>
         </dl>
+        {p.currency && (
+          <dl className="grid gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dd className="mt-0.5 tabular-nums">
+                1 {p.currency} = {formatRate(p.exchangeRate)} {company.baseCurrency}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Paid in {company.baseCurrency}</dt>
+              <dd className="mt-0.5 tabular-nums">{formatMoney(p.baseAmount)}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dd className="mt-0.5">
+                <Amount value={sum(p.allocations.map((a) => money(a.baseAmount))).minus(p.baseAmount).toFixed(4)} />{" "}
+                <span className="text-xs text-slate-500">
+                  the value the bills were booked at, less what this payment cost
+                </span>
+              </dd>
+            </div>
+          </dl>
+        )}
         {p.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{p.notes}</p>}
       </Card>
 
@@ -106,10 +130,10 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
                 </td>
                 <td className={`${td} whitespace-nowrap`}>{formatDate(a.billDate)}</td>
                 <td className={tdRight}>
-                  <Amount value={a.billTotal} />
+                  <Amount currency={p.currency} value={a.billTotal} />
                 </td>
                 <td className={tdRight}>
-                  <Amount value={a.amount} />
+                  <Amount currency={p.currency} value={a.amount} />
                 </td>
               </tr>
             ))}
@@ -120,7 +144,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
                 Amount paid
               </td>
               <td className={`${tdRight} font-semibold`}>
-                <Amount value={p.amount} />
+                <Amount currency={p.currency} value={p.amount} />
               </td>
             </tr>
           </tfoot>

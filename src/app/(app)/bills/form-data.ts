@@ -1,5 +1,6 @@
 import "server-only";
 import type { Executor } from "@/db";
+import { fxFormData } from "@/lib/currency/form-data";
 import { getInvoiceSettings } from "@/lib/invoicing/settings";
 import { listAccounts } from "@/lib/ledger";
 import { getPurchaseSettings, listSuppliers } from "@/lib/purchasing";
@@ -7,14 +8,22 @@ import { getPurchaseSettings, listSuppliers } from "@/lib/purchasing";
 /**
  * What the bill form needs: active suppliers with their terms, the accounts a
  * line can be debited to (no control, payable, receivable or tax accounts,
- * no income or equity) and whether posting is set up.
+ * no income or equity), whether posting is set up and, for companies with
+ * foreign currencies, the rate table.
  */
-export async function billFormData(db: Executor, companyId: number) {
-  const [suppliers, accounts, settings, invoiceSettings] = await Promise.all([
+export async function billFormData(ctx: {
+  db: Executor;
+  companyId: number;
+  company: { baseCurrency: string };
+  foreignCurrencies: string[];
+}) {
+  const { db, companyId } = ctx;
+  const [suppliers, accounts, settings, invoiceSettings, fx] = await Promise.all([
     listSuppliers(db, companyId, { activeOnly: true }),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getPurchaseSettings(db, companyId),
     getInvoiceSettings(db, companyId),
+    fxFormData(db, ctx),
   ]);
   const excluded = new Set(
     [settings.payableAccountId, settings.salesTaxAccountId, invoiceSettings.receivableAccountId].filter(
@@ -22,10 +31,11 @@ export async function billFormData(db: Executor, companyId: number) {
     ),
   );
   return {
-    suppliers: suppliers.map(({ id, name, paymentTermsDays }) => ({ id, name, paymentTermsDays })),
+    suppliers: suppliers.map(({ id, name, paymentTermsDays, currency }) => ({ id, name, paymentTermsDays, currency })),
     accounts: accounts
       .filter((a) => ["expense", "asset", "liability"].includes(a.type) && !a.isControl && !excluded.has(a.id))
       .map(({ id, code, name, type }) => ({ id, code, name, type })),
     canPost: settings.payableAccountId !== null,
+    fx,
   };
 }

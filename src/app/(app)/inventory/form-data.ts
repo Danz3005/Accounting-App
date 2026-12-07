@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "@/db";
+import { fxFormData } from "@/lib/currency/form-data";
 import { itemStock, items } from "@/db/schema";
 import { listItems } from "@/lib/catalog/items";
 import { averageCost, getInventorySettings, listLocations, listSuppliers } from "@/lib/inventory";
@@ -40,23 +41,33 @@ export async function activeLocationOptions(db: Executor, companyId: number) {
 /** Postable, active accounts that are not control accounts (stock documents may not offset against them). */
 export async function offsetAccountOptions(db: Executor, companyId: number) {
   const accounts = await listAccounts(db, companyId, { activeOnly: true, postableOnly: true });
-  return accounts.filter((a) => !a.isControl).map(({ id, code, name, type }) => ({ id, code, name, type }));
+  // Foreign-currency bank accounts move through payments and journal entries, which carry the foreign amount.
+  return accounts.filter((a) => !a.isControl && !a.currency).map(({ id, code, name, type }) => ({ id, code, name, type }));
 }
 
-export async function receiptFormData(db: Executor, companyId: number) {
-  const [suppliers, locations, items, accounts, settings] = await Promise.all([
+export async function receiptFormData(ctx: {
+  db: Executor;
+  companyId: number;
+  company: { baseCurrency: string };
+  foreignCurrencies: string[];
+}) {
+  const { db, companyId } = ctx;
+  const [suppliers, locations, items, accounts, settings, fx] = await Promise.all([
     listSuppliers(db, companyId, { activeOnly: true }),
     activeLocationOptions(db, companyId),
     stockItemOptions(db, companyId),
     offsetAccountOptions(db, companyId),
     getInventorySettings(db, companyId),
+    fxFormData(db, ctx),
   ]);
   return {
-    suppliers: suppliers.map(({ id, name }) => ({ id, name })),
+    suppliers: suppliers.map(({ id, name, currency }) => ({ id, name, currency })),
     locations,
     items,
     // Paid on credit (payables) or now (cash and bank accounts).
     creditAccounts: accounts.filter((a) => a.type === "liability" || a.type === "asset"),
     defaultCreditAccountId: settings.payableAccountId,
+    payableAccountId: settings.payableAccountId,
+    fx,
   };
 }

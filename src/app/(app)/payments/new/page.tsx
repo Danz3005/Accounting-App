@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { customerCreditTotal, getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
+import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -10,13 +11,15 @@ import { PaymentForm } from "../payment-form";
 export const metadata = { title: "Record payment" };
 
 export default async function NewPaymentPage({ searchParams }: PageProps<"/payments/new">) {
-  const { db, companyId } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const sp = await searchParams;
-  const [customers, accounts, settings, fromBank] = await Promise.all([
+  const [customers, accounts, settings, fromBank, fx] = await Promise.all([
     listCustomers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
     bankPrefill(db, companyId, sp.statementLine, "in"),
+    fxFormData(db, ctx),
   ]);
   const requested = Number(sp.customer);
   const customer = customers.find((c) => c.id === requested) ?? null;
@@ -58,12 +61,14 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
             total: i.total,
             balance: i.balance,
           }))}
-          depositAccounts={depositAccounts.map(({ id, code, name }) => ({ id, code, name }))}
+          depositAccounts={depositAccounts.map(({ id, code, name, currency }) => ({ id, code, name, currency }))}
           defaultDepositAccountId={defaultDeposit}
           preselectInvoiceId={Number(sp.invoice) || null}
           defaultDate={fromBank?.date ?? todayIso()}
           existingCredit={existingCredit}
           fromBank={fromBank}
+          currency={customer?.currency ?? null}
+          fx={fx}
         />
       )}
     </>

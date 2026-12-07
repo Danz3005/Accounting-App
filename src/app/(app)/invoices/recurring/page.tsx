@@ -80,7 +80,7 @@ export default async function RecurringInvoicesPage() {
                     </td>
                     <td className={`${tdRight} tabular-nums`}>{s.invoicesCreated}</td>
                     <td className={tdRight}>
-                      <Amount value={s.total} />
+                      <Amount currency={s.currency} value={s.total} />
                     </td>
                   </tr>
                 );

@@ -21,6 +21,8 @@ import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, sum, toDbAmount } from "@/lib/money";
+import { parseRate } from "@/lib/currency/convert";
+import { bookDocument, draftRate } from "@/lib/currency/posting";
 import { createBillForReceipt, receiptBillForVoid, voidReceiptBill } from "@/lib/purchasing/bills";
 import { costIn, docNumber } from "./costing";
 import { assertActiveLocation } from "./locations";
@@ -34,6 +36,9 @@ import { assertUntouchedSince, insertMoves, loadStockItems } from "./moves";
 // Voiding takes the stock back out and reverses the entry, but only while
 // the received stock is untouched (otherwise post an adjustment) and its
 // bill has no payments; the bill is voided with it.
+// Unit costs are in the supplier's currency. Stock is always valued in base
+// currency: each line is converted at the receipt's rate when it is posted.
+// A foreign receipt goes on Accounts Payable (it becomes a bill).
 
 const lineInput = z.object({
   itemId: z.coerce.number().int().nonnegative().nullish(),
@@ -48,6 +53,8 @@ const receiptInput = z.object({
   reference: z.string().trim().max(100).nullish(),
   notes: z.string().trim().max(2000).nullish(),
   creditAccountId: z.coerce.number({ message: "Choose how it is paid" }).int().positive("Choose how it is paid"),
+  /** Foreign-currency suppliers: the rate to book at; blank takes the rate table's when posted. */
+  exchangeRate: z.union([z.string(), z.number()]).nullish(),
   lines: z.array(lineInput).max(200, "A receipt can have at most 200 lines"),
 });
 export type ReceiptInput = z.input<typeof receiptInput>;
@@ -84,6 +91,7 @@ export function normalizeReceipt(input: ReceiptInput) {
     reference: data.reference || null,
     notes: data.notes || null,
     creditAccountId: data.creditAccountId,
+    exchangeRate: data.exchangeRate ?? null,
     lines,
     total: toDbAmount(sum(lines.map((l) => l.amount))),
   };
@@ -128,6 +136,15 @@ async function validateReceipt(
   if (!supplier.isActive) throw new LedgerError("VALIDATION", `${supplier.name} is inactive.`);
   await assertActiveLocation(tx, companyId, data.locationId);
   await assertCreditAccount(tx, companyId, data.creditAccountId);
+  if (supplier.currency) {
+    const [company] = await tx.select({ payableAccountId: companies.payableAccountId }).from(companies).where(eq(companies.id, companyId));
+    if (data.creditAccountId !== company?.payableAccountId) {
+      throw new LedgerError(
+        "ACCOUNT_INVALID",
+        `${supplier.name} is paid in ${supplier.currency}: put the receipt on Accounts Payable, then pay the bill with a supplier payment.`,
+      );
+    }
+  }
   await loadStockItems(
     tx,
     companyId,
@@ -138,7 +155,8 @@ async function validateReceipt(
 
 async function replaceLines(tx: Tx, receiptId: number, lines: NormalizedReceipt["lines"]) {
   await tx.delete(stockReceiptLines).where(eq(stockReceiptLines.receiptId, receiptId));
-  await tx.insert(stockReceiptLines).values(lines.map((l) => ({ receiptId, ...l })));
+  // Base value: the amount itself for now; a foreign receipt converts it when posted.
+  await tx.insert(stockReceiptLines).values(lines.map((l) => ({ receiptId, ...l, baseAmount: l.amount })));
 }
 
 async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
@@ -155,6 +173,22 @@ async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one item before posting.");
   if (!total.gt(0)) throw new LedgerError("VALIDATION", "A receipt total must be greater than zero.");
 
+  // Stock is valued in base currency: each line at the receipt's rate, adding up to the base total.
+  const booked = await bookDocument(tx, companyId, {
+    currency: supplier.currency,
+    date: receipt.receiptDate,
+    typedRate: receipt.exchangeRate,
+    total,
+    parts: lines.map((l) => l.amount),
+  });
+  if (booked.rate) {
+    // Receipt lines are replaced, never edited (trigger): put them back with their base values.
+    await tx.delete(stockReceiptLines).where(eq(stockReceiptLines.receiptId, receiptId));
+    await tx
+      .insert(stockReceiptLines)
+      .values(lines.map(({ id: _id, ...l }, i) => ({ ...l, baseAmount: toDbAmount(booked.baseParts[i]) })));
+  }
+
   const receiptNumber = company.nextReceiptNumber;
   const label = docNumber("RCV", receiptNumber);
   const entry = await createEntry(
@@ -165,21 +199,26 @@ async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
       description: `Stock receipt ${label}: ${supplier.name}`.slice(0, 500),
       reference: receipt.reference ? `${label} / ${receipt.reference}`.slice(0, 100) : label,
       lines: [
-        { accountId: company.inventoryAccountId, debit: toDbAmount(total), memo: label },
-        { accountId: receipt.creditAccountId, credit: toDbAmount(total), memo: supplier.name.slice(0, 500) },
+        { accountId: company.inventoryAccountId, debit: toDbAmount(booked.baseTotal), memo: label },
+        {
+          accountId: receipt.creditAccountId,
+          credit: toDbAmount(booked.baseTotal),
+          memo: supplier.name.slice(0, 500),
+          ...booked.openItem,
+        },
       ],
     },
-    { post: true, allowControl: true },
+    { post: true, allowControl: true, fx: true },
   );
   await insertMoves(
     tx,
     companyId,
     receipt.receiptDate,
-    lines.map((l) => ({
+    lines.map((l, i) => ({
       itemId: l.itemId,
       locationId: receipt.locationId,
       quantity: money(l.quantity),
-      value: money(l.amount),
+      value: booked.baseParts[i],
       kind: "receipt",
       receiptId,
       journalEntryId: entry.id,
@@ -190,6 +229,9 @@ async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
     .set({
       status: "posted",
       receiptNumber,
+      currency: supplier.currency,
+      exchangeRate: booked.rate,
+      baseTotal: toDbAmount(booked.baseTotal),
       journalEntryId: entry.id,
       postedAt: new Date(),
       postedBy: currentActor()?.userId ?? null,
@@ -204,7 +246,12 @@ async function postWithinTx(tx: Tx, companyId: number, receiptId: number) {
     entityType: "stock_receipt",
     entityId: receiptId,
     action: "post",
-    details: { receiptNumber, total: toDbAmount(total), journalEntryId: entry.id },
+    details: {
+      receiptNumber,
+      total: toDbAmount(total),
+      journalEntryId: entry.id,
+      ...(booked.rate ? { currency: supplier.currency, rate: booked.rate, baseTotal: toDbAmount(booked.baseTotal) } : {}),
+    },
   });
   const posted = await lockReceipt(tx, companyId, receiptId);
   await createBillForReceipt(tx, companyId, company, posted, supplier);
@@ -219,11 +266,18 @@ export async function createReceipt(
   const data = normalizeReceipt(input);
   const id = await runTx(db, async (tx) => {
     await lockInventory(tx, companyId);
-    await validateReceipt(tx, companyId, data);
-    const { lines, ...header } = data;
+    const supplier = await validateReceipt(tx, companyId, data);
+    const { lines, exchangeRate, ...header } = data;
     const [{ id }] = await tx
       .insert(stockReceipts)
-      .values({ ...header, companyId, status: "draft", createdBy: currentActor()?.userId ?? null })
+      .values({
+        ...header,
+        currency: supplier.currency,
+        exchangeRate: draftRate(supplier.currency, exchangeRate, parseRate),
+        companyId,
+        status: "draft",
+        createdBy: currentActor()?.userId ?? null,
+      })
       .$returningId();
     await replaceLines(tx, id, lines);
     await writeAudit(tx, {
@@ -251,9 +305,12 @@ export async function updateReceiptDraft(
     await lockInventory(tx, companyId);
     const receipt = await lockReceipt(tx, companyId, receiptId);
     if (receipt.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted receipts cannot be edited. Void it instead.");
-    await validateReceipt(tx, companyId, data);
-    const { lines, ...header } = data;
-    await tx.update(stockReceipts).set(header).where(eq(stockReceipts.id, receiptId));
+    const supplier = await validateReceipt(tx, companyId, data);
+    const { lines, exchangeRate, ...header } = data;
+    await tx
+      .update(stockReceipts)
+      .set({ ...header, currency: supplier.currency, exchangeRate: draftRate(supplier.currency, exchangeRate, parseRate) })
+      .where(eq(stockReceipts.id, receiptId));
     await replaceLines(tx, receiptId, lines);
     await writeAudit(tx, {
       companyId,
@@ -376,6 +433,7 @@ export async function getReceipt(db: Executor, companyId: number, receiptId: num
       quantity: stockReceiptLines.quantity,
       unitCost: stockReceiptLines.unitCost,
       amount: stockReceiptLines.amount,
+      baseAmount: stockReceiptLines.baseAmount,
     })
     .from(stockReceiptLines)
     .innerJoin(items, eq(items.id, stockReceiptLines.itemId))
@@ -422,6 +480,8 @@ export async function listReceipts(
       receiptDate: stockReceipts.receiptDate,
       reference: stockReceipts.reference,
       total: stockReceipts.total,
+      currency: stockReceipts.currency,
+      baseTotal: stockReceipts.baseTotal,
       supplierName: suppliers.name,
       locationName: locations.name,
     })

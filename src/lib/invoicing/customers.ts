@@ -1,9 +1,12 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import { customers, type Customer } from "@/db/schema";
+import { resolveCurrency } from "@/lib/currency/currencies";
 import { writeAudit } from "@/lib/ledger/audit";
+import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
+import { runTx } from "@/lib/ledger/tx";
 
 const optionalText = (max: number) =>
   z
@@ -26,6 +29,11 @@ const customerInput = z.object({
   phone: optionalText(50),
   address: optionalText(1000),
   taxId: optionalText(50),
+  /**
+   * The currency everything of this customer is in. Blank or the base
+   * currency = base; left out on an edit = unchanged.
+   */
+  currency: z.string().trim().max(3).nullish(),
 });
 export type CustomerInput = z.input<typeof customerInput>;
 
@@ -58,13 +66,38 @@ export async function getCustomer(db: Executor, companyId: number, id: number): 
   return row;
 }
 
+/** True once a customer has any document: invoices, credit notes, payments, refunds or recurring schedules. */
+export async function customerHasDocuments(db: Executor, companyId: number, id: number): Promise<boolean> {
+  const [row] = await db
+    .select({
+      used: sql<number>`(EXISTS (SELECT 1 FROM invoices d WHERE d.customer_id = ${id})
+        OR EXISTS (SELECT 1 FROM credit_notes d WHERE d.customer_id = ${id})
+        OR EXISTS (SELECT 1 FROM customer_payments d WHERE d.customer_id = ${id})
+        OR EXISTS (SELECT 1 FROM customer_refunds d WHERE d.customer_id = ${id})
+        OR EXISTS (SELECT 1 FROM recurring_invoices d WHERE d.customer_id = ${id}))`,
+    })
+    .from(customers)
+    .where(and(eq(customers.companyId, companyId), eq(customers.id, id)));
+  return Number(row?.used ?? 0) === 1;
+}
+
 export async function createCustomer(db: Executor, companyId: number, input: CustomerInput): Promise<Customer> {
   const data = parse(input);
-  const [{ id }] = await db
-    .insert(customers)
-    .values({ ...data, companyId })
-    .$returningId();
-  await writeAudit(db, { companyId, entityType: "customer", entityId: id, action: "create", details: { name: data.name } });
+  const id = await runTx(db, async (tx) => {
+    const currency = await resolveCurrency(tx, companyId, data.currency);
+    const [{ id }] = await tx
+      .insert(customers)
+      .values({ ...data, currency, companyId })
+      .$returningId();
+    await writeAudit(tx, {
+      companyId,
+      entityType: "customer",
+      entityId: id,
+      action: "create",
+      details: { name: data.name, ...(currency ? { currency } : {}) },
+    });
+    return id;
+  });
   return getCustomer(db, companyId, id);
 }
 
@@ -75,12 +108,29 @@ export async function updateCustomer(
   id: number,
   input: CustomerInput & { isActive?: boolean },
 ): Promise<Customer> {
-  await getCustomer(db, companyId, id);
   const data = parse(input);
-  await db
-    .update(customers)
-    .set({ ...data, ...(input.isActive === undefined ? {} : { isActive: input.isActive }) })
-    .where(and(eq(customers.companyId, companyId), eq(customers.id, id)));
-  await writeAudit(db, { companyId, entityType: "customer", entityId: id, action: "update", details: { name: data.name } });
+  await runTx(db, async (tx) => {
+    // Documents are created under the company lock, so the currency can't change under one.
+    await lockCompany(tx, companyId);
+    const current = await getCustomer(tx, companyId, id);
+    const currency = data.currency === undefined ? current.currency : await resolveCurrency(tx, companyId, data.currency);
+    if (currency !== current.currency && (await customerHasDocuments(tx, companyId, id))) {
+      throw new LedgerError(
+        "VALIDATION",
+        "This customer already has invoices, payments or other documents, so their currency can't change. Create a new customer for the other currency.",
+      );
+    }
+    await tx
+      .update(customers)
+      .set({ ...data, currency, ...(input.isActive === undefined ? {} : { isActive: input.isActive }) })
+      .where(and(eq(customers.companyId, companyId), eq(customers.id, id)));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "customer",
+      entityId: id,
+      action: "update",
+      details: { name: data.name, ...(currency !== current.currency ? { currency: currency ?? "base" } : {}) },
+    });
+  });
   return getCustomer(db, companyId, id);
 }

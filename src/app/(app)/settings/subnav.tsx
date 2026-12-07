@@ -4,6 +4,7 @@ import Link from "next/link";
 export function SettingsTabs({ current, isOwner }: { current: string; isOwner: boolean }) {
   const links = [
     { href: "/settings/features", label: "Features" },
+    { href: "/settings/currencies", label: "Currencies" },
     ...(isOwner ? [{ href: "/settings/audit-log", label: "Audit log" }] : []),
   ];
   return (

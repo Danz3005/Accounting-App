@@ -127,9 +127,9 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
                     <CreditNoteStatusBadge status={c.status} unused={c.unused} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={c.currency} value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
-                  <td className={tdRight}>{c.status === "issued" && <Amount value={c.unused} blankZero />}</td>
+                  <td className={tdRight}>{c.status === "issued" && <Amount currency={c.currency} value={c.unused} blankZero />}</td>
                 </tr>
               ))}
             </tbody>

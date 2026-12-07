@@ -20,13 +20,18 @@ import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
-import { billPaidSql, formatBillNumber } from "./bills";
+import { allocateBase, bankSide, exchangeLine } from "@/lib/currency/settlement";
+import { billPaidBaseSql, billPaidSql, formatBillNumber } from "./bills";
 
 // Supplier payments: money paid to suppliers and applied to posted bills.
 // Recording one posts Dr Accounts Payable / Cr cash or bank straight away;
 // a payment is corrected only by voiding it (a reversing entry). The whole
 // amount must be applied: paying more than a bill's balance is refused,
 // part-payments are fine. Bills themselves are never changed by payments.
+// A foreign supplier is paid in their currency, from an account in that
+// currency or the base currency: Accounts Payable is debited at the bills'
+// booked value, the bank credited with what was paid, and the difference is
+// the realised exchange gain or loss.
 
 export function formatSupplierPaymentNumber(n: number | null | undefined): string {
   return `BP-${String(n ?? 0).padStart(4, "0")}`;
@@ -43,6 +48,10 @@ const paymentInput = z.object({
   reference: z.string().trim().max(100).nullish(),
   notes: z.string().trim().max(2000).nullish(),
   amount: z.union([z.string(), z.number()]),
+  /** Foreign-currency suppliers. From an account in their currency: the rate (blank = the rate table's). */
+  exchangeRate: z.union([z.string(), z.number()]).nullish(),
+  /** From a base-currency account: the base amount that left it (blank = at the rate table's rate). */
+  baseAmount: z.union([z.string(), z.number()]).nullish(),
   allocations: z
     .array(z.object({ billId: z.coerce.number().int().positive(), amount: z.union([z.string(), z.number()]).nullish() }))
     .max(200, "A payment can be applied to at most 200 bills"),
@@ -58,17 +67,23 @@ async function assertPaidFromAccount(tx: Tx, companyId: number, accountId: numbe
   if (a.type !== "asset" || !a.isPostable || !a.isActive || a.isControl || a.id === receivableId) {
     throw new LedgerError("ACCOUNT_INVALID", `${a.code} ${a.name} can't pay suppliers. Choose a cash or bank account.`);
   }
+  return a;
 }
 
-async function paidByBill(db: Executor, billIds: number[]): Promise<Map<number, string>> {
+/** Paid per bill, in the bill's currency and at its booked base value (posted payments only). */
+async function paidByBill(db: Executor, billIds: number[]): Promise<Map<number, { paid: string; paidBase: string }>> {
   if (billIds.length === 0) return new Map();
   const rows = await db
-    .select({ billId: supplierPaymentAllocations.billId, paid: sql<string>`SUM(${supplierPaymentAllocations.amount})` })
+    .select({
+      billId: supplierPaymentAllocations.billId,
+      paid: sql<string>`SUM(${supplierPaymentAllocations.amount})`,
+      paidBase: sql<string>`SUM(${supplierPaymentAllocations.baseAmount})`,
+    })
     .from(supplierPaymentAllocations)
     .innerJoin(supplierPayments, eq(supplierPayments.id, supplierPaymentAllocations.paymentId))
     .where(and(inArray(supplierPaymentAllocations.billId, billIds), eq(supplierPayments.status, "posted")))
     .groupBy(supplierPaymentAllocations.billId);
-  return new Map(rows.map((r) => [r.billId, r.paid]));
+  return new Map(rows.map((r) => [r.billId, { paid: r.paid, paidBase: r.paidBase }]));
 }
 
 /** Records a supplier payment and posts it. Allocations (by index) must add up to the amount. */
@@ -113,7 +128,7 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
       .from(suppliers)
       .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, d.supplierId)));
     if (!supplier) throw new LedgerError("VALIDATION", "Choose a supplier.");
-    await assertPaidFromAccount(tx, companyId, d.paidFromAccountId, company.receivableAccountId);
+    const paidFrom = await assertPaidFromAccount(tx, companyId, d.paidFromAccountId, company.receivableAccountId);
 
     const rows = await tx
       .select({
@@ -123,6 +138,7 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
         billNumber: bills.billNumber,
         billDate: bills.billDate,
         total: bills.total,
+        baseTotal: bills.baseTotal,
       })
       .from(bills)
       .where(and(eq(bills.companyId, companyId), inArray(bills.id, allocs.map((a) => a.billId))))
@@ -135,13 +151,40 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
       else if (bill.status !== "posted") lineErrors[a.row] = `${label} is ${bill.status === "void" ? "void" : "not posted"}`;
       else if (d.paymentDate < bill.billDate) lineErrors[a.row] = `The payment date is before ${label}`;
       else {
-        const due = money(bill.total).minus(paid.get(bill.id) ?? 0);
+        const due = money(bill.total).minus(paid.get(bill.id)?.paid ?? 0);
         if (a.amount.gt(due)) lineErrors[a.row] = `Only ${formatMoney(due)} is due on ${label}`;
       }
     }
     if (Object.keys(lineErrors).length) {
       throw new LedgerError("OVERPAYMENT", "Some bills can't take these amounts.", { lineErrors });
     }
+
+    // What the money was worth in base currency, what the bills were booked
+    // at, and the realised exchange difference between the two.
+    const bank = await bankSide(tx, companyId, {
+      currency: supplier.currency,
+      account: paidFrom,
+      date: d.paymentDate,
+      amount,
+      typedRate: d.exchangeRate,
+      typedBaseAmount: d.baseAmount,
+    });
+    const open = (billId: number) => {
+      const bill = rows.find((r) => r.id === billId)!;
+      const p = paid.get(billId);
+      return {
+        total: bill.total,
+        baseTotal: bill.baseTotal,
+        left: money(bill.total).minus(p?.paid ?? 0),
+        leftBase: money(bill.baseTotal).minus(p?.paidBase ?? 0),
+      };
+    };
+    const split = allocateBase(
+      { total: amount, baseTotal: bank.baseAmount, left: amount, leftBase: bank.baseAmount },
+      allocs.map((a) => ({ amount: a.amount, target: open(a.billId) })),
+    );
+    // Paying less base value than the bills were booked at is a gain.
+    const gain = split.targetBase.minus(bank.baseAmount);
 
     const paymentNumber = company.nextSupplierPaymentNumber;
     const label = formatSupplierPaymentNumber(paymentNumber);
@@ -154,11 +197,17 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
         description: `Supplier payment ${label}: ${supplier.name}`.slice(0, 500),
         reference: (d.reference ? `${label} / ${d.reference}` : label).slice(0, 100),
         lines: [
-          { accountId: company.payableAccountId, debit: toDbAmount(amount), memo: billLabels.join(", ").slice(0, 500) },
-          { accountId: d.paidFromAccountId, credit: toDbAmount(amount), memo: supplier.name.slice(0, 500) },
+          {
+            accountId: company.payableAccountId,
+            debit: toDbAmount(split.targetBase),
+            memo: billLabels.join(", ").slice(0, 500),
+            ...(supplier.currency ? { currency: supplier.currency, foreignAmount: toDbAmount(amount) } : {}),
+          },
+          { accountId: d.paidFromAccountId, credit: toDbAmount(bank.baseAmount), memo: supplier.name.slice(0, 500), ...bank.bankLine },
+          ...exchangeLine(company, gain, `Exchange difference ${label}`),
         ],
       },
-      { post: true },
+      { post: true, fx: true },
     );
     const [{ id }] = await tx
       .insert(supplierPayments)
@@ -172,13 +221,22 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
         reference: d.reference || null,
         notes: d.notes || null,
         amount: toDbAmount(amount),
+        currency: supplier.currency,
+        exchangeRate: bank.rate,
+        baseAmount: toDbAmount(bank.baseAmount),
         journalEntryId: entry.id,
         createdBy: currentActor()?.userId ?? null,
       })
       .$returningId();
-    await tx
-      .insert(supplierPaymentAllocations)
-      .values(allocs.map((a) => ({ paymentId: id, billId: a.billId, amount: toDbAmount(a.amount) })));
+    await tx.insert(supplierPaymentAllocations).values(
+      allocs.map((a, i) => ({
+        paymentId: id,
+        billId: a.billId,
+        amount: toDbAmount(a.amount),
+        // The booked value of the bill this settles.
+        baseAmount: toDbAmount(split.parts[i].targetBase),
+      })),
+    );
     await tx
       .update(companies)
       .set({ nextSupplierPaymentNumber: paymentNumber + 1 })
@@ -188,7 +246,15 @@ export async function recordSupplierPayment(db: Executor, companyId: number, inp
       entityType: "supplier_payment",
       entityId: id,
       action: "post",
-      details: { paymentNumber, amount: toDbAmount(amount), bills: billLabels, journalEntryId: entry.id },
+      details: {
+        paymentNumber,
+        amount: toDbAmount(amount),
+        bills: billLabels,
+        journalEntryId: entry.id,
+        ...(supplier.currency
+          ? { currency: supplier.currency, rate: bank.rate, baseAmount: toDbAmount(bank.baseAmount), exchangeDifference: toDbAmount(gain) }
+          : {}),
+      },
     });
     return id;
   });
@@ -253,6 +319,8 @@ export async function getSupplierPayment(db: Executor, companyId: number, paymen
       supplierReference: bills.supplierReference,
       billTotal: bills.total,
       amount: supplierPaymentAllocations.amount,
+      /** The bill's booked value this settled. */
+      baseAmount: supplierPaymentAllocations.baseAmount,
     })
     .from(supplierPaymentAllocations)
     .innerJoin(bills, eq(bills.id, supplierPaymentAllocations.billId))
@@ -304,6 +372,9 @@ export async function listSupplierPayments(
       method: supplierPayments.method,
       reference: supplierPayments.reference,
       amount: supplierPayments.amount,
+      currency: supplierPayments.currency,
+      exchangeRate: supplierPayments.exchangeRate,
+      baseAmount: supplierPayments.baseAmount,
       supplierId: supplierPayments.supplierId,
       supplierName: suppliers.name,
     })
@@ -325,6 +396,8 @@ export async function openBills(db: Executor, companyId: number, supplierId: num
       dueDate: bills.dueDate,
       supplierReference: bills.supplierReference,
       total: bills.total,
+      currency: bills.currency,
+      exchangeRate: bills.exchangeRate,
       paid: billPaidSql,
     })
     .from(bills)
@@ -372,14 +445,17 @@ export async function findSupplierPaymentForEntry(db: Executor, companyId: numbe
   return row ? { ...row, label: formatSupplierPaymentNumber(row.paymentNumber) } : null;
 }
 
-/** Accounts Payable in the ledger vs what unpaid bills say is owed. */
+/**
+ * Accounts Payable in the ledger vs what unpaid bills say is owed, in base
+ * currency: foreign bills count at the value they were booked at.
+ */
 export async function payablesCheck(db: Executor, companyId: number) {
   const [company] = await db
     .select({ payableAccountId: companies.payableAccountId })
     .from(companies)
     .where(eq(companies.id, companyId));
   const [owed] = await db
-    .select({ total: sql<string>`COALESCE(SUM(${bills.total} - ${billPaidSql}), 0)` })
+    .select({ total: sql<string>`COALESCE(SUM(${bills.baseTotal} - ${billPaidBaseSql}), 0)` })
     .from(bills)
     .where(and(eq(bills.companyId, companyId), eq(bills.status, "posted")));
   // A liability: its balance is credits minus debits.

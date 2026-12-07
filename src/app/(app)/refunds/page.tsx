@@ -69,7 +69,7 @@ export default async function RefundsPage({ searchParams }: PageProps<"/refunds"
                   <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[r.method]}</td>
                   <td className={`${td} text-slate-500`}>{r.reference}</td>
                   <td className={tdRight}>
-                    <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={r.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}

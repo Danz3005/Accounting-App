@@ -23,11 +23,14 @@ import { assertActiveLocation } from "@/lib/inventory/locations";
 import { formatQty, insertMoves, loadStockItems, StockLedger, stockAt } from "@/lib/inventory/moves";
 import { formatMoney, money, toDbAmount } from "@/lib/money";
 import { currentActor, writeAudit } from "@/lib/ledger/audit";
+import { bookDocument, draftRate } from "@/lib/currency/posting";
+import { parseRate } from "@/lib/currency/convert";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
 import { invoicePaidSql } from "./payments";
+import { invoiceSettledBaseSql } from "./settled";
 
 // ---------------------------------------------------------------------------
 // Input validation
@@ -52,6 +55,8 @@ const invoiceInput = z
     notes: z.string().trim().max(2000).nullish(),
     /** Where stocked items ship from (inventory feature). */
     locationId: z.coerce.number().int().nonnegative().nullish(),
+    /** Foreign-currency customers: the rate to book at; blank takes the rate table's when issued. */
+    exchangeRate: z.union([z.string(), z.number()]).nullish(),
     lines: z.array(lineInput).max(200, "An invoice can have at most 200 lines"),
   })
   .refine((v) => v.dueDate >= v.issueDate, { message: "The due date cannot be before the issue date" });
@@ -78,6 +83,8 @@ export interface NormalizedInvoice {
   reference: string | null;
   notes: string | null;
   locationId: number | null;
+  /** As typed; only kept for foreign-currency customers. */
+  exchangeRate?: string | number | null;
   lines: NormalizedInvoiceLine[];
   subtotal: string;
   taxTotal: string;
@@ -107,6 +114,7 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
     reference: data.reference || null,
     notes: data.notes || null,
     locationId: data.locationId || null,
+    exchangeRate: data.exchangeRate ?? null,
     lines,
     subtotal,
     taxTotal,
@@ -347,13 +355,29 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
   const revenue = new Map<number, ReturnType<typeof money>>();
   for (const l of lines) revenue.set(l.revenueAccountId, (revenue.get(l.revenueAccountId) ?? money(0)).plus(l.amount));
   const stock = await costStockLines(tx, companyId, company, invoice.locationId, lines);
+  // The ledger is in base currency: a foreign invoice is converted at its rate.
+  const revenueAccounts = [...revenue.keys()];
+  const booked = await bookDocument(tx, companyId, {
+    currency: invoice.currency,
+    date: invoice.issueDate,
+    typedRate: invoice.exchangeRate,
+    total: totals.total,
+    parts: [...revenue.values(), totals.taxTotal],
+  });
+  const baseTax = booked.baseParts[revenueAccounts.length];
   const entryLines = [
-    { accountId: company.receivableAccountId, debit: toDbAmount(totals.total), memo: customer.name.slice(0, 500) },
-    ...[...revenue]
-      .filter(([, amount]) => amount.gt(0))
-      .map(([accountId, amount]) => ({ accountId, credit: toDbAmount(amount), memo: label })),
-    ...(totals.taxTotal.gt(0)
-      ? [{ accountId: company.salesTaxAccountId!, credit: toDbAmount(totals.taxTotal), memo: `Sales tax ${label}` }]
+    {
+      accountId: company.receivableAccountId,
+      debit: toDbAmount(booked.baseTotal),
+      memo: customer.name.slice(0, 500),
+      ...booked.openItem,
+    },
+    ...revenueAccounts
+      .map((accountId, i) => ({ accountId, amount: booked.baseParts[i] }))
+      .filter(({ amount }) => amount.gt(0))
+      .map(({ accountId, amount }) => ({ accountId, credit: toDbAmount(amount), memo: label })),
+    ...(baseTax.gt(0)
+      ? [{ accountId: company.salesTaxAccountId!, credit: toDbAmount(baseTax), memo: `Sales tax ${label}` }]
       : []),
     // Perpetual inventory: the cost of the goods sold leaves Inventory in the same entry.
     ...(stock && stock.cogs.gt(0)
@@ -373,7 +397,7 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
       reference: label,
       lines: entryLines,
     },
-    { post: true, allowControl: Boolean(stock) },
+    { post: true, allowControl: Boolean(stock), fx: true },
   );
   if (stock) {
     await insertMoves(
@@ -389,6 +413,8 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
     .set({
       status: "issued",
       invoiceNumber,
+      exchangeRate: booked.rate,
+      baseTotal: toDbAmount(booked.baseTotal),
       journalEntryId: entry.id,
       issuedAt: new Date(),
       issuedBy: currentActor()?.userId ?? null,
@@ -403,7 +429,12 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
     entityType: "invoice",
     entityId: invoiceId,
     action: "issue",
-    details: { invoiceNumber, total: toDbAmount(totals.total), journalEntryId: entry.id },
+    details: {
+      invoiceNumber,
+      total: toDbAmount(totals.total),
+      journalEntryId: entry.id,
+      ...(booked.rate ? { currency: invoice.currency, rate: booked.rate, baseTotal: toDbAmount(booked.baseTotal) } : {}),
+    },
   });
 }
 
@@ -439,7 +470,7 @@ export async function insertDraftWithinTx(
   data: NormalizedInvoice,
   recurring?: { recurringInvoiceId: number; recurringDate: string },
 ): Promise<number> {
-  await assertCustomer(tx, companyId, data.customerId, { active: true });
+  const customer = await assertCustomer(tx, companyId, data.customerId, { active: true });
   await assertRevenueAccounts(
     tx,
     companyId,
@@ -457,6 +488,8 @@ export async function insertDraftWithinTx(
       companyId,
       locationId,
       customerId: data.customerId,
+      currency: customer.currency,
+      exchangeRate: draftRate(customer.currency, data.exchangeRate, parseRate),
       status: "draft",
       issueDate: data.issueDate,
       dueDate: data.dueDate,
@@ -501,7 +534,7 @@ export async function updateInvoiceDraft(
     if (invoice.status !== "draft") {
       throw new LedgerError("IMMUTABLE", "Issued invoices cannot be edited. Void the invoice instead.");
     }
-    await assertCustomer(tx, companyId, data.customerId, { active: true });
+    const customer = await assertCustomer(tx, companyId, data.customerId, { active: true });
     await assertRevenueAccounts(
       tx,
       companyId,
@@ -517,6 +550,8 @@ export async function updateInvoiceDraft(
       .set({
         locationId: await resolveLocation(tx, companyId, data.locationId),
         customerId: data.customerId,
+        currency: customer.currency,
+        exchangeRate: draftRate(customer.currency, data.exchangeRate, parseRate),
         issueDate: data.issueDate,
         dueDate: data.dueDate,
         reference: data.reference,
@@ -661,6 +696,10 @@ export interface InvoiceDetail {
   subtotal: string;
   taxTotal: string;
   total: string;
+  /** The document's currency (null = the base currency), the rate it was booked at and its base value. */
+  currency: string | null;
+  exchangeRate: string | null;
+  baseTotal: string;
   issuedAt: Date | null;
   voidedAt: Date | null;
   createdAt: Date;
@@ -775,6 +814,9 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     subtotal: inv.subtotal,
     taxTotal: inv.taxTotal,
     total: inv.total,
+    currency: inv.currency,
+    exchangeRate: inv.exchangeRate,
+    baseTotal: inv.baseTotal,
     issuedAt: inv.issuedAt,
     voidedAt: inv.voidedAt,
     createdAt: inv.createdAt,
@@ -810,6 +852,10 @@ export interface InvoiceSummary {
   dueDate: string;
   reference: string | null;
   total: string;
+  /** The invoice's currency (null = base), the rate it was booked at and its base value. */
+  currency: string | null;
+  exchangeRate: string | null;
+  baseTotal: string;
   customerId: number;
   customerName: string;
   /** Applied from posted payments. */
@@ -862,6 +908,9 @@ export async function listInvoices(
       dueDate: invoices.dueDate,
       reference: invoices.reference,
       total: invoices.total,
+      currency: invoices.currency,
+      exchangeRate: invoices.exchangeRate,
+      baseTotal: invoices.baseTotal,
       customerId: invoices.customerId,
       customerName: customers.name,
       paid: invoicePaidSql,
@@ -897,9 +946,10 @@ export async function invoiceStats(db: Executor, companyId: number, today: strin
     .select({
       drafts: sql<string>`COALESCE(SUM(${invoices.status} = 'draft'), 0)`,
       outstandingCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.total} > ${invoicePaidSql}), 0)`,
-      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.total} - ${invoicePaidSql} END), 0)`,
+      // Amounts are in base currency (foreign invoices at their booked value), so currencies can be added up.
+      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.baseTotal} - ${invoiceSettledBaseSql} END), 0)`,
       overdueCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.total} > ${invoicePaidSql} AND ${invoices.dueDate} < ${today}), 0)`,
-      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today} THEN ${invoices.total} - ${invoicePaidSql} END), 0)`,
+      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' AND ${invoices.dueDate} < ${today} THEN ${invoices.baseTotal} - ${invoiceSettledBaseSql} END), 0)`,
     })
     .from(invoices)
     .where(eq(invoices.companyId, companyId));

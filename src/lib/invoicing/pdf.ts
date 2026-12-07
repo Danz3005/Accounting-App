@@ -157,7 +157,7 @@ export async function invoicePdfData(db: Executor, companyId: number, invoiceId:
   return {
     kind: "Invoice",
     number: inv.label,
-    currency: company.currency,
+    currency: inv.currency ?? company.currency,
     company: { name: company.name },
     customer: inv.customer,
     facts: [
@@ -173,7 +173,7 @@ export async function invoicePdfData(db: Executor, companyId: number, invoiceId:
       inv.status === "issued" && money(inv.amountPaid).gt(0)
         ? [
             ["Paid and credited", `-${formatMoney(inv.amountPaid)}`],
-            [`Balance due ${company.currency}`, formatMoney(inv.balanceDue)],
+            [`Balance due ${inv.currency ?? company.currency}`, formatMoney(inv.balanceDue)],
           ]
         : [],
     notes: inv.notes,
@@ -186,7 +186,7 @@ export async function creditNotePdfData(db: Executor, companyId: number, creditN
   return {
     kind: "Credit note",
     number: cn.label,
-    currency: company.currency,
+    currency: cn.currency ?? company.currency,
     company: { name: company.name },
     customer: { name: cn.customer.name, address: cn.customer.address, email: cn.customer.email, taxId: cn.customer.taxId },
     facts: [

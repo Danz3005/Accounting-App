@@ -10,10 +10,11 @@ import { invoiceFormData } from "../../invoices/form-data";
 export const metadata = { title: "New credit note" };
 
 export default async function NewCreditNotePage({ searchParams }: PageProps<"/credit-notes/new">) {
-  const { db, companyId, inventory } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const sp = await searchParams;
   const invoiceId = Number(sp.invoice);
-  const data = await invoiceFormData(db, companyId, inventory);
+  const data = await invoiceFormData(ctx);
   const today = todayIso();
   const from =
     Number.isSafeInteger(invoiceId) && invoiceId > 0 ? await orNotFound(creditNoteFromInvoice(db, companyId, invoiceId)) : null;
@@ -22,7 +23,7 @@ export default async function NewCreditNotePage({ searchParams }: PageProps<"/cr
   // A credited invoice's customer stays selectable even if made inactive since.
   const customers =
     from && !data.customers.some((c) => c.id === from.input.customerId)
-      ? [...data.customers, { id: from.input.customerId, name: "(inactive customer)" }]
+      ? [...data.customers, { id: from.input.customerId, name: "(inactive customer)", currency: from.invoice.currency }]
       : data.customers;
 
   return (
@@ -52,7 +53,14 @@ export default async function NewCreditNotePage({ searchParams }: PageProps<"/cr
           defaultDate={from && today < from.invoice.issueDate ? from.invoice.issueDate : today}
           creditedInvoice={
             from
-              ? { id: from.invoice.id, label: from.invoice.label, issueDate: from.invoice.issueDate, room: from.room, returnable: from.returnable }
+              ? {
+                  id: from.invoice.id,
+                  label: from.invoice.label,
+                  issueDate: from.invoice.issueDate,
+                  room: from.room,
+                  returnable: from.returnable,
+                  exchangeRate: from.invoice.exchangeRate,
+                }
               : null
           }
           initial={

@@ -4,6 +4,7 @@ import type Decimal from "decimal.js";
 import type { Executor } from "@/db";
 import { companies, customers, invoices, journalEntries } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
+import { openItemsRevaluation } from "@/lib/currency/revaluation";
 import { accountNet } from "@/lib/inventory/module";
 import { LedgerError } from "@/lib/ledger/errors";
 import { money, sum, toDbAmount } from "@/lib/money";
@@ -15,6 +16,11 @@ import { formatInvoiceNumber } from "./calc";
 // applied and refunds made or voided later do not. Unused customer credit
 // (unapplied payments, credit notes) on that date is shown per customer and
 // netted off, so the total reconciles to Accounts Receivable.
+//
+// The company-wide report is in base currency: foreign invoices and credit
+// count at the value they were booked at, and a revaluation shows as its own
+// line on the one day it sits in the ledger. For one customer the report is
+// in that customer's currency.
 
 export const AGING_BUCKETS = ["current", "d1_30", "d31_60", "d61_90", "d90_plus"] as const;
 export type AgingBucket = (typeof AGING_BUCKETS)[number];
@@ -51,6 +57,9 @@ export interface AgedInvoice {
   balance: string;
   daysPastDue: number;
   bucket: AgingBucket;
+  /** A foreign invoice: its currency and the balance in it (the figures above are then in base currency). */
+  currency: string | null;
+  foreignBalance: string | null;
 }
 
 export interface AgedCustomer {
@@ -69,7 +78,14 @@ export interface AgedReceivables {
   customers: AgedCustomer[];
   totals: Record<AgingBucket, string>;
   credit: string;
+  /**
+   * Unrealised exchange difference in receivables on the date (a revaluation
+   * dated asOf, undone the next day). Zero on any other date.
+   */
+  revaluation: string;
   total: string;
+  /** The currency of the figures: null = the base currency, else the one customer's currency. */
+  currency: string | null;
   /** Accounts Receivable in the ledger on the same date. */
   ledgerBalance: string;
   difference: string;
@@ -84,15 +100,26 @@ export async function agedReceivables(
   const { asOf } = opts;
   if (!isIsoDate(asOf)) throw new LedgerError("VALIDATION", "Enter a valid as-of date.");
 
+  // One customer: in their own currency. Everyone: in base currency at booked values.
+  let ownCurrency: string | null = null;
+  if (opts.customerId) {
+    const [c] = await db
+      .select({ currency: customers.currency })
+      .from(customers)
+      .where(and(eq(customers.companyId, companyId), eq(customers.id, opts.customerId)));
+    ownCurrency = c?.currency ?? null;
+  }
+  const inBase = !opts.customerId;
+
   // Paid or credited on or before asOf by payments and credit notes that
-  // were not voided by then.
-  const paidAsOf = sql<string>`(COALESCE((
-    SELECT SUM(pa.amount) FROM payment_allocations pa
+  // were not voided by then (`col`: in the invoice's currency, or the booked base value settled).
+  const paidAsOfSql = (col: "amount" | "base_amount") => sql<string>`(COALESCE((
+    SELECT SUM(pa.${sql.raw(col)}) FROM payment_allocations pa
     JOIN customer_payments cp ON cp.id = pa.payment_id
     LEFT JOIN journal_entries pv ON pv.id = cp.void_entry_id
     WHERE pa.invoice_id = invoices.id AND pa.applied_date <= ${asOf}
       AND (cp.void_entry_id IS NULL OR pv.entry_date > ${asOf})), 0) + COALESCE((
-    SELECT SUM(ca.amount) FROM credit_note_allocations ca
+    SELECT SUM(ca.${sql.raw(col)}) FROM credit_note_allocations ca
     JOIN credit_notes cn ON cn.id = ca.credit_note_id
     LEFT JOIN journal_entries cv ON cv.id = cn.void_entry_id
     WHERE ca.invoice_id = invoices.id AND ca.applied_date <= ${asOf}
@@ -117,7 +144,10 @@ export async function agedReceivables(
         issueDate: invoices.issueDate,
         dueDate: invoices.dueDate,
         total: invoices.total,
-        paid: paidAsOf,
+        paid: paidAsOfSql("amount"),
+        currency: invoices.currency,
+        baseTotal: invoices.baseTotal,
+        paidBase: paidAsOfSql("base_amount"),
       })
       .from(invoices)
       .innerJoin(customers, eq(customers.id, invoices.customerId))
@@ -127,7 +157,7 @@ export async function agedReceivables(
     db.select({ ar: companies.receivableAccountId }).from(companies).where(eq(companies.id, companyId)),
   ]);
 
-  const credits = await creditAsOf(db, companyId, asOf, opts.customerId);
+  const credits = await creditAsOf(db, companyId, asOf, inBase, opts.customerId);
   type Row = { name: string; buckets: Record<AgingBucket, Decimal>; credit: Decimal; invoices: AgedInvoice[] };
   const byCustomer = new Map<number, Row>();
   const customerRow = (id: number, name: string) => {
@@ -140,8 +170,9 @@ export async function agedReceivables(
   };
   const totals = emptyBuckets();
   for (const r of rows) {
-    const balance = money(r.total).minus(r.paid);
-    if (balance.lte(0)) continue;
+    const ownBalance = money(r.total).minus(r.paid);
+    if (ownBalance.lte(0)) continue;
+    const balance = inBase ? money(r.baseTotal).minus(r.paidBase) : ownBalance;
     const daysPastDue = daysBetween(r.dueDate, asOf);
     const bucket = agingBucket(daysPastDue);
     const c = customerRow(r.customerId, r.customerName);
@@ -152,11 +183,13 @@ export async function agedReceivables(
       label: formatInvoiceNumber(r.invoiceNumber),
       issueDate: r.issueDate,
       dueDate: r.dueDate,
-      total: toDbAmount(money(r.total)),
-      paid: toDbAmount(money(r.paid)),
+      total: toDbAmount(money(inBase ? r.baseTotal : r.total)),
+      paid: toDbAmount(money(inBase ? r.paidBase : r.paid)),
       balance: toDbAmount(balance),
       daysPastDue: Math.max(0, daysPastDue),
       bucket,
+      currency: inBase ? r.currency : null,
+      foreignBalance: inBase && r.currency ? toDbAmount(ownBalance) : null,
     });
   }
 
@@ -166,7 +199,11 @@ export async function agedReceivables(
     customerRow(cr.customerId, cr.name).credit = cr.credit;
     creditTotal = creditTotal.plus(cr.credit);
   }
-  const total = sum(AGING_BUCKETS.map((b) => totals[b])).minus(creditTotal);
+  // A revaluation sits in receivables for one day; the documents never change for it.
+  const revaluation = company?.ar && inBase ? await openItemsRevaluation(db, companyId, company.ar, asOf) : money(0);
+  const total = sum(AGING_BUCKETS.map((b) => totals[b]))
+    .minus(creditTotal)
+    .plus(revaluation);
   // The ledger check only makes sense for the whole company.
   const ledger =
     company?.ar && !opts.customerId ? money(await accountNet(db, companyId, company.ar, asOf)) : total;
@@ -184,7 +221,9 @@ export async function agedReceivables(
       })),
     totals: toStrings(totals),
     credit: toDbAmount(creditTotal),
+    revaluation: toDbAmount(revaluation),
     total: toDbAmount(total),
+    currency: ownCurrency,
     ledgerBalance: toDbAmount(ledger),
     difference: toDbAmount(ledger.minus(total)),
     matches: ledger.eq(total),
@@ -196,16 +235,20 @@ export async function agedReceivables(
  * or before it and not voided by then, minus what had been applied and
  * refunded (by refunds not voided by then) on or before it.
  */
-async function creditAsOf(db: Executor, companyId: number, asOf: string, customerId?: number) {
+async function creditAsOf(db: Executor, companyId: number, asOf: string, inBase: boolean, customerId?: number) {
   const byCustomer = customerId ? sql`AND x.customer_id = ${customerId}` : sql``;
+  // In base currency: what the credit is carried at (the source side of each allocation and refund).
+  const amount = sql.raw(inBase ? "x.base_amount" : "x.amount");
+  const noteTotal = sql.raw(inBase ? "x.base_total" : "x.total");
+  const used = sql.raw(inBase ? "source_base_amount" : "amount");
   const refundedAsOf = (col: "payment_id" | "credit_note_id") => sql`COALESCE((
-      SELECT SUM(r.amount) FROM customer_refunds r
+      SELECT SUM(r.${used}) FROM customer_refunds r
       LEFT JOIN journal_entries rv ON rv.id = r.void_entry_id
       WHERE r.${sql.raw(col)} = x.id AND r.refund_date <= ${asOf}
         AND (r.void_entry_id IS NULL OR rv.entry_date > ${asOf})), 0)`;
   const [payments] = (await db.execute(sql`
-    SELECT x.customer_id AS customerId, c.name AS name, SUM(x.amount - COALESCE((
-        SELECT SUM(pa.amount) FROM payment_allocations pa
+    SELECT x.customer_id AS customerId, c.name AS name, SUM(${amount} - COALESCE((
+        SELECT SUM(pa.${used}) FROM payment_allocations pa
         WHERE pa.payment_id = x.id AND pa.applied_date <= ${asOf}), 0) - ${refundedAsOf("payment_id")}) AS credit
       FROM customer_payments x
       JOIN customers c ON c.id = x.customer_id
@@ -214,8 +257,8 @@ async function creditAsOf(db: Executor, companyId: number, asOf: string, custome
        AND (x.void_entry_id IS NULL OR xv.entry_date > ${asOf}) ${byCustomer}
      GROUP BY x.customer_id, c.name`)) as unknown as [Array<{ customerId: number; name: string; credit: string }>];
   const [notes] = (await db.execute(sql`
-    SELECT x.customer_id AS customerId, c.name AS name, SUM(x.total - COALESCE((
-        SELECT SUM(ca.amount) FROM credit_note_allocations ca
+    SELECT x.customer_id AS customerId, c.name AS name, SUM(${noteTotal} - COALESCE((
+        SELECT SUM(ca.${used}) FROM credit_note_allocations ca
         WHERE ca.credit_note_id = x.id AND ca.applied_date <= ${asOf}), 0) - ${refundedAsOf("credit_note_id")}) AS credit
       FROM credit_notes x
       JOIN customers c ON c.id = x.customer_id

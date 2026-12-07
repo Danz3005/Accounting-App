@@ -3,19 +3,22 @@ import { ledgerContext } from "@/lib/context";
 import { getPayment, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney, money } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money, sum } from "@/lib/money";
 import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { VoidPaymentForm } from "./void-payment-form";
 
 export const metadata = { title: "Payment" };
 
 export default async function PaymentPage({ params }: PageProps<"/payments/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company } = await ledgerContext();
   const id = parseId((await params).id);
   const p = await orNotFound(getPayment(db, companyId, id));
   const today = todayIso();
   const hasCredit = p.status === "posted" && money(p.unusedCredit).gt(0);
   const postedRefunds = p.refunds.filter((r) => r.status === "posted");
+  // Foreign payments: what the money was worth less what the invoices it settled were booked at.
+  const exchangeGain = sum(p.allocations.map((a) => money(a.sourceBaseAmount).minus(a.baseAmount)));
 
   return (
     <>
@@ -27,7 +30,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
           </span>
         }
-        subtitle={`${p.customerName} · ${formatMoney(p.amount)}`}
+        subtitle={`${p.customerName} · ${inCurrency(p.amount, p.currency)}`}
         actions={
           hasCredit && (
             <>
@@ -43,7 +46,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
       />
       {hasCredit && (
         <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-          {formatMoney(p.unusedCredit)} of this payment is not applied to any invoice. It is held as customer credit
+          {inCurrency(p.unusedCredit, p.currency)} of this payment is not applied to any invoice. It is held as customer credit
           (in Accounts Receivable) until you apply it to an invoice or refund it.
         </div>
       )}
@@ -99,6 +102,29 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             </dd>
           </div>
         </dl>
+        {p.currency && (
+          <dl className="grid gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dd className="mt-0.5 tabular-nums">
+                1 {p.currency} = {formatRate(p.exchangeRate)} {company.baseCurrency}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Worth in {company.baseCurrency}</dt>
+              <dd className="mt-0.5 tabular-nums">{formatMoney(p.baseAmount)}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dd className="mt-0.5">
+                <Amount value={exchangeGain.toFixed(4)} />{" "}
+                <span className="text-xs text-slate-500">
+                  the difference between this payment&apos;s rate and the rates its invoices were booked at
+                </span>
+              </dd>
+            </div>
+          </dl>
+        )}
         {p.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{p.notes}</p>}
       </Card>
 
@@ -111,6 +137,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
               <th className={th}>Applied on</th>
               <th className={thRight}>Invoice total</th>
               <th className={thRight}>Amount</th>
+              {p.currency && <th className={thRight}>Gain / (loss) in {company.baseCurrency}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -123,11 +150,16 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                 </td>
                 <td className={`${td} whitespace-nowrap`}>{formatDate(a.appliedDate)}</td>
                 <td className={tdRight}>
-                  <Amount value={a.invoiceTotal} />
+                  <Amount currency={p.currency} value={a.invoiceTotal} />
                 </td>
                 <td className={tdRight}>
-                  <Amount value={a.amount} />
+                  <Amount currency={p.currency} value={a.amount} />
                 </td>
+                {p.currency && (
+                  <td className={tdRight}>
+                    <Amount value={money(a.sourceBaseAmount).minus(a.baseAmount).toFixed(4)} />
+                  </td>
+                )}
               </tr>
             ))}
             {p.refunds.map((r) => (
@@ -146,13 +178,14 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                 <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                 <td className={tdRight} />
                 <td className={tdRight}>
-                  <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                  <Amount currency={p.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
                 </td>
+                {p.currency && <td className={tdRight} />}
               </tr>
             ))}
             {p.allocations.length === 0 && p.refunds.length === 0 && (
               <tr>
-                <td colSpan={4} className={`${td} text-slate-500`}>
+                <td colSpan={p.currency ? 5 : 4} className={`${td} text-slate-500`}>
                   Not applied to any invoice yet.
                 </td>
               </tr>
@@ -165,8 +198,9 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                   Unused credit
                 </td>
                 <td className={tdRight}>
-                  <Amount value={p.unusedCredit} />
+                  <Amount currency={p.currency} value={p.unusedCredit} />
                 </td>
+                {p.currency && <td className={tdRight} />}
               </tr>
             )}
             <tr>
@@ -174,8 +208,13 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                 Amount received
               </td>
               <td className={`${tdRight} font-semibold`}>
-                <Amount value={p.amount} />
+                <Amount currency={p.currency} value={p.amount} />
               </td>
+              {p.currency && (
+                <td className={`${tdRight} font-semibold`}>
+                  <Amount value={exchangeGain.toFixed(4)} />
+                </td>
+              )}
             </tr>
           </tfoot>
         </table>
@@ -186,7 +225,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
           <h2 className="text-sm font-semibold">Void this payment</h2>
           {postedRefunds.length > 0 ? (
             <p className="mt-1 text-sm text-slate-500">
-              {formatMoney(p.refunded)} of this payment was refunded. To void the payment, void its refunds first.
+              {inCurrency(p.refunded, p.currency)} of this payment was refunded. To void the payment, void its refunds first.
             </p>
           ) : (
             <>

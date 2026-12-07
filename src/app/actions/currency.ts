@@ -1,0 +1,120 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  addCurrency,
+  deleteRate,
+  postRevaluation,
+  removeCurrency,
+  setRate,
+  updateFxAccounts,
+  voidRevaluation,
+} from "@/lib/currency";
+import { AuthError } from "@/lib/auth/errors";
+import { asMember } from "./member";
+import { toState, type ActionState } from "./state";
+
+// Currencies, the rate table and revaluation. Every action re-checks the
+// session and membership through asMember. Which currencies the company uses
+// and where exchange differences post is for owners; rates and revaluation
+// are day-to-day bookkeeping.
+
+function revalidateBooks() {
+  revalidatePath("/", "layout");
+}
+
+const text = (form: FormData, key: string) => String(form.get(key) ?? "");
+
+function ownersOnly(role: string) {
+  if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change the company's currencies.");
+}
+
+export async function addCurrencyAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    await asMember(async ({ db, companyId, role }) => {
+      ownersOnly(role);
+      await addCurrency(db, companyId, text(form, "currency"));
+    });
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}
+
+export async function removeCurrencyAction(currency: string, _: ActionState): Promise<ActionState> {
+  try {
+    await asMember(async ({ db, companyId, role }) => {
+      ownersOnly(role);
+      await removeCurrency(db, companyId, currency);
+    });
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}
+
+export async function updateFxAccountsAction(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    await asMember(async ({ db, companyId, role }) => {
+      ownersOnly(role);
+      await updateFxAccounts(db, companyId, {
+        fxGainLossAccountId: Number(form.get("fxGainLossAccountId")) || 0,
+        fxUnrealisedAccountId: Number(form.get("fxUnrealisedAccountId")) || 0,
+      });
+    });
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}
+
+export async function setRateAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const input = { currency: text(form, "currency"), date: text(form, "date"), rate: text(form, "rate") };
+  try {
+    await asMember(({ db, companyId }) => setRate(db, companyId, input));
+  } catch (err) {
+    return { ...toState(err), values: input };
+  }
+  revalidateBooks();
+  // Keep the currency and date for the next rate; the rate itself is cleared.
+  return { ok: true, values: { currency: input.currency, date: input.date, rate: "" } };
+}
+
+export async function deleteRateAction(rateId: number, _: ActionState): Promise<ActionState> {
+  try {
+    await asMember(({ db, companyId }) => deleteRate(db, companyId, rateId));
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}
+
+export async function postRevaluationAction(_: ActionState, form: FormData): Promise<ActionState> {
+  let id: number;
+  try {
+    id = (
+      await asMember(({ db, companyId }) =>
+        postRevaluation(db, companyId, { date: text(form, "date"), notes: text(form, "notes") }),
+      )
+    ).id;
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  redirect(`/revaluation/${id}`);
+}
+
+export async function voidRevaluationAction(revaluationId: number, _: ActionState): Promise<ActionState> {
+  try {
+    await asMember(({ db, companyId }) => voidRevaluation(db, companyId, revaluationId));
+  } catch (err) {
+    return toState(err);
+  }
+  revalidateBooks();
+  return { ok: true };
+}

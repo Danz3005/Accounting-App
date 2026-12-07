@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { createCustomerAction, updateCustomerAction } from "@/app/actions/invoicing";
 import { FormError } from "./action-form";
+import { CurrencyField, type CurrencyChoice } from "./currency-field";
 import { btn, input, label } from "./ui";
 
 export interface CustomerFormValues {
@@ -11,6 +12,8 @@ export interface CustomerFormValues {
   phone: string;
   address: string;
   taxId: string;
+  /** Null or blank = the base currency. */
+  currency?: string | null;
   isActive: boolean;
 }
 
@@ -19,10 +22,13 @@ export function CustomerForm({
   customerId = null,
   initial,
   returnTo,
+  currencies,
 }: {
   customerId?: number | null;
   initial?: CustomerFormValues;
   returnTo?: "invoice";
+  /** Given for companies that use a foreign currency. */
+  currencies?: CurrencyChoice;
 }) {
   const [state, action, pending] = useActionState(
     customerId ? updateCustomerAction.bind(null, customerId) : createCustomerAction,
@@ -62,6 +68,11 @@ export function CustomerForm({
         <label className={label} htmlFor="taxId">Tax ID</label>
         <input id="taxId" name="taxId" maxLength={50} defaultValue={v.taxId ?? ""} className={input} />
       </div>
+      <CurrencyField
+        choice={currencies}
+        defaultValue={v.currency}
+        help="Their invoices, credit notes and payments are all in this currency. It can't change once they have any."
+      />
       {customerId && (
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />

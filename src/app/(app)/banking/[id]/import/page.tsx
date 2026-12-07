@@ -15,7 +15,7 @@ export default async function ImportStatementPage({ params }: PageProps<"/bankin
       <PageHeader
         back={{ href: `/banking/${id}`, label: bank.name }}
         title="Import statement"
-        subtitle={`${bank.code} ${bank.name} · a CSV file from your bank`}
+        subtitle={`${bank.code} ${bank.name} · a CSV file from your bank${bank.currency ? `, with amounts in ${bank.currency}` : ""}`}
       />
       {bank.isActive ? (
         <ImportForm bankAccountId={id} savedMapping={bank.csvMapping} />

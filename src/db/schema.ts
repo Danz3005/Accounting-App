@@ -32,6 +32,14 @@ const createdAt = () =>
     .notNull()
     .default(sql`CURRENT_TIMESTAMP(3)`);
 
+/**
+ * Exchange rates: how many units of the base currency one unit of the
+ * foreign currency is worth. Strings, like money.
+ */
+const fxRate = (name: string) => decimal(name, { precision: 18, scale: 8, mode: "string" });
+/** An ISO 4217 code. */
+const currencyCode = (name = "currency") => char(name, { length: 3 });
+
 const idRef = (name: string) => bigint(name, { mode: "number", unsigned: true });
 const pk = () => idRef("id").autoincrement().primaryKey();
 
@@ -136,6 +144,15 @@ export const companies = mysqlTable("companies", {
   nextCreditNoteNumber: int("next_credit_note_number", { unsigned: true }).notNull().default(1),
   /** Next gapless customer refund number (RFD-0001). */
   nextRefundNumber: int("next_refund_number", { unsigned: true }).notNull().default(1),
+  /** Multi-currency: where realised (settlement) and unrealised (revaluation) exchange differences post. */
+  fxGainLossAccountId: idRef("fx_gain_loss_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
+  fxUnrealisedAccountId: idRef("fx_unrealised_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
+  /** Next gapless revaluation number (REV-0001). */
+  nextRevaluationNumber: int("next_revaluation_number", { unsigned: true }).notNull().default(1),
   createdAt: createdAt(),
 });
 
@@ -199,6 +216,11 @@ export const accounts = mysqlTable(
     isControl: boolean("is_control").notNull().default(false),
     /** Cash flow statement section; set for asset, liability and equity accounts only. */
     cashFlowCategory: mysqlEnum("cash_flow_category", CASH_FLOW_CATEGORIES),
+    /**
+     * Set for a foreign-currency bank account: every line on it carries the
+     * amount in this currency. NULL = the company's base currency.
+     */
+    currency: currencyCode(),
     description: varchar("description", { length: 500 }),
     createdAt: createdAt(),
   },
@@ -298,6 +320,14 @@ export const journalLines = mysqlTable(
       .references(() => accounts.id, { onDelete: "restrict" }),
     debit: money("debit"),
     credit: money("credit"),
+    /**
+     * Foreign-currency lines (a foreign bank account, or the receivable /
+     * payable line of a foreign document): the amount in that currency, on
+     * the same side as the base amount. Zero for a base-only adjustment
+     * (revaluation, exchange difference). Both NULL for base-currency lines.
+     */
+    currency: currencyCode(),
+    foreignAmount: decimal("foreign_amount", { precision: 19, scale: 4, mode: "string" }),
     memo: varchar("memo", { length: 500 }),
   },
   (t) => [
@@ -307,6 +337,10 @@ export const journalLines = mysqlTable(
     check(
       "journal_lines_one_side_chk",
       sql`(${t.debit} > 0 AND ${t.credit} = 0) OR (${t.credit} > 0 AND ${t.debit} = 0)`,
+    ),
+    check(
+      "journal_lines_foreign_chk",
+      sql`(${t.currency} IS NULL AND ${t.foreignAmount} IS NULL) OR (${t.currency} IS NOT NULL AND COALESCE(${t.foreignAmount}, -1) >= 0)`,
     ),
   ],
 );
@@ -335,6 +369,8 @@ export const customers = mysqlTable(
     /** Billing address, as printed on invoices (multi-line). */
     address: varchar("address", { length: 1000 }),
     taxId: varchar("tax_id", { length: 50 }),
+    /** Everything of this customer is in this currency (NULL = the base currency); fixed once they have documents. */
+    currency: currencyCode(),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -364,6 +400,10 @@ export const invoices = mysqlTable(
     subtotal: money("subtotal"),
     taxTotal: money("tax_total"),
     total: money("total"),
+    /** Foreign documents: the currency (NULL = base), the rate it was booked at (NULL for base currency, and on a draft that takes the rate table's when posted) and, once posted, the total in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate"),
+    baseTotal: money("base_total"),
     /** The journal entry posted on issue, and its reversal if voided. */
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
@@ -462,6 +502,10 @@ export const customerPayments = mysqlTable(
     reference: varchar("reference", { length: 100 }),
     notes: varchar("notes", { length: 2000 }),
     amount: money("amount"),
+    /** The currency of the amount (NULL = base), the rate, and what moved through the bank in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate").notNull().default("1.00000000"),
+    baseAmount: money("base_amount"),
     journalEntryId: idRef("journal_entry_id")
       .notNull()
       .references(() => journalEntries.id, { onDelete: "restrict" }),
@@ -494,6 +538,11 @@ export const paymentAllocations = mysqlTable(
       .notNull()
       .references(() => invoices.id, { onDelete: "restrict" }),
     amount: money("amount"),
+    /** Base currency: what this settled of the invoice's booked value, and what it used of the source's. Their difference is the realised exchange gain or loss. */
+    baseAmount: money("base_amount"),
+    sourceBaseAmount: money("source_base_amount"),
+    /** The entry posting that difference, for credit applied after the source was posted. */
+    fxEntryId: idRef("fx_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     /** When the money was applied: the payment date, or later for credit applied afterwards. */
     appliedDate: date("applied_date", { mode: "string" }).notNull(),
     createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
@@ -621,6 +670,8 @@ export const suppliers = mysqlTable(
     phone: varchar("phone", { length: 50 }),
     address: varchar("address", { length: 1000 }),
     taxId: varchar("tax_id", { length: 50 }),
+    /** Everything of this supplier is in this currency (NULL = the base currency); fixed once they have documents. */
+    currency: currencyCode(),
     /** Days from the bill date to its due date, unless a bill says otherwise. */
     paymentTermsDays: smallint("payment_terms_days", { unsigned: true }).notNull().default(30),
     isActive: boolean("is_active").notNull().default(true),
@@ -657,6 +708,10 @@ export const stockReceipts = mysqlTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "restrict" }),
     total: money("total"),
+    /** Foreign documents: the currency (NULL = base), the rate it was booked at (NULL for base currency, and on a draft that takes the rate table's when posted) and, once posted, the total in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate"),
+    baseTotal: money("base_total"),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     postedAt: datetime("posted_at", { mode: "date", fsp: 3 }),
@@ -697,6 +752,8 @@ export const stockReceiptLines = mysqlTable(
     unitCost: qty("unit_cost").notNull(),
     /** quantity x unit cost, rounded to cents. */
     amount: money("amount"),
+    /** The line's value in base currency: what the stock is carried at. */
+    baseAmount: money("base_amount"),
   },
   (t) => [
     uniqueIndex("stock_receipt_lines_line_uq").on(t.receiptId, t.lineNo),
@@ -896,6 +953,10 @@ export const bills = mysqlTable(
     subtotal: money("subtotal"),
     taxTotal: money("tax_total"),
     total: money("total"),
+    /** Foreign documents: the currency (NULL = base), the rate it was booked at (NULL for base currency, and on a draft that takes the rate table's when posted) and, once posted, the total in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate"),
+    baseTotal: money("base_total"),
     /** Set for a bill created by posting a stock receipt on account. */
     receiptId: idRef("receipt_id").references(() => stockReceipts.id, { onDelete: "restrict" }),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
@@ -978,6 +1039,10 @@ export const supplierPayments = mysqlTable(
     reference: varchar("reference", { length: 100 }),
     notes: varchar("notes", { length: 2000 }),
     amount: money("amount"),
+    /** The currency of the amount (NULL = base), the rate, and what moved through the bank in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate").notNull().default("1.00000000"),
+    baseAmount: money("base_amount"),
     journalEntryId: idRef("journal_entry_id")
       .notNull()
       .references(() => journalEntries.id, { onDelete: "restrict" }),
@@ -1010,6 +1075,8 @@ export const supplierPaymentAllocations = mysqlTable(
       .notNull()
       .references(() => bills.id, { onDelete: "restrict" }),
     amount: money("amount"),
+    /** Base currency: what this settled of the bill's booked value. */
+    baseAmount: money("base_amount"),
   },
   (t) => [
     uniqueIndex("supplier_payment_allocations_payment_bill_uq").on(t.paymentId, t.billId),
@@ -1077,6 +1144,10 @@ export const creditNotes = mysqlTable(
     subtotal: money("subtotal"),
     taxTotal: money("tax_total"),
     total: money("total"),
+    /** Foreign documents: the currency (NULL = base), the rate it was booked at (NULL for base currency, and on a draft that takes the rate table's when posted) and, once posted, the total in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate"),
+    baseTotal: money("base_total"),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     issuedAt: datetime("issued_at", { mode: "date", fsp: 3 }),
@@ -1150,6 +1221,11 @@ export const creditNoteAllocations = mysqlTable(
       .notNull()
       .references(() => invoices.id, { onDelete: "restrict" }),
     amount: money("amount"),
+    /** Base currency: what this settled of the invoice's booked value, and what it used of the source's. Their difference is the realised exchange gain or loss. */
+    baseAmount: money("base_amount"),
+    sourceBaseAmount: money("source_base_amount"),
+    /** The entry posting that difference, for credit applied after the source was posted. */
+    fxEntryId: idRef("fx_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     appliedDate: date("applied_date", { mode: "string" }).notNull(),
     createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
   },
@@ -1184,6 +1260,12 @@ export const customerRefunds = mysqlTable(
     reference: varchar("reference", { length: 100 }),
     notes: varchar("notes", { length: 2000 }),
     amount: money("amount"),
+    /** The currency of the amount (NULL = base), the rate, and what moved through the bank in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate").notNull().default("1.00000000"),
+    baseAmount: money("base_amount"),
+    /** What the refunded credit was carried at in base currency; the difference to baseAmount is the exchange gain or loss. */
+    sourceBaseAmount: money("source_base_amount"),
     /** The credit being refunded: exactly one of these. */
     paymentId: idRef("payment_id").references(() => customerPayments.id, { onDelete: "restrict" }),
     creditNoteId: idRef("credit_note_id").references(() => creditNotes.id, { onDelete: "restrict" }),
@@ -1509,3 +1591,124 @@ export type BankAccount = typeof bankAccounts.$inferSelect;
 export type BankReconciliation = typeof bankReconciliations.$inferSelect;
 export type BankStatementImport = typeof bankStatementImports.$inferSelect;
 export type BankStatementLine = typeof bankStatementLines.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Currencies.
+// The ledger is kept in the company's base currency. A company may also use
+// foreign currencies: each customer, supplier and bank account has one.
+// Documents keep their own amounts, the rate they were booked at and their
+// base value; the rate table only proposes rates.
+// ---------------------------------------------------------------------------
+
+/** The foreign currencies a company uses (never its base currency). */
+export const companyCurrencies = mysqlTable(
+  "company_currencies",
+  {
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    currency: currencyCode().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.currency] })],
+);
+
+/** Rate table: base currency units per 1 unit of the currency, from this date on. */
+export const exchangeRates = mysqlTable(
+  "exchange_rates",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    currency: currencyCode().notNull(),
+    rateDate: date("rate_date", { mode: "string" }).notNull(),
+    rate: fxRate("rate").notNull(),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("exchange_rates_uq").on(t.companyId, t.currency, t.rateDate),
+    check("exchange_rates_rate_chk", sql`${t.rate} > 0`),
+    foreignKey({
+      columns: [t.companyId, t.currency],
+      foreignColumns: [companyCurrencies.companyId, companyCurrencies.currency],
+      name: "exchange_rates_currency_fk",
+    }).onDelete("restrict"),
+  ],
+);
+
+export const REVALUATION_STATUSES = ["posted", "void"] as const;
+export type RevaluationStatus = (typeof REVALUATION_STATUSES)[number];
+export const REVALUATION_KINDS = ["receivable", "payable", "bank"] as const;
+export type RevaluationKind = (typeof REVALUATION_KINDS)[number];
+
+/**
+ * A revaluation of open foreign balances at a date's rates. The receivable
+ * and payable adjustment is undone the next day; the bank adjustment stays.
+ */
+export const fxRevaluations = mysqlTable(
+  "fx_revaluations",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    revaluationNumber: int("revaluation_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", REVALUATION_STATUSES).notNull().default("posted"),
+    revaluationDate: date("revaluation_date", { mode: "string" }).notNull(),
+    notes: varchar("notes", { length: 1000 }),
+    /** Receivables and payables adjusted on the date, and the entry undoing it the next day. */
+    openItemsEntryId: idRef("open_items_entry_id"),
+    unwindEntryId: idRef("unwind_entry_id"),
+    /** Foreign bank accounts adjusted on the date (not undone). */
+    bankEntryId: idRef("bank_entry_id"),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("fx_revaluations_number_uq").on(t.companyId, t.revaluationNumber),
+    index("fx_revaluations_date_idx").on(t.companyId, t.revaluationDate),
+    foreignKey({ columns: [t.openItemsEntryId], foreignColumns: [journalEntries.id], name: "fx_reval_open_entry_fk" }).onDelete("restrict"),
+    foreignKey({ columns: [t.unwindEntryId], foreignColumns: [journalEntries.id], name: "fx_reval_unwind_entry_fk" }).onDelete("restrict"),
+    foreignKey({ columns: [t.bankEntryId], foreignColumns: [journalEntries.id], name: "fx_reval_bank_entry_fk" }).onDelete("restrict"),
+    check(
+      "fx_revaluations_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidedAt} IS NULL) OR (${t.status} = 'void' AND ${t.voidedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** What a revaluation found and adjusted, per currency (and per bank account). */
+export const fxRevaluationLines = mysqlTable(
+  "fx_revaluation_lines",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    revaluationId: idRef("revaluation_id").notNull(),
+    kind: mysqlEnum("kind", REVALUATION_KINDS).notNull(),
+    currency: currencyCode().notNull(),
+    bankAccountId: idRef("bank_account_id"),
+    /** The open balance in the currency (payables as a positive amount owed). */
+    foreignBalance: decimal("foreign_balance", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    rate: fxRate("rate").notNull(),
+    /** Base value in the books before, and at the rate; adjustment = after - before. */
+    baseBefore: decimal("base_before", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    baseAfter: decimal("base_after", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    adjustment: decimal("adjustment", { precision: 19, scale: 4, mode: "string" }).notNull(),
+  },
+  (t) => [
+    index("fx_reval_lines_reval_idx").on(t.revaluationId),
+    foreignKey({ columns: [t.revaluationId], foreignColumns: [fxRevaluations.id], name: "fx_reval_lines_reval_fk" }).onDelete("restrict"),
+    foreignKey({ columns: [t.bankAccountId], foreignColumns: [bankAccounts.id], name: "fx_reval_lines_bank_fk" }).onDelete("restrict"),
+    check("fx_reval_lines_rate_chk", sql`${t.rate} > 0`),
+  ],
+);
+
+export type ExchangeRate = typeof exchangeRates.$inferSelect;
+export type FxRevaluation = typeof fxRevaluations.$inferSelect;
+export type FxRevaluationLine = typeof fxRevaluationLines.$inferSelect;

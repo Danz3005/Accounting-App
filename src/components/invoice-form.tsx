@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import Decimal from "decimal.js";
 import { useActionState, useId, useState } from "react";
 import { saveCreditNoteAction, saveRecurringAction } from "@/app/actions/credits";
 import { saveInvoiceAction } from "@/app/actions/invoicing";
 import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
-import { formatMoney, money } from "@/lib/money";
+import { formatRate, toBase } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
+import { effectiveRate, RateField, type FxData } from "./rate-field";
 import { btn, input, label } from "./ui";
 
 export interface CustomerOption {
   id: number;
   name: string;
+  /** The customer's currency; null or absent = the base currency. */
+  currency?: string | null;
 }
 
 export interface RevenueAccountOption {
@@ -57,6 +62,8 @@ export interface CreditedInvoice {
   issueDate: string;
   /** How much more can be credited on it. */
   room: string;
+  /** Foreign invoices: the rate it was booked at, which the credit note follows. */
+  exchangeRate?: string | null;
   /** Quantity still returnable per stocked item id. */
   returnable: Record<number, string>;
 }
@@ -91,6 +98,8 @@ export interface InvoiceFormInitial {
   reference: string;
   notes: string;
   locationId?: number | null;
+  /** Foreign-currency customers: the rate saved on the draft (blank = the rate table's when issued). */
+  exchangeRate?: string | null;
   lines: Array<{
     itemId?: number | null;
     description: string;
@@ -150,6 +159,7 @@ export function InvoiceForm({
   canIssue,
   creditedInvoice = null,
   recurring,
+  fx,
 }: {
   mode?: "invoice" | "credit-note" | "recurring";
   customers: CustomerOption[];
@@ -167,6 +177,8 @@ export function InvoiceForm({
   creditedInvoice?: CreditedInvoice | null;
   /** Recurring schedules: the schedule fields. */
   recurring?: RecurringFields;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const formId = useId();
   const save =
@@ -191,6 +203,7 @@ export function InvoiceForm({
   const [dueDate, setDueDate] = useState(initial?.dueDate || addDays(initial?.issueDate || defaultDate, 30));
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [rateText, setRateText] = useState(initial?.exchangeRate ? formatRate(initial.exchangeRate) : "");
   const [name, setName] = useState(recurring?.name ?? "");
   const [frequency, setFrequency] = useState<RecurringFrequencyOption>(recurring?.frequency ?? "monthly");
   const [intervalCount, setIntervalCount] = useState(recurring?.intervalCount ?? "1");
@@ -215,6 +228,16 @@ export function InvoiceForm({
   );
 
   const itemsById = new Map(items.map((it) => [String(it.id), it]));
+  // Everything on the document is in the customer's currency (null = base).
+  const currency = customers.find((c) => String(c.id) === customerId)?.currency ?? null;
+  // A credit note for an invoice is booked at that invoice's rate.
+  const fixedRate =
+    currency && creditedInvoice?.exchangeRate
+      ? { rate: creditedInvoice.exchangeRate, why: `the rate of ${creditedInvoice.label}` }
+      : undefined;
+  const rate = fixedRate
+    ? { rate: fixedRate.rate, invalid: false, fromTable: false }
+    : effectiveRate(fx, currency, issueDate, rateText);
   const stockedLine = (l: Line) => Boolean(itemsById.get(l.itemId)?.stock);
   // Returns need inventory (locations), the credited invoice and a stocked item.
   const canReturn = (l: Line) => isCredit && locations.length > 0 && creditedInvoice !== null && stockedLine(l);
@@ -268,9 +291,10 @@ export function InvoiceForm({
       : issueDate !== "" && dueDate !== "" && dueDate >= issueDate;
   const headerOk = customerId !== "" && datesOk && (!shipsStock || locationId !== "");
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
-  const canSave = headerOk && linesOk;
+  const canSave = headerOk && linesOk && !rate.invalid;
   const overRoom = creditedInvoice !== null && totals.total.gt(creditedInvoice.room);
-  const issueReady = canSave && totals.total.gt(0) && canIssue && !overRoom;
+  // A foreign document needs a rate to be issued (typed, or in the rate table).
+  const issueReady = canSave && totals.total.gt(0) && canIssue && !overRoom && (!currency || rate.rate !== null);
   const terms = isRecurring ? (Number.isInteger(dueDaysNum) ? dueDaysNum : null) : daysBetween(issueDate, dueDate);
 
   const sentLines = sent.map(({ l }) => ({
@@ -292,6 +316,7 @@ export function InvoiceForm({
           reference,
           notes,
           locationId: location,
+          exchangeRate: currency && !fixedRate ? rateText : null,
           lines: sentLines,
         }
       : isRecurring
@@ -316,6 +341,7 @@ export function InvoiceForm({
             reference,
             notes,
             locationId: location,
+            exchangeRate: currency ? rateText : null,
             lines: sentLines,
           },
   );
@@ -328,10 +354,15 @@ export function InvoiceForm({
   function pickItem(key: number, itemId: string) {
     const it = itemsById.get(itemId);
     if (!it) return update(key, { itemId: "" });
+    // Catalog prices are in the base currency: converted at the document's rate for a foreign customer.
+    const price =
+      currency && rate.rate
+        ? money(it.salePrice).div(rate.rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)
+        : editable(it.salePrice, 2);
     update(key, {
       itemId,
       description: it.description || it.name,
-      unitPrice: editable(it.salePrice, 2),
+      unitPrice: price,
       taxRate: money(it.taxRate).isZero() ? "" : editable(it.taxRate),
       ...(it.revenueAccountId && revenueAccounts.some((a) => a.id === it.revenueAccountId)
         ? { revenueAccountId: String(it.revenueAccountId) }
@@ -421,7 +452,7 @@ export function InvoiceForm({
                   {creditedInvoice.label}
                 </Link>{" "}
                 <span className="text-slate-500">
-                  · up to {formatMoney(creditedInvoice.room)} can still be credited
+                  · up to {inCurrency(creditedInvoice.room, currency)} can still be credited
                 </span>
               </p>
             ) : (
@@ -587,6 +618,24 @@ export function InvoiceForm({
             </p>
           </div>
         )}
+        {currency && fx && !isRecurring && (
+          <RateField
+            id={`${formId}-rate`}
+            className="sm:col-span-2"
+            fx={fx}
+            currency={currency}
+            date={issueDate}
+            value={rateText}
+            onChange={setRateText}
+            amount={totals.total}
+            fixed={fixedRate}
+          />
+        )}
+        {currency && isRecurring && (
+          <p className="text-xs text-slate-500 sm:col-span-6">
+            This customer is invoiced in {currency}. Each draft takes the rate table&apos;s rate when you issue it.
+          </p>
+        )}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[860px]">
@@ -594,7 +643,7 @@ export function InvoiceForm({
             <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <th className="px-3 py-2">Description</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th>
-              <th className="w-32 px-3 py-2 text-right">Unit price</th>
+              <th className="w-32 px-3 py-2 text-right">Unit price{currency ? ` (${currency})` : ""}</th>
               <th className="w-24 px-3 py-2 text-right">Tax %</th>
               <th className="w-52 px-3 py-2">Revenue account</th>
               <th className="w-32 px-3 py-2 text-right">Amount</th>
@@ -747,15 +796,23 @@ export function InvoiceForm({
             <dd className="tabular-nums">{formatMoney(totals.taxTotal)}</dd>
           </div>
           <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
-            <dt>Total</dt>
+            <dt>Total{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
           </div>
+          {currency && fx && rate.rate && totals.total.gt(0) && (
+            <div className="flex justify-between text-xs text-slate-500">
+              <dt>
+                In {fx.base} at {formatRate(rate.rate)}
+              </dt>
+              <dd className="tabular-nums">{formatMoney(toBase(totals.total, rate.rate))}</dd>
+            </div>
+          )}
         </dl>
       </div>
 
       {overRoom && creditedInvoice && (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          The total is more than the {formatMoney(creditedInvoice.room)} that can still be credited on{" "}
+          The total is more than the {inCurrency(creditedInvoice.room, currency)} that can still be credited on{" "}
           {creditedInvoice.label}.
         </p>
       )}

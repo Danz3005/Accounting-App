@@ -58,7 +58,7 @@ export default async function ReceiptsPage() {
                     <ReceiptStatusBadge status={r.status} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={r.total} />
+                    <Amount currency={r.currency} value={r.total} />
                   </td>
                 </tr>
               ))}

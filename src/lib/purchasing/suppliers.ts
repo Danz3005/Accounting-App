@@ -1,9 +1,12 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import { suppliers, type Supplier } from "@/db/schema";
+import { resolveCurrency } from "@/lib/currency/currencies";
 import { writeAudit } from "@/lib/ledger/audit";
+import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
+import { runTx } from "@/lib/ledger/tx";
 
 // Suppliers: who the company buys from. Used by bills and supplier payments
 // (every company) and by stock receipts (inventory module).
@@ -39,6 +42,11 @@ const supplierInput = z.object({
       .max(365, "Payment terms can be at most 365 days")
       .optional(),
   ),
+  /**
+   * The currency everything of this supplier is in. Blank or the base
+   * currency = base; left out on an edit = unchanged.
+   */
+  currency: z.string().trim().max(3).nullish(),
 });
 export type SupplierInput = z.input<typeof supplierInput>;
 
@@ -71,13 +79,36 @@ export async function getSupplier(db: Executor, companyId: number, id: number): 
   return row;
 }
 
+/** True once a supplier has any document: bills, stock receipts or payments. */
+export async function supplierHasDocuments(db: Executor, companyId: number, id: number): Promise<boolean> {
+  const [row] = await db
+    .select({
+      used: sql<number>`(EXISTS (SELECT 1 FROM bills d WHERE d.supplier_id = ${id})
+        OR EXISTS (SELECT 1 FROM stock_receipts d WHERE d.supplier_id = ${id})
+        OR EXISTS (SELECT 1 FROM supplier_payments d WHERE d.supplier_id = ${id}))`,
+    })
+    .from(suppliers)
+    .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, id)));
+  return Number(row?.used ?? 0) === 1;
+}
+
 export async function createSupplier(db: Executor, companyId: number, input: SupplierInput): Promise<Supplier> {
   const data = parse(input);
-  const [{ id }] = await db
-    .insert(suppliers)
-    .values({ ...data, companyId })
-    .$returningId();
-  await writeAudit(db, { companyId, entityType: "supplier", entityId: id, action: "create", details: { name: data.name } });
+  const id = await runTx(db, async (tx) => {
+    const currency = await resolveCurrency(tx, companyId, data.currency);
+    const [{ id }] = await tx
+      .insert(suppliers)
+      .values({ ...data, currency, companyId })
+      .$returningId();
+    await writeAudit(tx, {
+      companyId,
+      entityType: "supplier",
+      entityId: id,
+      action: "create",
+      details: { name: data.name, ...(currency ? { currency } : {}) },
+    });
+    return id;
+  });
   return getSupplier(db, companyId, id);
 }
 
@@ -87,12 +118,29 @@ export async function updateSupplier(
   id: number,
   input: SupplierInput & { isActive?: boolean },
 ): Promise<Supplier> {
-  await getSupplier(db, companyId, id);
   const data = parse(input);
-  await db
-    .update(suppliers)
-    .set({ ...data, ...(input.isActive === undefined ? {} : { isActive: input.isActive }) })
-    .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, id)));
-  await writeAudit(db, { companyId, entityType: "supplier", entityId: id, action: "update", details: { name: data.name } });
+  await runTx(db, async (tx) => {
+    // Documents are created under the company lock, so the currency can't change under one.
+    await lockCompany(tx, companyId);
+    const current = await getSupplier(tx, companyId, id);
+    const currency = data.currency === undefined ? current.currency : await resolveCurrency(tx, companyId, data.currency);
+    if (currency !== current.currency && (await supplierHasDocuments(tx, companyId, id))) {
+      throw new LedgerError(
+        "VALIDATION",
+        "This supplier already has bills, receipts or payments, so their currency can't change. Create a new supplier for the other currency.",
+      );
+    }
+    await tx
+      .update(suppliers)
+      .set({ ...data, currency, ...(input.isActive === undefined ? {} : { isActive: input.isActive }) })
+      .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, id)));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "supplier",
+      entityId: id,
+      action: "update",
+      details: { name: data.name, ...(currency !== current.currency ? { currency: currency ?? "base" } : {}) },
+    });
+  });
   return getSupplier(db, companyId, id);
 }

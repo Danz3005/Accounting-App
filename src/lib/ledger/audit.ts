@@ -49,6 +49,8 @@ export const AUDIT_ENTITY_TYPES = [
   "bank_account",
   "bank_reconciliation",
   "bank_statement_import",
+  "exchange_rate",
+  "fx_revaluation",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -74,6 +76,8 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   bank_account: "Bank account",
   bank_reconciliation: "Bank reconciliation",
   bank_statement_import: "Statement import",
+  exchange_rate: "Exchange rate",
+  fx_revaluation: "Revaluation",
 };
 
 export async function writeAudit(
@@ -139,6 +143,10 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return `/inventory/transfers/${entityId}`;
     case "bank_account":
       return `/banking/${entityId}`;
+    case "exchange_rate":
+      return "/settings/currencies";
+    case "fx_revaluation":
+      return `/revaluations/${entityId}`;
     default:
       return null;
   }

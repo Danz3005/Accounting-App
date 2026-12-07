@@ -57,6 +57,14 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
 - [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
 
+### Multiple currencies
+- [x] Foreign currencies switched on per company, with a rate table you type in (Settings → Currencies).
+- [x] One currency per customer and supplier: their invoices, credit notes, bills, receipts and payments are in it, booked at the rate on the document.
+- [x] Realised exchange gains and losses posted exactly when a document is settled, credit is applied or refunded.
+- [x] Bank accounts kept in a foreign currency, imported and reconciled in that currency.
+- [x] Month-end revaluation of open receivables, payables and foreign bank balances (REV-0001…), with the next-day undo for receivables and payables.
+- [x] The ledger and every report stay in the base currency.
+
 ### Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only).
 - [x] Products & Services catalog for every company, with an item picker on invoice lines.
@@ -70,7 +78,6 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ### Not built yet
-- [ ] Multiple currencies (base currency only).
 - [ ] Bank feeds and other import formats (OFX, QIF); CSV import of anything but bank statements.
 
 ## Getting started
@@ -97,7 +104,7 @@ Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` 
 | `npm run db:generate` | New migration from changes in `src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations to `DB_NAME` |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company (run it daily from cron; an optional date argument replaces today) |
-| `npm run db:seed-demo -- <email>` | About six months of demo activity for that user's company in the dev DB, including a reconciled bank statement and one in progress (inventory must be on) |
+| `npm run db:seed-demo -- <email>` | About six months of demo activity for that user's company in the dev DB, including a reconciled bank statement and one in progress, and a euro customer, supplier and bank account with a month-end revaluation (inventory must be on) |
 | `npm run db:seed-e2e` | Demo user and company in the test DB, for the `web-e2e` dev server on port 3001 (credentials in `scripts/seed-e2e.ts`) |
 | `npm run user:reset-password` | Set a user's password from the terminal |
 | `npm run db:down` | Stop the database container (data is kept in the `ledger_dbdata` volume) |
@@ -242,6 +249,35 @@ Banking checks the books against the bank. Nothing here changes the ledger by it
 - Journal entries show **Reconciled** on cleared bank lines, and the dashboard says when statement rows are waiting for review.
 - Database triggers (`drizzle/0015_banking_triggers.sql`) enforce the same rules, even for raw SQL.
 
+## Multiple currencies
+
+A company keeps its books in one **base currency**. It can also invoice, be billed and hold bank accounts in other currencies. Nothing changes for a company that never adds one.
+
+- **The ledger stays in the base currency.** Debits and credits are always base amounts, so the trial balance, P&L, balance sheet and cash flow work as before. A foreign document keeps its own amounts, the **rate it was booked at** and its **base value**; changing the rate table later never changes a posted document.
+- **Currencies and rates** (Settings → Currencies): add the currencies you use, then type rates per currency and date. A rate is how many units of the base currency one unit of the foreign currency is worth, with up to 8 decimals. A document proposes the latest rate on or before its date; you can type another on the document.
+- **Exchange accounts:** *Exchange Gains and Losses* (4910, realised) and *Unrealised Exchange Gains and Losses* (4920) are created when the first currency is added, or pick your own on the same page.
+- **Customers and suppliers** each have one currency, chosen when they are created. It can't change once they have documents; create a second customer or supplier for another currency.
+- **Invoices, credit notes and bills** are in that currency, with the same rounding as always. Posting converts each revenue or expense account and the tax at the document's rate; a cent of rounding goes to the largest line, so the entry balances and the receivable or payable equals the base total exactly.
+  - A draft with no rate takes the rate table's when it is issued (this is how recurring drafts work).
+  - A credit note for an invoice uses that invoice's rate, so crediting an invoice makes no exchange difference.
+  - Catalog prices and the cost of goods sold stay in the base currency.
+- **Payments** go into (or out of) an account in the document's currency or in the base currency.
+  - Same currency: confirm the rate. Base-currency account: type the base amount that actually moved; the rate follows from it.
+  - The difference between what the money was worth and what the invoices or bills were booked at is the **realised exchange gain or loss**, posted in the payment's entry. Part payments take their share of the booked value and the last one takes what is left, so Accounts Receivable and Payable return to zero exactly.
+  - Unapplied customer credit stays in Accounts Receivable at the payment's own rate. Applying it later to an invoice booked at another rate posts only that difference; a refund posts the difference to the refund's rate.
+  - Voids are mirror reversals and never create an exchange difference.
+- **Stock receipts** from a foreign supplier have unit costs in their currency and are valued in base at the receipt's rate. They always go on Accounts Payable (they become a bill) and are paid with a supplier payment.
+- **Foreign bank accounts** (Banking → Add bank account → Currency): the ledger account must have no entries yet. Statements, matching and reconciliation are in the account's currency; every line on the account keeps the foreign amount next to its base value.
+  - *Add it to the books* on a statement row converts at the rate table's rate on the row's date.
+  - In a journal entry, a line on a foreign account has an extra *Amount in EUR* field. A transfer between currencies is one entry with both amounts.
+- **Revaluation** (Accounting → Revaluation → New), usually at month end: per currency it shows the foreign balance, the rate, the value in the books and the adjustment.
+  - Open receivables and payables are adjusted against the unrealised account on the date and **undone the next day**, so documents keep their booked rates and settlement gains stay exact.
+  - Foreign bank accounts are adjusted and not undone: the balance keeps its new value.
+  - Both dates need an open period. A revaluation is dated after the last one, and only the latest can be voided.
+- **Reports:** company-wide reports are in the base currency. Aged receivables and payables count foreign documents at their booked value, show the foreign balance beside it and show a revaluation as its own line on the day it applies; a customer's or supplier's own page is in their currency. CSV exports gain currency, rate and base amount columns.
+- **Limits:** every currency is rounded to 2 decimals. A payment's account is in the document's currency or the base currency, not a third one. A base-currency customer can't pay straight into a foreign account (record the receipt, then a transfer). Manual journal entries can't post foreign amounts to Accounts Receivable or Payable. Rates are typed in, never downloaded.
+- Database triggers (`drizzle/0017_currency_triggers.sql`) enforce the same rules, even for raw SQL.
+
 ## Products, services and inventory (optional)
 
 - **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
@@ -276,10 +312,11 @@ Banking checks the books against the bank. Nothing here changes the ledger by it
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001, 0004, 0006, 0008, 0011, 0013, 0015 = triggers, hand-written)
+drizzle/                  migrations (0001, 0004, 0006, 0008, 0011, 0013, 0015, 0017 = triggers, hand-written)
 src/lib/ledger/           ledger service: accounts, periods, entries, reports, statements (P&L, balance sheet), cash flow, audit log
 src/lib/invoicing/        customers, invoices, payments, credit notes, credits (apply, refund), recurring, pdf, email, aging
 src/lib/banking/          bank accounts, statement import (mapping, duplicates), matching, quick entry, reconciliation
+src/lib/currency/         currencies, rate table, conversion, settlement (realised differences), revaluation
 src/lib/mail.ts           SMTP transport (nodemailer)
 src/lib/catalog/          products & services
 src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
@@ -288,6 +325,6 @@ src/lib/auth/             users, passwords, sessions, memberships
 src/lib/money.ts          exact decimal helpers;  src/lib/csv.ts + exports.ts  CSV reading and export (route: src/app/(app)/export/[report])
 docs/                     guides (inventory.md)
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
-src/app/actions/          server actions (ledger.ts, invoicing.ts, credits.ts, purchasing.ts, banking.ts, inventory.ts, auth.ts; member.ts = asMember)
+src/app/actions/          server actions (ledger.ts, invoicing.ts, credits.ts, purchasing.ts, banking.ts, currency.ts, inventory.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
 ```

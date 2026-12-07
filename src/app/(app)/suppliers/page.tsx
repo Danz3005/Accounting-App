@@ -8,7 +8,7 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, tdRig
 export const metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, multiCurrency } = await ledgerContext();
   const [suppliers, unpaid] = await Promise.all([
     listSuppliers(db, companyId),
     listBills(db, companyId, { filter: "unpaid", today: todayIso(), limit: 100_000 }),
@@ -44,6 +44,7 @@ export default async function SuppliersPage() {
                 <th className={th}>Email</th>
                 <th className={th}>Phone</th>
                 <th className={th}>Terms</th>
+                {multiCurrency && <th className={th}>Currency</th>}
                 <th className={th}>Status</th>
                 <th className={thRight}>You owe</th>
               </tr>
@@ -59,6 +60,7 @@ export default async function SuppliersPage() {
                   <td className={`${td} text-slate-500`}>{s.email}</td>
                   <td className={`${td} text-slate-500`}>{s.phone}</td>
                   <td className={`${td} text-slate-500`}>{s.paymentTermsDays === 0 ? "On receipt" : `Net ${s.paymentTermsDays}`}</td>
+                  {multiCurrency && <td className={td}>{s.currency ?? company.baseCurrency}</td>}
                   <td className={td}>{s.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
                   <td className={tdRight}>
                     <Amount value={(owed.get(s.id) ?? money(0)).toFixed(4)} blankZero />

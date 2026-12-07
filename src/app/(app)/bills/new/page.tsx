@@ -8,8 +8,8 @@ import { billFormData } from "../form-data";
 export const metadata = { title: "New bill" };
 
 export default async function NewBillPage({ searchParams }: PageProps<"/bills/new">) {
-  const { db, companyId } = await ledgerContext();
-  const data = await billFormData(db, companyId);
+  const ctx = await ledgerContext();
+  const data = await billFormData(ctx);
   const requested = Number((await searchParams).supplier);
   const supplierId = data.suppliers.some((s) => s.id === requested) ? requested : null;
   const today = todayIso();

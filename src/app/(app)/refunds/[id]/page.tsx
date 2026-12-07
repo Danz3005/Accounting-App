@@ -3,10 +3,11 @@ import { ledgerContext } from "@/lib/context";
 import { getRefund, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, money } from "@/lib/money";
 import { voidRefundAction } from "@/app/actions/credits";
 import { VoidForm } from "@/components/void-form";
-import { Badge, Card, PageHeader } from "@/components/ui";
+import { Amount, Badge, Card, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Refund" };
 
@@ -27,7 +28,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             {r.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
           </span>
         }
-        subtitle={`${r.customerName} · ${company.baseCurrency} ${formatMoney(r.amount)}`}
+        subtitle={`${r.customerName} · ${r.currency ?? company.baseCurrency} ${formatMoney(r.amount)}`}
       />
 
       <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
@@ -74,7 +75,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-500">Amount refunded</dt>
             <dd className="mt-0.5 font-semibold tabular-nums">
-              {company.baseCurrency} {formatMoney(r.amount)}
+              {r.currency ?? company.baseCurrency} {formatMoney(r.amount)}
             </dd>
           </div>
           <div>
@@ -95,6 +96,27 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             </dd>
           </div>
         </dl>
+        {r.currency && (
+          <dl className="grid gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dd className="mt-0.5 tabular-nums">
+                1 {r.currency} = {formatRate(r.exchangeRate)} {company.baseCurrency}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Paid out in {company.baseCurrency}</dt>
+              <dd className="mt-0.5 tabular-nums">{formatMoney(r.baseAmount)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dd className="mt-0.5">
+                <Amount value={money(r.sourceBaseAmount).minus(r.baseAmount).toFixed(4)} />{" "}
+                <span className="text-xs text-slate-500">against the rate the credit was booked at</span>
+              </dd>
+            </div>
+          </dl>
+        )}
         {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
       </Card>
 

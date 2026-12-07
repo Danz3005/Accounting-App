@@ -4,7 +4,9 @@ import { useActionState, useId, useMemo, useState } from "react";
 import { saveEntryAction } from "@/app/actions/ledger";
 import type { AccountType } from "@/db/schema";
 import { formatMoney, isValidAmount, money, normalizeAmountText, sum } from "@/lib/money";
+import { formatRate, toBase } from "@/lib/currency/convert";
 import { FormError, submitWithoutReset } from "./action-form";
+import { tableRate, type FxData } from "./rate-field";
 import { btn, input, label } from "./ui";
 
 export interface AccountOption {
@@ -12,6 +14,8 @@ export interface AccountOption {
   code: string;
   name: string;
   type: AccountType;
+  /** A bank account kept in a foreign currency; null or absent = the base currency. */
+  currency?: string | null;
 }
 
 interface Line {
@@ -20,13 +24,15 @@ interface Line {
   debit: string;
   credit: string;
   memo: string;
+  /** Lines on a foreign-currency account: the amount in that currency. */
+  foreign: string;
 }
 
 export interface EntryFormInitial {
   date: string;
   description: string;
   reference: string;
-  lines: Array<{ accountId: number; debit: string; credit: string; memo: string }>;
+  lines: Array<{ accountId: number; debit: string; credit: string; memo: string; foreignAmount?: string | null }>;
 }
 
 const TYPE_ORDER: AccountType[] = ["asset", "liability", "equity", "income", "expense"];
@@ -39,7 +45,7 @@ const TYPE_LABEL: Record<AccountType, string> = {
 };
 
 let nextKey = 1;
-const blankLine = (): Line => ({ key: nextKey++, accountId: "", debit: "", credit: "", memo: "" });
+const blankLine = (): Line => ({ key: nextKey++, accountId: "", debit: "", credit: "", memo: "", foreign: "" });
 
 const isBlank = (l: Line) => !l.accountId && !l.debit.trim() && !l.credit.trim() && !l.memo.trim();
 const amountOk = (s: string) => s.trim() === "" || isValidAmount(s);
@@ -56,11 +62,14 @@ export function JournalEntryForm({
   entryId = null,
   initial,
   defaultDate,
+  fx,
 }: {
   accounts: AccountOption[];
   entryId?: number | null;
   initial?: EntryFormInitial;
   defaultDate: string;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const formId = useId();
   const [state, action, pending] = useActionState(saveEntryAction.bind(null, entryId), null);
@@ -75,6 +84,7 @@ export function JournalEntryForm({
           debit: editable(l.debit),
           credit: editable(l.credit),
           memo: l.memo,
+          foreign: l.foreignAmount ? editable(l.foreignAmount) : "",
         }))
       : [blankLine(), blankLine()],
   );
@@ -90,10 +100,15 @@ export function JournalEntryForm({
   const totalCredit = sum(sent.map(({ l }) => amountOf(l.credit)));
   const difference = totalDebit.minus(totalCredit);
 
+  /** The currency of the line's account, when it is kept in a foreign currency. */
+  const currencyOf = (l: Line) => accounts.find((a) => String(a.id) === l.accountId)?.currency ?? null;
+
   const rowProblems = lines.map((l) => {
     if (isBlank(l)) return null;
     if (!amountOk(l.debit) || !amountOk(l.credit)) return "Invalid amount";
     if (!l.accountId) return "Choose an account";
+    const currency = currencyOf(l);
+    if (currency && (!isValidAmount(l.foreign) || !amountOf(l.foreign).gt(0))) return `Enter the amount in ${currency}`;
     const d = amountOf(l.debit);
     const c = amountOf(l.credit);
     if (d.gt(0) && c.gt(0)) return "Debit or credit, not both";
@@ -121,6 +136,8 @@ export function JournalEntryForm({
       debit: l.debit,
       credit: l.credit,
       memo: l.memo,
+      // Only lines on a foreign-currency account carry one; the server takes the currency from the account.
+      foreignAmount: currencyOf(l) ? l.foreign : null,
     })),
   });
 
@@ -135,6 +152,21 @@ export function JournalEntryForm({
         return next;
       }),
     );
+  }
+
+  /**
+   * A line on a foreign-currency account: typing the foreign amount proposes
+   * its base value at the rate table's rate, on the side already in use
+   * (debit when the line is still empty). Typed base amounts are kept.
+   */
+  function changeForeign(l: Line, text: string) {
+    const rate = tableRate(fx, currencyOf(l), date);
+    const patch: Partial<Line> = { foreign: text };
+    const proposedBefore = rate && isValidAmount(l.foreign) && amountOf(l.foreign).gt(0) ? toBase(amountOf(l.foreign), rate).toFixed(2) : null;
+    const side = amountOf(l.credit).gt(0) ? "credit" : "debit";
+    const untouched = l[side].trim() === "" || l[side] === proposedBefore;
+    if (rate && untouched && isValidAmount(text) && amountOf(text).gt(0)) patch[side] = toBase(amountOf(text), rate).toFixed(2);
+    setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, ...patch } : x)));
   }
 
   /** Puts the amount that balances the entry on this line. */
@@ -225,6 +257,7 @@ export function JournalEntryForm({
                       ))}
                     </select>
                     {problem && <p className="mt-1 text-xs text-red-700">{problem}</p>}
+                    <ForeignAmount line={l} index={i} currency={currencyOf(l)} fx={fx} date={date} onChange={(t) => changeForeign(l, t)} />
                   </td>
                   <td className="px-3 py-2">
                     <input
@@ -312,5 +345,54 @@ export function JournalEntryForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * Under the account of a line on a foreign-currency account: the amount in
+ * that currency, and the rate the two amounts on the line imply.
+ */
+function ForeignAmount({
+  line,
+  index,
+  currency,
+  fx,
+  date,
+  onChange,
+}: {
+  line: Line;
+  index: number;
+  currency: string | null;
+  fx: FxData | undefined;
+  date: string;
+  onChange: (text: string) => void;
+}) {
+  if (!currency) return null;
+  const foreign = isValidAmount(line.foreign) ? amountOf(line.foreign) : null;
+  const base = amountOf(line.debit).plus(amountOf(line.credit));
+  const rate = tableRate(fx, currency, date);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <label className={`${label} mb-0`} htmlFor={`fx-${line.key}`}>
+        Amount in {currency}
+      </label>
+      <input
+        id={`fx-${line.key}`}
+        aria-label={`Line ${index + 1} amount in ${currency}`}
+        inputMode="decimal"
+        autoComplete="off"
+        value={line.foreign}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="0.00"
+        className={`${input} w-36 text-right tabular-nums ${line.foreign.trim() !== "" && !foreign ? "border-red-400" : ""}`}
+      />
+      <span className="text-xs text-slate-500">
+        {foreign && foreign.gt(0) && base.gt(0)
+          ? `1 ${currency} = ${formatRate(base.div(foreign).toDecimalPlaces(8).toFixed(8))} ${fx?.base ?? ""}`
+          : rate
+            ? `Rate table: ${formatRate(rate)}. The debit or credit is its value in ${fx?.base ?? "the base currency"}.`
+            : `The debit or credit is its value in ${fx?.base ?? "the base currency"}.`}
+      </span>
+    </div>
   );
 }
