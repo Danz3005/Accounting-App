@@ -39,7 +39,7 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
   return (
     <>
       <PageHeader back={{ href: "/items", label: "Products & Services" }} title={item.name} subtitle={item.sku ?? undefined} />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,42rem)_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]">
         <ItemForm
           itemId={item.id}
           revenueAccounts={revenueAccounts}

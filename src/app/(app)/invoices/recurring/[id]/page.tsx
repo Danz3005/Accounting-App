@@ -80,9 +80,9 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
-          <dl className="grid gap-4 border-b border-slate-200 p-4 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-4 border-b border-slate-200 p-4 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-xs uppercase tracking-wide text-slate-500">Customer</dt>
               <dd className="mt-0.5">

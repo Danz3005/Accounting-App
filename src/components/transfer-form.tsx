@@ -69,7 +69,7 @@ export function TransferForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         {locationSelect(`${formId}-from`, fromId, setFromId, "From")}
         {locationSelect(`${formId}-to`, toId, setToId, "To")}
         <div className="sm:col-span-2">

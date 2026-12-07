@@ -120,7 +120,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             </span>
           </div>
         )}
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">From</div>
             <Link href={`/suppliers/${bill.supplier.id}`} className="mt-1 block font-medium text-slate-900 hover:underline">

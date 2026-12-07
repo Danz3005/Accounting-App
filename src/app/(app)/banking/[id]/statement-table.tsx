@@ -181,7 +181,7 @@ function ResolvePanel({
   const prefill = `statementLine=${row.id}`;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <form action={matchAction} className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
         <p className="text-sm font-medium text-slate-900">It is already in the books</p>
         {row.candidates.length === 0 ? (

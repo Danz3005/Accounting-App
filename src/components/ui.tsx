@@ -4,11 +4,11 @@ import { formatMoney, money } from "@/lib/money";
 
 export const btn = {
   primary:
-    "inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300",
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300",
   secondary:
-    "inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50",
   danger:
-    "inline-flex items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
   ghost: "inline-flex items-center gap-1 rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900",
 };
 
@@ -47,7 +47,8 @@ export function PageHeader({
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;
+  // A table wider than the card scrolls inside it, so the page itself never scrolls sideways.
+  return <div className={`overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;
 }
 
 export function Badge({
@@ -160,7 +161,7 @@ export function Amount({
   const text = formatMoney(value, { blankZero });
   const negative = text.startsWith("-");
   return (
-    <span className={`tabular-nums ${negative ? "text-red-700" : ""} ${className}`}>
+    <span className={`whitespace-nowrap tabular-nums ${negative ? "text-red-700" : ""} ${className}`}>
       {currency && text !== "" && <span className="mr-1 text-xs font-normal text-slate-500">{currency}</span>}
       {negative ? `(${text.slice(1)})` : text}
     </span>

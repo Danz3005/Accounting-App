@@ -19,7 +19,7 @@ export function StartForm({
   return (
     <form action={action} className="max-w-2xl space-y-4">
       <FormError state={state} />
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="rec-date">Statement end date</label>
           <input

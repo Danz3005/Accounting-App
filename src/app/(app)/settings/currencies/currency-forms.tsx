@@ -116,7 +116,7 @@ export function FxAccountsForm({
   return (
     <form action={action} className="max-w-2xl space-y-4">
       <FormError state={state} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <AccountSelect
           name="fxGainLossAccountId"
           title="Exchange gains and losses"

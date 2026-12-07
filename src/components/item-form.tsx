@@ -46,7 +46,7 @@ export function ItemForm({
           Saved.
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="sm:col-span-2">
           <label className={label} htmlFor="name">Name</label>
           <input id="name" name="name" required maxLength={200} defaultValue={str("name")} className={input} />
@@ -60,7 +60,7 @@ export function ItemForm({
         <label className={label} htmlFor="description">Description</label>
         <input id="description" name="description" maxLength={500} defaultValue={str("description")} className={input} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
           <label className={label} htmlFor="salePrice">Sale price</label>
           <input id="salePrice" name="salePrice" inputMode="decimal" defaultValue={str("salePrice")} placeholder="0.00" className={`${input} text-right`} />

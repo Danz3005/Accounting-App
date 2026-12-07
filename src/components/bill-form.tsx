@@ -192,7 +192,7 @@ export function BillForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-3">
           <label className={label} htmlFor={`${formId}-supplier`}>Supplier</label>
           <select
@@ -367,7 +367,7 @@ export function BillForm({
         </div>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[minmax(0,1fr)_18rem]">
         <div>
           <label className={label} htmlFor={`${formId}-notes`}>Notes</label>
           <textarea

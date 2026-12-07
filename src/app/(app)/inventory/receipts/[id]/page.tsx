@@ -93,7 +93,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
       )}
 
       <Card className="mb-6">
-        <dl className="grid gap-4 p-4 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-500">Date received</dt>
             <dd className="mt-0.5">{formatDate(r.receiptDate)}</dd>

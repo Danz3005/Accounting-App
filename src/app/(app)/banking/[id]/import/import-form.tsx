@@ -145,7 +145,7 @@ export function ImportForm({ bankAccountId, savedMapping }: { bankAccountId: num
                 first row holds column names
               </label>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {columnSelect("map-date", "Date", mapping.dateColumn, (v) => change({ dateColumn: v ?? 0 }))}
               <div>
                 <label className={label} htmlFor="map-date-format">Date format</label>
@@ -165,7 +165,7 @@ export function ImportForm({ bankAccountId, savedMapping }: { bankAccountId: num
               {columnSelect("map-description", "Description", mapping.descriptionColumn, (v) => change({ descriptionColumn: v ?? 0 }))}
               {columnSelect("map-reference", "Reference", mapping.referenceColumn, (v) => change({ referenceColumn: v }), true)}
             </div>
-            <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className={label} htmlFor="map-mode">Amounts are in</label>
                 <select

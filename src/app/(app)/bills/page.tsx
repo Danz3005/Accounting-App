@@ -81,7 +81,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {FILTERS.map((f) => (
             <Link
               key={f.key}

@@ -99,7 +99,7 @@ export function Workspace({
 
   return (
     <div className="space-y-6">
-      <div className="sticky top-0 z-10 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-5">
+      <div className="sticky top-0 z-10 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-5">
         <Figure label="Opening balance" value={openingBalance} />
         <Figure label={`Ticked in (${lines.filter((l) => isCleared(l) && money(l.moneyIn).gt(0)).length})`} value={totals.moneyIn.toFixed(4)} />
         <Figure label={`Ticked out (${lines.filter((l) => isCleared(l) && money(l.moneyOut).gt(0)).length})`} value={totals.moneyOut.toFixed(4)} />
@@ -152,7 +152,7 @@ export function Workspace({
             </MessageButton>
           )}
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {(["all", "unticked"] as const).map((k) => (
             <button
               key={k}
@@ -233,7 +233,7 @@ export function Workspace({
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <StatementDetails reconciliationId={reconciliationId} closingBalance={closingBalance} notes={notes} />
         <Card className="space-y-3 p-4">
           <h2 className="text-sm font-semibold text-slate-900">Finish</h2>
@@ -293,7 +293,7 @@ function StatementDetails({
       <form action={action} className="space-y-3">
         <h2 className="text-sm font-semibold text-slate-900">Statement</h2>
         <FormError state={state} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={label} htmlFor="rec-closing">Closing balance</label>
             <input

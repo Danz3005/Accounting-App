@@ -51,7 +51,7 @@ export function SupplierForm({
         <label className={label} htmlFor="name">Name</label>
         <input id="name" name="name" required maxLength={200} defaultValue={v.name ?? ""} className={input} autoFocus />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="email">Email</label>
           <input id="email" name="email" type="email" maxLength={254} defaultValue={v.email ?? ""} className={input} />
@@ -65,7 +65,7 @@ export function SupplierForm({
         <label className={label} htmlFor="address">Address</label>
         <textarea id="address" name="address" rows={3} maxLength={1000} defaultValue={v.address ?? ""} className={input} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="taxId">Tax ID</label>
           <input id="taxId" name="taxId" maxLength={50} defaultValue={v.taxId ?? ""} className={input} />

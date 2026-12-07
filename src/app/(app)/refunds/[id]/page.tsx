@@ -55,7 +55,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
       </div>
 
       <Card>
-        <dl className="grid gap-4 p-4 text-sm sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-500">Customer</dt>
             <dd className="mt-0.5">
@@ -97,7 +97,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
           </div>
         </dl>
         {r.currency && (
-          <dl className="grid gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">

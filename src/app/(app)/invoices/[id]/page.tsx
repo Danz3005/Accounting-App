@@ -232,7 +232,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           </div>
         </div>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Bill to</div>
             <div className="mt-1 font-medium text-slate-900">{inv.customer.name}</div>

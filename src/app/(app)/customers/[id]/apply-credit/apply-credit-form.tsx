@@ -92,7 +92,7 @@ export function ApplyCreditForm({
       <input type="hidden" name="source" value={source.key} />
       <FormError state={state} />
 
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-4">
           <label className={label} htmlFor="credit-source">Credit to use</label>
           <select

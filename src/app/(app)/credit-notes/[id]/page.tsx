@@ -155,7 +155,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
             {cn.creditNoteNumber && <div className="mt-1 text-sm font-medium text-slate-700">{cn.label}</div>}
           </div>
         </div>
-        <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Customer</div>
             <div className="mt-1 font-medium text-slate-900">
