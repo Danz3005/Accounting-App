@@ -117,8 +117,8 @@ export async function addOwner(db: Executor, companyId: number, userId: number):
 }
 
 /**
- * Bootstrap for books created before anyone could sign in (e.g. by the seed
- * script): makes the user owner of every company that has no members yet.
+ * Bootstrap for books created before anyone could sign in (outside the app,
+ * e.g. by a script): makes the user owner of every company with no members.
  * Called only for the first account registered on the installation.
  */
 export async function claimUnownedCompanies(db: Executor, userId: number): Promise<number[]> {

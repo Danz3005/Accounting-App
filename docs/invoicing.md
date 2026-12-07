@@ -1,0 +1,68 @@
+# Invoicing and getting paid
+
+Customers, invoices, payments, customer credit, credit notes, recurring invoices and email.
+
+**Code:** `src/lib/invoicing`, `src/lib/mail.ts`
+
+[← Back to the README](../README.md) · [All guides](../README.md#guides)
+
+## Invoices
+
+- **Customers** hold name, email, phone, billing address and tax ID. Inactive customers keep their invoices but can't be invoiced.
+- **Drafts** can be saved, edited and deleted freely. They have no number and post nothing.
+- **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
+- **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
+- **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
+- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view and a PDF download.
+- **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
+- **Settings:** also the default deposit account for payments (1020 Bank Account for new companies).
+
+## Customer payments
+
+- **Recording** a payment (Payments → Record payment, or from an invoice or customer page) picks the customer, date, deposit account (cash or bank), method and reference, then applies amounts to their open invoices. It gets the next gapless number (PAY-0001, ...) and posts **Dr deposit account / Cr Accounts Receivable** at once, in an open period.
+- **Amount received.** By default it is the sum applied to invoices. Enter more and the rest is kept as **customer credit**; enter an amount with nothing applied to record a deposit. Partial payments are fine; applying more than an invoice's balance is refused.
+- **Derived status.** Invoices are never modified: the amount settled is the sum of posted payments and issued credit notes applied to them, so an invoice shows **Paid**, **Partially paid** or **Overdue** (balance owing past the due date). Outstanding and overdue totals are balances actually owed.
+- **Corrections.** Payments can't be edited or deleted. **Voiding** posts a reversing entry and the invoices are owed again; a payment with refunds can't be voided until its refunds are. An invoice with payments can't be voided until its payments are.
+- **Reconciliation.** Accounts Receivable stays a normal account (manual entries allowed); the dashboard compares its balance with unpaid invoices less unused credit and flags a difference.
+- Database triggers (`drizzle/0008_payment_triggers.sql`, `drizzle/0013_credit_triggers.sql`) enforce the same rules, even for raw SQL.
+
+## Customer credit and refunds
+
+- **Where credit comes from:** the part of a payment not applied to invoices (deposits, overpayments), and the part of an issued credit note not used on its invoice.
+- **It stays in Accounts Receivable.** A customer with credit simply has a credit balance there; there is no separate deposits account.
+- **Applying credit** (Apply credit on the payment, credit note, invoice or customer page) chooses a date and amounts for the customer's open invoices.
+  - It posts **nothing**: the credit and the invoice are both in Accounts Receivable. It records which invoices were settled, and from when.
+  - The date must be on or after both the credit's date and the invoice's, in an open period.
+- **Refunds** (Refund on the payment or credit note) pay unused credit back: gapless number (RFD-0001, ...), **Dr Accounts Receivable / Cr cash or bank**, never more than what is unused. Void to correct.
+- A source's unused credit = its amount − what was applied − posted refunds.
+
+## Credit notes
+
+- **A credit note is the opposite of an invoice.** Drafts post nothing. **Issuing** assigns the next gapless number (CN-0001, ...) and posts **Dr revenue (per line account) / Dr Taxes Payable / Cr Accounts Receivable** in an open period. Issued credit notes are frozen; **void** to cancel.
+- **From an invoice** (Credit note on an issued invoice): the invoice's lines are copied; keep what you are crediting.
+  - The credit notes on one invoice can't add up to more than its total, and can't be dated before it.
+  - On issue the credit note settles the invoice's balance. If the invoice was already paid, the rest becomes customer credit.
+  - An invoice with issued credit notes can't be voided.
+- **Returns** (inventory on): tick **Return** on a stocked line and choose where the goods go.
+  - Only what was sold on that invoice, less what was already returned.
+  - They come back at the cost they left at (the invoice's cost × quantity returned / quantity sold), posted as **Dr Inventory / Cr Cost of goods sold** in the same entry.
+- **Standalone** credit notes (no invoice) become customer credit in full.
+- **Voiding** posts the reversal and the invoices it settled are owed again. It is refused while the credit note has refunds, or if returned goods have moved since.
+- Database triggers (`drizzle/0013_credit_triggers.sql`) enforce the same rules, even for raw SQL.
+
+## Recurring invoices
+
+- **A schedule** (Sales → Recurring Invoices) has a customer, lines, a start date, how often (every N weeks, months, quarters or years), an optional end date and payment terms.
+- **Dates are counted from the start**, so monthly from 31 January gives 28 February, then 31 March.
+- **Creating due invoices** makes one **draft** per date up to today, at most 24 per schedule at a time, and never the same date twice. You review and issue each draft; nothing is posted before that.
+  - From the **Create due invoices** button (the dashboard shows when schedules are due), or `npm run recurring` from cron for every company.
+  - A schedule that can't run (inactive customer or account) is reported and stays due; the others still run.
+- **Pause** stops a schedule; resuming skips the dates missed meanwhile. A schedule finishes after its end date.
+- Start date and frequency are fixed once a schedule has created invoices; everything else can be edited and applies from the next run. A schedule that created invoices can't be deleted.
+
+## Email and PDF
+
+- **Download PDF** on an invoice or credit note gives the document as a PDF (`/invoices/<id>/pdf`); access is checked like any page.
+- **Email** on an issued invoice or credit note sends it with the PDF attached: up to 5 addresses (the customer's email by default), a subject and a message you can edit. Replies go to the user who sent it.
+- **Every attempt is logged** on the document (sent or failed, with the error) and in the audit log.
+- **Setup** in `.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for port 465), `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` (for example `"Acme Billing <billing@acme.example>"`). Without `SMTP_HOST` and `MAIL_FROM` the Email button explains that email isn't set up.
