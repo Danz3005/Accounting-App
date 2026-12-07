@@ -10,6 +10,7 @@ export type LedgerErrorCode =
   | "FEATURE_DISABLED"
   | "INSUFFICIENT_STOCK"
   | "OVERPAYMENT"
+  | "EMAIL_FAILED"
   | "DB_RULE";
 
 /** An expected business-rule failure. Its message is safe to show to users. */

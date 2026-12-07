@@ -38,3 +38,18 @@ export function addDays(iso: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * iso plus a number of months, keeping the day of month of `anchorDay`
+ * (default: iso's own day) but clamped to the month's last day, so
+ * 31 Jan + 1 month = 28/29 Feb and 31 Jan + 2 months = 31 Mar.
+ */
+export function addMonths(iso: string, months: number, anchorDay?: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const year = Math.floor(total / 12);
+  const month1 = (total % 12) + 1;
+  const last = Number(lastDayOfMonth(year, month1).slice(8, 10));
+  const day = Math.min(anchorDay ?? d, last);
+  return `${year}-${String(month1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}

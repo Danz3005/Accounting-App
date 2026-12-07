@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import type Decimal from "decimal.js";
 import type { Tx } from "@/db";
 import { items, itemStock, stockMoves, type Item, type StockMoveKind } from "@/db/schema";
@@ -18,6 +18,7 @@ export interface MoveInput {
   invoiceId?: number;
   adjustmentId?: number;
   transferId?: number;
+  creditNoteId?: number;
   journalEntryId?: number | null;
 }
 
@@ -37,6 +38,7 @@ export async function insertMoves(tx: Tx, companyId: number, date: string, moves
       invoiceId: m.invoiceId ?? null,
       adjustmentId: m.adjustmentId ?? null,
       transferId: m.transferId ?? null,
+      creditNoteId: m.creditNoteId ?? null,
       journalEntryId: m.journalEntryId ?? null,
       createdBy: currentActor()?.userId ?? null,
     })),
@@ -101,6 +103,27 @@ export class StockLedger {
     this.qty.set(itemId, this.onHand(itemId).plus(quantity));
     this.value.set(itemId, this.valueOf(itemId).plus(value));
   }
+}
+
+/**
+ * A document's stock can be taken back out at exactly the value it came in
+ * at only while none of its items has moved since (otherwise the averages
+ * would no longer be exact). Refuses if any item has a later move.
+ */
+export async function assertUntouchedSince(
+  tx: Tx,
+  own: Array<{ id: number; itemId: number }>,
+  message: (itemName: string) => string,
+) {
+  if (own.length === 0) return;
+  const lastOwn = Math.max(...own.map((m) => m.id));
+  const [later] = await tx
+    .select({ name: items.name })
+    .from(stockMoves)
+    .innerJoin(items, eq(items.id, stockMoves.itemId))
+    .where(and(inArray(stockMoves.itemId, [...new Set(own.map((m) => m.itemId))]), gt(stockMoves.id, lastOwn)))
+    .limit(1);
+  if (later) throw new LedgerError("VALIDATION", message(later.name));
 }
 
 /** Stock documents need an open fiscal period, even those that post no journal entry. */

@@ -7,7 +7,10 @@ import { money } from "@/lib/money";
 import { inventoryValuation } from "@/lib/inventory/reports";
 import { listLocations } from "@/lib/inventory/locations";
 import { AGING_BUCKET_LABELS, agedReceivables } from "@/lib/invoicing/aging";
+import { listCreditNotes, type CreditNoteFilter } from "@/lib/invoicing/credit-notes";
+import { listRefunds } from "@/lib/invoicing/credits";
 import { listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
+import { listRecurring } from "@/lib/invoicing/recurring";
 import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import {
   ACCOUNT_TYPE_LABELS,
@@ -156,8 +159,10 @@ const EXPORTS: Record<string, Exporter> = {
     return {
       name: `aged-receivables-${asOf}`,
       headers: ["Customer", "Invoice", "Issue date", "Due date", "Days past due", "Age", "Total", "Paid", "Balance"],
-      rows: ar.customers.flatMap((c) =>
-        c.invoices.map((i) => [
+      // Unused credit is one negative row per customer, so the Balance column
+      // adds up to Accounts Receivable.
+      rows: ar.customers.flatMap((c) => [
+        ...c.invoices.map((i) => [
           c.name,
           i.label,
           i.issueDate,
@@ -168,7 +173,10 @@ const EXPORTS: Record<string, Exporter> = {
           csvMoney(i.paid),
           csvMoney(i.balance),
         ]),
-      ),
+        ...(money(c.credit).isZero()
+          ? []
+          : [[c.name, "Unused credit", "", "", "", "Credit", "", "", csvMoney(money(c.credit).neg().toFixed(4))]]),
+      ]),
     };
   },
 
@@ -269,8 +277,78 @@ const EXPORTS: Record<string, Exporter> = {
     const list = await listPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "payments",
-      headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount"],
-      rows: list.map((p) => [p.label, p.status, p.paymentDate, p.customerName, PAYMENT_METHOD_LABELS[p.method], p.reference, csvMoney(p.amount)]),
+      headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount", "Unused credit"],
+      rows: list.map((p) => [
+        p.label,
+        p.status,
+        p.paymentDate,
+        p.customerName,
+        PAYMENT_METHOD_LABELS[p.method],
+        p.reference,
+        csvMoney(p.amount),
+        csvMoney(p.status === "posted" ? p.unused : "0"),
+      ]),
+    };
+  },
+
+  "credit-notes": async ({ db, companyId, params }) => {
+    const status = (params.get("status") ?? "all") as CreditNoteFilter;
+    const allowed = ["all", "draft", "issued", "void", "unused"];
+    const list = await listCreditNotes(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      limit: 100_000,
+    });
+    return {
+      name: "credit-notes",
+      headers: ["Credit note", "Status", "Customer", "Date", "Invoice", "Reference", "Total", "Unused"],
+      rows: list.map((c) => [
+        c.label,
+        c.status,
+        c.customerName,
+        c.issueDate,
+        c.invoiceLabel,
+        c.reference,
+        csvMoney(c.total),
+        csvMoney(c.unused),
+      ]),
+    };
+  },
+
+  refunds: async ({ db, companyId, params }) => {
+    const list = await listRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    return {
+      name: "refunds",
+      headers: ["Refund", "Status", "Date", "Customer", "Credit from", "Method", "Reference", "Amount"],
+      rows: list.map((r) => [
+        r.label,
+        r.status,
+        r.refundDate,
+        r.customerName,
+        r.sourceLabel,
+        PAYMENT_METHOD_LABELS[r.method],
+        r.reference,
+        csvMoney(r.amount),
+      ]),
+    };
+  },
+
+  "recurring-invoices": async ({ db, companyId }) => {
+    const list = await listRecurring(db, companyId);
+    return {
+      name: "recurring-invoices",
+      headers: ["Schedule", "Customer", "Repeats", "Start date", "End date", "Next invoice", "Status", "Invoices created", "Each invoice"],
+      rows: list.map((s) => [
+        s.name,
+        s.customerName,
+        s.describe,
+        s.startDate,
+        s.endDate,
+        s.nextDate,
+        s.status,
+        s.invoicesCreated,
+        csvMoney(s.total),
+      ]),
     };
   },
 

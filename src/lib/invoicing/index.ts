@@ -4,3 +4,8 @@ export * from "./invoices";
 export * from "./settings";
 export * from "./payments";
 export * from "./aging";
+export * from "./credit-notes";
+export * from "./credits";
+export * from "./recurring";
+export * from "./email";
+export * from "./pdf";

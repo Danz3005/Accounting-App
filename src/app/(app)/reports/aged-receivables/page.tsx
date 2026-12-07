@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { AGING_BUCKET_LABELS, AGING_BUCKETS, agedReceivables } from "@/lib/invoicing";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
+import { money } from "@/lib/money";
 import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Aged receivables" };
@@ -12,7 +13,7 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
   const asOf = typeof sp.asOf === "string" && isIsoDate(sp.asOf) ? sp.asOf : todayIso();
   const detail = sp.detail === "1";
   const ar = await agedReceivables(db, companyId, { asOf });
-  const cols = AGING_BUCKETS.length + 2;
+  const cols = AGING_BUCKETS.length + 3;
 
   return (
     <>
@@ -58,6 +59,9 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                     {AGING_BUCKET_LABELS[b]}
                   </th>
                 ))}
+                <th className={thRight} title="Payments and credit notes not yet applied to an invoice">
+                  Credit
+                </th>
                 <th className={thRight}>Total</th>
               </tr>
             </thead>
@@ -77,6 +81,9 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                       <Amount value={c.buckets[b]} blankZero />
                     </td>
                   ))}
+                  <td className={tdRight}>
+                    {!money(c.credit).isZero() && <Amount value={money(c.credit).neg().toFixed(4)} />}
+                  </td>
                   <td className={`${tdRight} font-medium`}>
                     <Amount value={c.total} />
                   </td>
@@ -99,6 +106,7 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                         </td>
                       ))}
                       <td className={tdRight} />
+                      <td className={tdRight} />
                     </tr>
                   ))}
               </tbody>
@@ -111,6 +119,9 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                     <Amount value={ar.totals[b]} />
                   </td>
                 ))}
+                <td className={tdRight}>
+                  {!money(ar.credit).isZero() && <Amount value={money(ar.credit).neg().toFixed(4)} />}
+                </td>
                 <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
                   <Amount value={ar.total} />
                 </td>
@@ -118,8 +129,8 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
               {!ar.matches && (
                 <tr className="text-xs font-normal text-slate-500">
                   <td className={td} colSpan={cols}>
-                    The ledger&apos;s Accounts Receivable differs from unpaid invoices, usually because of a manual
-                    journal entry to that account.
+                    The ledger&apos;s Accounts Receivable differs from unpaid invoices less customer credit, usually
+                    because of a manual journal entry to that account.
                   </td>
                 </tr>
               )}

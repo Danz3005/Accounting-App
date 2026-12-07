@@ -135,6 +135,22 @@ The invoice page then shows the cost and the gross margin.
 
 **Voiding** the invoice reverses that whole entry and returns the goods to the same location at **exactly the cost they left at** (a `sale_void` move), so the reversal and the stock agree to the cent. Voiding an invoice that sold stock needs the inventory module to be on.
 
+## Returns on credit notes
+
+A customer who sends goods back gets a **credit note** for the invoice (Credit note on the invoice page). Tick **Return** on each stocked line that comes back and choose the **Return to** location; it defaults to where the goods shipped from, and can be another one.
+
+When the credit note is issued, in the same transaction and the same journal entry as the credit itself:
+
+1. Each returned line must be an item that was **sold on that invoice**, and the quantity can't be more than was sold less what earlier credit notes already returned.
+2. The goods come back at **the cost they left at**: the invoice's cost for that item × quantity returned / quantity sold, rounded half up to cents. The last unit returned takes whatever is left, so returning everything brings back exactly the cost that went out.
+3. Each line is recorded as a `return` move with the credit note's id, and the entry gets **Dr Inventory / Cr Cost of goods sold**.
+
+A line without the tick credits the price only: nothing comes back into stock (a discount, or goods written off at the customer).
+
+Returns change the item's average cost like any other stock coming in, since the goods return at their old cost, not today's average.
+
+**Voiding** the credit note takes the returned goods back out at the same value (a `return_void` move). Like voiding a receipt, that is allowed only while the item hasn't moved since the return; after that, correct it with a new invoice or an adjustment. An invoice with issued credit notes can't be voided, so stock never comes back twice.
+
 ## Weighted-average costing
 
 All in `src/lib/inventory/costing.ts`, as pure functions:
@@ -202,9 +218,10 @@ src/lib/inventory/
   reports.ts       valuation, item movements, dashboard summary
 src/lib/purchasing/bills.ts          bills for receipts on Accounts Payable
 src/lib/invoicing/invoices.ts        stocked invoice lines: COGS on issue, stock back on void
+src/lib/invoicing/credit-notes.ts    returns to stock on credit notes
 src/app/(app)/inventory/             pages (each uses inventoryContext(): 404 when the module is off)
 src/app/actions/inventory.ts         server actions
-drizzle/0006_inventory_triggers.sql  database guards
+drizzle/0006_inventory_triggers.sql  database guards (0013_credit_triggers.sql for returns)
 tests/                               service and raw-SQL guard tests
 ```
 

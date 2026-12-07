@@ -26,9 +26,13 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Issuing posts Dr Accounts Receivable / Cr revenue per line / Cr sales tax.
 - [x] Per-line tax, totals rounded half up to cents, print/PDF view.
 - [x] Invoice list with status filters (incl. unpaid / paid), search, balance column, and outstanding and overdue totals.
-- [x] Customer payments (PAY-0001…): apply one payment across several invoices, partial payments, no overpayment; posts Dr bank / Cr Accounts Receivable; void to correct.
-- [x] Paid / Partially paid status, balance due and payment history on invoices; open balance on customers.
-- [x] Dashboard check that Accounts Receivable matches unpaid invoices.
+- [x] Customer payments (PAY-0001…): apply one payment across several invoices, partial payments; posts Dr bank / Cr Accounts Receivable; void to correct.
+- [x] Customer credit: deposits and overpayments stay as credit, to apply to invoices later or refund (RFD-0001…).
+- [x] Credit notes (CN-0001…) go draft → issued → void: credit part or all of an invoice, return goods to stock at the cost they left at, or give standalone credit.
+- [x] Recurring invoices: weekly, monthly, quarterly or yearly schedules that create draft invoices to review.
+- [x] Invoices and credit notes as PDF, emailed over SMTP with the PDF attached and a log of every send.
+- [x] Paid / Partially paid status, balance due and payment and credit history on invoices; open balance and credit on customers.
+- [x] Dashboard check that Accounts Receivable matches unpaid invoices less customer credit.
 - [x] Invoice settings: receivable, sales tax and default deposit accounts.
 
 ### Purchases
@@ -60,7 +64,6 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
 ### Not built yet
 - [ ] Cash flow statement.
-- [ ] Credit notes, unapplied payments / customer credit, recurring invoices, emailing invoices.
 - [ ] Bank accounts and bank reconciliation.
 - [ ] Multiple currencies (base currency only).
 - [ ] CSV import.
@@ -70,13 +73,15 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 ```bash
 cp .env.example .env      # then set passwords
 npm install
-npm run db:up             # MariaDB in Docker (creates accounting + accounting_test)
+npm run db:up             # MariaDB and Mailpit in Docker (creates accounting + accounting_test)
 npm run db:migrate        # tables + integrity triggers
 npm run db:seed           # "My Company", starter chart of accounts, fiscal periods
 npm run dev               # http://localhost:3000
 ```
 
 Open the app and **register**. The first account on a fresh installation becomes owner of the seeded company. If you skipped the seed, you'll be asked to set up a company instead.
+
+Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` starts: it catches every message the app sends and shows it at http://127.0.0.1:8025, so nothing leaves your machine. See [Email and PDF](#email-and-pdf) for a real mail server.
 
 ## Scripts
 
@@ -86,6 +91,7 @@ Open the app and **register**. The first account on a fresh installation becomes
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | New migration from changes in `src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations to `DB_NAME` |
+| `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company (run it daily from cron; an optional date argument replaces today) |
 | `npm run db:seed-e2e` | Demo user and company in the test DB, for the `web-e2e` dev server on port 3001 (credentials in `scripts/seed-e2e.ts`) |
 | `npm run user:reset-password` | Set a user's password from the terminal |
 | `npm run db:down` | Stop the database container (data is kept in the `ledger_dbdata` volume) |
@@ -109,7 +115,8 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Balance sheet** for any date: assets, liabilities and equity. It checks that assets equal liabilities plus equity.
 - **Year-end close is computed, not posted.** Fiscal years are calendar years. Nothing is run at year end: the balance sheet shows earlier years' profit as *retained earnings* and this year's as *current year earnings*. Income and expense accounts are never zeroed, so a P&L works for any range.
 - **Aged receivables** for any date shows what each customer owed then, by days past due.
-  - It is rebuilt from history: an invoice voided later still counts, and payments made or voided later don't.
+  - It is rebuilt from history: an invoice voided later still counts, and payments or credit made, applied or voided later don't.
+  - Unused customer credit on that date is a negative **Credit** column, so each customer's total is what they owed net.
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
   - Each customer's page shows their own aging.
 - **Aged payables** works the same way for suppliers: rebuilt as of the date, checked against Accounts Payable, and shown per supplier on their page.
@@ -127,18 +134,59 @@ Open the app and **register**. The first account on a fresh installation becomes
 - **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
 - **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
 - **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
-- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view (Print / PDF).
+- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view and a PDF download.
 - **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
 - **Settings:** also the default deposit account for payments (1020 Bank Account for new companies).
 
 ## Customer payments
 
 - **Recording** a payment (Payments → Record payment, or from an invoice or customer page) picks the customer, date, deposit account (cash or bank), method and reference, then applies amounts to their open invoices. It gets the next gapless number (PAY-0001, ...) and posts **Dr deposit account / Cr Accounts Receivable** at once, in an open period.
-- **Fully applied.** The amount received is the sum applied to invoices. Partial payments are fine; paying more than an invoice's balance is refused, so there is no unapplied cash or customer credit yet.
-- **Derived status.** Invoices are never modified: the amount paid is the sum of posted payments applied to them, so an invoice shows **Paid**, **Partially paid** or **Overdue** (balance owing past the due date). Outstanding and overdue totals are balances actually owed.
-- **Corrections.** Payments can't be edited or deleted. **Voiding** posts a reversing entry and the invoices are owed again. An invoice with payments can't be voided until its payments are.
-- **Reconciliation.** Accounts Receivable stays a normal account (manual entries allowed); the dashboard compares its balance with unpaid invoices and flags a difference.
-- Database triggers (`drizzle/0008_payment_triggers.sql`) enforce the same rules, even for raw SQL.
+- **Amount received.** By default it is the sum applied to invoices. Enter more and the rest is kept as **customer credit**; enter an amount with nothing applied to record a deposit. Partial payments are fine; applying more than an invoice's balance is refused.
+- **Derived status.** Invoices are never modified: the amount settled is the sum of posted payments and issued credit notes applied to them, so an invoice shows **Paid**, **Partially paid** or **Overdue** (balance owing past the due date). Outstanding and overdue totals are balances actually owed.
+- **Corrections.** Payments can't be edited or deleted. **Voiding** posts a reversing entry and the invoices are owed again; a payment with refunds can't be voided until its refunds are. An invoice with payments can't be voided until its payments are.
+- **Reconciliation.** Accounts Receivable stays a normal account (manual entries allowed); the dashboard compares its balance with unpaid invoices less unused credit and flags a difference.
+- Database triggers (`drizzle/0008_payment_triggers.sql`, `drizzle/0013_credit_triggers.sql`) enforce the same rules, even for raw SQL.
+
+## Customer credit and refunds
+
+- **Where credit comes from:** the part of a payment not applied to invoices (deposits, overpayments), and the part of an issued credit note not used on its invoice.
+- **It stays in Accounts Receivable.** A customer with credit simply has a credit balance there; there is no separate deposits account.
+- **Applying credit** (Apply credit on the payment, credit note, invoice or customer page) chooses a date and amounts for the customer's open invoices.
+  - It posts **nothing**: the credit and the invoice are both in Accounts Receivable. It records which invoices were settled, and from when.
+  - The date must be on or after both the credit's date and the invoice's, in an open period.
+- **Refunds** (Refund on the payment or credit note) pay unused credit back: gapless number (RFD-0001, ...), **Dr Accounts Receivable / Cr cash or bank**, never more than what is unused. Void to correct.
+- A source's unused credit = its amount − what was applied − posted refunds.
+
+## Credit notes
+
+- **A credit note is the opposite of an invoice.** Drafts post nothing. **Issuing** assigns the next gapless number (CN-0001, ...) and posts **Dr revenue (per line account) / Dr Taxes Payable / Cr Accounts Receivable** in an open period. Issued credit notes are frozen; **void** to cancel.
+- **From an invoice** (Credit note on an issued invoice): the invoice's lines are copied; keep what you are crediting.
+  - The credit notes on one invoice can't add up to more than its total, and can't be dated before it.
+  - On issue the credit note settles the invoice's balance. If the invoice was already paid, the rest becomes customer credit.
+  - An invoice with issued credit notes can't be voided.
+- **Returns** (inventory on): tick **Return** on a stocked line and choose where the goods go.
+  - Only what was sold on that invoice, less what was already returned.
+  - They come back at the cost they left at (the invoice's cost × quantity returned / quantity sold), posted as **Dr Inventory / Cr Cost of goods sold** in the same entry.
+- **Standalone** credit notes (no invoice) become customer credit in full.
+- **Voiding** posts the reversal and the invoices it settled are owed again. It is refused while the credit note has refunds, or if returned goods have moved since.
+- Database triggers (`drizzle/0013_credit_triggers.sql`) enforce the same rules, even for raw SQL.
+
+## Recurring invoices
+
+- **A schedule** (Sales → Recurring Invoices) has a customer, lines, a start date, how often (every N weeks, months, quarters or years), an optional end date and payment terms.
+- **Dates are counted from the start**, so monthly from 31 January gives 28 February, then 31 March.
+- **Creating due invoices** makes one **draft** per date up to today, at most 24 per schedule at a time, and never the same date twice. You review and issue each draft; nothing is posted before that.
+  - From the **Create due invoices** button (the dashboard shows when schedules are due), or `npm run recurring` from cron for every company.
+  - A schedule that can't run (inactive customer or account) is reported and stays due; the others still run.
+- **Pause** stops a schedule; resuming skips the dates missed meanwhile. A schedule finishes after its end date.
+- Start date and frequency are fixed once a schedule has created invoices; everything else can be edited and applies from the next run. A schedule that created invoices can't be deleted.
+
+## Email and PDF
+
+- **Download PDF** on an invoice or credit note gives the document as a PDF (`/invoices/<id>/pdf`); access is checked like any page.
+- **Email** on an issued invoice or credit note sends it with the PDF attached: up to 5 addresses (the customer's email by default), a subject and a message you can edit. Replies go to the user who sent it.
+- **Every attempt is logged** on the document (sent or failed, with the error) and in the audit log.
+- **Setup** in `.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for port 465), `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` (for example `"Acme Billing <billing@acme.example>"`). Without `SMTP_HOST` and `MAIL_FROM` the Email button explains that email isn't set up.
 
 ## Purchases
 
@@ -190,9 +238,10 @@ Open the app and **register**. The first account on a fresh installation becomes
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001, 0004, 0006, 0008 = triggers, hand-written)
+drizzle/                  migrations (0001, 0004, 0006, 0008, 0011, 0013 = triggers, hand-written)
 src/lib/ledger/           ledger service: accounts, periods, entries, reports, statements (P&L, balance sheet), audit log
-src/lib/invoicing/        customers, invoices (draft/issue/void), payments, aging, invoice settings
+src/lib/invoicing/        customers, invoices, payments, credit notes, credits (apply, refund), recurring, pdf, email, aging
+src/lib/mail.ts           SMTP transport (nodemailer)
 src/lib/catalog/          products & services
 src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
 src/lib/features.ts       per-company optional modules
@@ -200,6 +249,6 @@ src/lib/auth/             users, passwords, sessions, memberships
 src/lib/money.ts          exact decimal helpers;  src/lib/csv.ts + exports.ts  CSV export (route: src/app/(app)/export/[report])
 docs/                     guides (inventory.md)
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
-src/app/actions/          server actions (ledger.ts, invoicing.ts, inventory.ts, auth.ts; member.ts = asMember)
+src/app/actions/          server actions (ledger.ts, invoicing.ts, credits.ts, purchasing.ts, inventory.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
 ```

@@ -124,6 +124,10 @@ export const companies = mysqlTable("companies", {
   defaultPaymentAccountId: idRef("default_payment_account_id").references((): AnyMySqlColumn => accounts.id, {
     onDelete: "restrict",
   }),
+  /** Next gapless credit note number (CN-0001), assigned when a credit note is issued. */
+  nextCreditNoteNumber: int("next_credit_note_number", { unsigned: true }).notNull().default(1),
+  /** Next gapless customer refund number (RFD-0001). */
+  nextRefundNumber: int("next_refund_number", { unsigned: true }).notNull().default(1),
   createdAt: createdAt(),
 });
 
@@ -353,6 +357,11 @@ export const invoices = mysqlTable(
     voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
     createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
     issuedBy: idRef("issued_by").references(() => users.id, { onDelete: "restrict" }),
+    /** The recurring schedule that created this invoice, and for which run date. */
+    recurringInvoiceId: idRef("recurring_invoice_id").references((): AnyMySqlColumn => recurringInvoices.id, {
+      onDelete: "restrict",
+    }),
+    recurringDate: date("recurring_date", { mode: "string" }),
     createdAt: createdAt(),
     updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
       .notNull()
@@ -361,6 +370,7 @@ export const invoices = mysqlTable(
   },
   (t) => [
     uniqueIndex("invoices_company_number_uq").on(t.companyId, t.invoiceNumber),
+    uniqueIndex("invoices_recurring_run_uq").on(t.recurringInvoiceId, t.recurringDate),
     index("invoices_company_status_idx").on(t.companyId, t.status),
     index("invoices_customer_idx").on(t.customerId),
     check("invoices_dates_chk", sql`${t.dueDate} >= ${t.issueDate}`),
@@ -470,9 +480,12 @@ export const paymentAllocations = mysqlTable(
       .notNull()
       .references(() => invoices.id, { onDelete: "restrict" }),
     amount: money("amount"),
+    /** When the money was applied: the payment date, or later for credit applied afterwards. */
+    appliedDate: date("applied_date", { mode: "string" }).notNull(),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
   },
   (t) => [
-    uniqueIndex("payment_allocations_payment_invoice_uq").on(t.paymentId, t.invoiceId),
+    index("payment_allocations_payment_idx").on(t.paymentId),
     index("payment_allocations_invoice_idx").on(t.invoiceId),
     check("payment_allocations_amount_chk", sql`${t.amount} > 0`),
   ],
@@ -783,7 +796,17 @@ export const stockTransferLines = mysqlTable(
   ],
 );
 
-export const STOCK_MOVE_KINDS = ["receipt", "receipt_void", "sale", "sale_void", "adjustment", "transfer_out", "transfer_in"] as const;
+export const STOCK_MOVE_KINDS = [
+  "receipt",
+  "receipt_void",
+  "sale",
+  "sale_void",
+  "adjustment",
+  "transfer_out",
+  "transfer_in",
+  "return",
+  "return_void",
+] as const;
 export type StockMoveKind = (typeof STOCK_MOVE_KINDS)[number];
 
 /** The immutable quantity ledger. Never updated or deleted. */
@@ -810,6 +833,7 @@ export const stockMoves = mysqlTable(
     invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
     adjustmentId: idRef("adjustment_id").references(() => stockAdjustments.id, { onDelete: "restrict" }),
     transferId: idRef("transfer_id").references(() => stockTransfers.id, { onDelete: "restrict" }),
+    creditNoteId: idRef("credit_note_id").references((): AnyMySqlColumn => creditNotes.id, { onDelete: "restrict" }),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
     createdAt: createdAt(),
@@ -819,6 +843,7 @@ export const stockMoves = mysqlTable(
     index("stock_moves_company_date_idx").on(t.companyId, t.moveDate),
     index("stock_moves_invoice_idx").on(t.invoiceId),
     index("stock_moves_receipt_idx").on(t.receiptId),
+    index("stock_moves_credit_note_idx").on(t.creditNoteId),
     check("stock_moves_qty_chk", sql`${t.quantity} <> 0`),
   ],
 );
@@ -1002,3 +1027,294 @@ export type PaymentAllocation = typeof paymentAllocations.$inferSelect;
 export type Bill = typeof bills.$inferSelect;
 export type BillLine = typeof billLines.$inferSelect;
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Credit notes: the opposite of an invoice. A draft touches no ledger.
+// Issuing assigns a gapless number and posts Dr revenue / Dr sales tax /
+// Cr receivable; lines ticked "return to stock" also post Dr Inventory /
+// Cr COGS at the cost the goods left at on the linked invoice. Issued credit
+// notes are corrected by voiding. Their amount settles invoices (credit note
+// allocations) or is refunded; what is left is customer credit.
+// ---------------------------------------------------------------------------
+export const CREDIT_NOTE_STATUSES = ["draft", "issued", "void"] as const;
+export type CreditNoteStatus = (typeof CREDIT_NOTE_STATUSES)[number];
+
+export const creditNotes = mysqlTable(
+  "credit_notes",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    customerId: idRef("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    /** The invoice this credit note corrects, if any (needed for returns). */
+    invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+    /** Assigned, gapless, when issued. NULL while draft. */
+    creditNoteNumber: int("credit_note_number", { unsigned: true }),
+    status: mysqlEnum("status", CREDIT_NOTE_STATUSES).notNull().default("draft"),
+    issueDate: date("issue_date", { mode: "string" }).notNull(),
+    reference: varchar("reference", { length: 100 }),
+    /** Reason, shown on the credit note. */
+    notes: varchar("notes", { length: 2000 }),
+    /** Where returned goods go back into stock. */
+    locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
+    subtotal: money("subtotal"),
+    taxTotal: money("tax_total"),
+    total: money("total"),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    issuedAt: datetime("issued_at", { mode: "date", fsp: 3 }),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    issuedBy: idRef("issued_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("credit_notes_company_number_uq").on(t.companyId, t.creditNoteNumber),
+    index("credit_notes_company_status_idx").on(t.companyId, t.status),
+    index("credit_notes_customer_idx").on(t.customerId),
+    index("credit_notes_invoice_idx").on(t.invoiceId),
+    check(
+      "credit_notes_status_chk",
+      sql`(${t.status} = 'draft' AND ${t.creditNoteNumber} IS NULL AND ${t.journalEntryId} IS NULL)
+        OR (${t.status} = 'issued' AND ${t.creditNoteNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NULL)
+        OR (${t.status} = 'void' AND ${t.creditNoteNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+    check(
+      "credit_notes_totals_chk",
+      sql`${t.total} = ${t.subtotal} + ${t.taxTotal} AND ${t.subtotal} >= 0 AND ${t.taxTotal} >= 0`,
+    ),
+  ],
+);
+
+export const creditNoteLines = mysqlTable(
+  "credit_note_lines",
+  {
+    id: pk(),
+    creditNoteId: idRef("credit_note_id")
+      .notNull()
+      .references(() => creditNotes.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    amount: money("amount"),
+    taxAmount: money("tax_amount"),
+    revenueAccountId: idRef("revenue_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    itemId: idRef("item_id").references((): AnyMySqlColumn => items.id, { onDelete: "restrict" }),
+    /** The goods come back into stock (stocked items on a linked invoice only). */
+    returnToStock: boolean("return_to_stock").notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex("credit_note_lines_note_line_uq").on(t.creditNoteId, t.lineNo),
+    check(
+      "credit_note_lines_values_chk",
+      sql`${t.quantity} > 0 AND ${t.unitPrice} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100 AND ${t.amount} >= 0 AND ${t.taxAmount} >= 0`,
+    ),
+  ],
+);
+
+/** Credit note amounts settling invoices. Insert-only; voiding the credit note frees them. */
+export const creditNoteAllocations = mysqlTable(
+  "credit_note_allocations",
+  {
+    id: pk(),
+    creditNoteId: idRef("credit_note_id")
+      .notNull()
+      .references(() => creditNotes.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+    appliedDate: date("applied_date", { mode: "string" }).notNull(),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    index("credit_note_allocations_note_idx").on(t.creditNoteId),
+    index("credit_note_allocations_invoice_idx").on(t.invoiceId),
+    check("credit_note_allocations_amount_chk", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * Customer refunds: unused credit (from a payment or a credit note) paid back.
+ * Posted at once (Dr receivable / Cr bank); corrected by voiding.
+ */
+export const customerRefunds = mysqlTable(
+  "customer_refunds",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    refundNumber: int("refund_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", PAYMENT_STATUSES).notNull().default("posted"),
+    customerId: idRef("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    refundDate: date("refund_date", { mode: "string" }).notNull(),
+    paidFromAccountId: idRef("paid_from_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    method: mysqlEnum("method", PAYMENT_METHODS).notNull().default("bank_transfer"),
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    amount: money("amount"),
+    /** The credit being refunded: exactly one of these. */
+    paymentId: idRef("payment_id").references(() => customerPayments.id, { onDelete: "restrict" }),
+    creditNoteId: idRef("credit_note_id").references(() => creditNotes.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("customer_refunds_company_number_uq").on(t.companyId, t.refundNumber),
+    index("customer_refunds_customer_idx").on(t.customerId),
+    index("customer_refunds_payment_idx").on(t.paymentId),
+    index("customer_refunds_credit_note_idx").on(t.creditNoteId),
+    check("customer_refunds_amount_chk", sql`${t.amount} > 0`),
+    check(
+      "customer_refunds_source_chk",
+      sql`(${t.paymentId} IS NULL) <> (${t.creditNoteId} IS NULL)`,
+    ),
+    check(
+      "customer_refunds_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL AND ${t.voidedAt} IS NULL)
+        OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL AND ${t.voidedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Recurring invoices: schedules that create draft invoices. Run n of a
+// schedule falls on start date + n periods (clamped to month end), so dates
+// never drift. Drafts post nothing until someone issues them.
+// ---------------------------------------------------------------------------
+export const RECURRING_FREQUENCIES = ["weekly", "monthly", "quarterly", "yearly"] as const;
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+export const RECURRING_STATUSES = ["active", "paused", "finished"] as const;
+export type RecurringStatus = (typeof RECURRING_STATUSES)[number];
+
+export const recurringInvoices = mysqlTable(
+  "recurring_invoices",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    customerId: idRef("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    frequency: mysqlEnum("frequency", RECURRING_FREQUENCIES).notNull().default("monthly"),
+    /** Every N periods (1 = every month for monthly). */
+    intervalCount: smallint("interval_count", { unsigned: true }).notNull().default(1),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }),
+    /** Index of the next run (runs created, or skipped while paused, so far). Run n falls on start + n periods. */
+    runsCreated: int("runs_created", { unsigned: true }).notNull().default(0),
+    /** The next run's date. NULL once the schedule has finished. */
+    nextDate: date("next_date", { mode: "string" }),
+    status: mysqlEnum("status", RECURRING_STATUSES).notNull().default("active"),
+    dueDays: smallint("due_days", { unsigned: true }).notNull().default(30),
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("recurring_invoices_company_next_idx").on(t.companyId, t.status, t.nextDate),
+    index("recurring_invoices_customer_idx").on(t.customerId),
+    check("recurring_invoices_interval_chk", sql`${t.intervalCount} BETWEEN 1 AND 52`),
+    check("recurring_invoices_dates_chk", sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`),
+    check("recurring_invoices_due_chk", sql`${t.dueDays} <= 365`),
+  ],
+);
+
+export const recurringInvoiceLines = mysqlTable(
+  "recurring_invoice_lines",
+  {
+    id: pk(),
+    recurringInvoiceId: idRef("recurring_invoice_id").notNull(),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    revenueAccountId: idRef("revenue_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    itemId: idRef("item_id").references((): AnyMySqlColumn => items.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    // Named explicitly: the generated name is longer than MariaDB's 64 characters.
+    foreignKey({
+      name: "recurring_invoice_lines_schedule_fk",
+      columns: [t.recurringInvoiceId],
+      foreignColumns: [recurringInvoices.id],
+    }).onDelete("cascade"),
+    uniqueIndex("recurring_invoice_lines_line_uq").on(t.recurringInvoiceId, t.lineNo),
+    check(
+      "recurring_invoice_lines_values_chk",
+      sql`${t.quantity} > 0 AND ${t.unitPrice} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Emails sent for invoices and credit notes: every attempt, sent or failed.
+// ---------------------------------------------------------------------------
+export const EMAIL_STATUSES = ["sent", "failed"] as const;
+export type EmailStatus = (typeof EMAIL_STATUSES)[number];
+
+export const documentEmails = mysqlTable(
+  "document_emails",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+    creditNoteId: idRef("credit_note_id").references(() => creditNotes.id, { onDelete: "restrict" }),
+    /** Comma-separated recipients. */
+    toAddresses: varchar("to_addresses", { length: 1300 }).notNull(),
+    subject: varchar("subject", { length: 200 }).notNull(),
+    message: varchar("message", { length: 5000 }).notNull(),
+    status: mysqlEnum("status", EMAIL_STATUSES).notNull(),
+    error: varchar("error", { length: 1000 }),
+    messageId: varchar("message_id", { length: 255 }),
+    sentBy: idRef("sent_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("document_emails_invoice_idx").on(t.invoiceId),
+    index("document_emails_credit_note_idx").on(t.creditNoteId),
+    check("document_emails_document_chk", sql`(${t.invoiceId} IS NULL) <> (${t.creditNoteId} IS NULL)`),
+  ],
+);
+
+export type CreditNote = typeof creditNotes.$inferSelect;
+export type CreditNoteLine = typeof creditNoteLines.$inferSelect;
+export type CustomerRefund = typeof customerRefunds.$inferSelect;
+export type RecurringInvoice = typeof recurringInvoices.$inferSelect;
+export type RecurringInvoiceLine = typeof recurringInvoiceLines.$inferSelect;

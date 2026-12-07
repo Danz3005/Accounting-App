@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, max, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -25,7 +25,7 @@ import { createBillForReceipt, receiptBillForVoid, voidReceiptBill } from "@/lib
 import { costIn, docNumber } from "./costing";
 import { assertActiveLocation } from "./locations";
 import { lockInventory } from "./module";
-import { insertMoves, loadStockItems } from "./moves";
+import { assertUntouchedSince, insertMoves, loadStockItems } from "./moves";
 
 // Stock received from suppliers. Drafts are editable and touch nothing.
 // Posting adds the stock and posts Dr Inventory / Cr payable (or cash).
@@ -304,23 +304,12 @@ export async function voidReceipt(
       throw new LedgerError("VALIDATION", "The void date cannot be before the receipt date.");
     }
     const moves = await tx.select().from(stockMoves).where(eq(stockMoves.receiptId, receiptId));
-    const itemIds = [...new Set(moves.map((m) => m.itemId))];
-    const [lastOwn] = await tx
-      .select({ id: max(stockMoves.id) })
-      .from(stockMoves)
-      .where(eq(stockMoves.receiptId, receiptId));
-    const [later] = await tx
-      .select({ name: items.name })
-      .from(stockMoves)
-      .innerJoin(items, eq(items.id, stockMoves.itemId))
-      .where(and(inArray(stockMoves.itemId, itemIds), gt(stockMoves.id, lastOwn.id ?? 0)))
-      .limit(1);
-    if (later) {
-      throw new LedgerError(
-        "VALIDATION",
-        `${later.name} has moved since this receipt (sold, adjusted, transferred or received again). Correct it with a stock adjustment instead.`,
-      );
-    }
+    await assertUntouchedSince(
+      tx,
+      moves,
+      (name) =>
+        `${name} has moved since this receipt (sold, adjusted, transferred or received again). Correct it with a stock adjustment instead.`,
+    );
     const bill = await receiptBillForVoid(tx, receiptId);
     const label = docNumber("RCV", receipt.receiptNumber);
     const reversal = await reverseEntry(tx, companyId, receipt.journalEntryId!, {

@@ -16,7 +16,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
     <>
       <PageHeader
         title="Payments"
-        subtitle="Money received from customers, applied to their invoices."
+        subtitle="Money received from customers, applied to their invoices or held as credit."
         actions={
           <>
             <ExportLink href={`/export/payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
@@ -58,6 +58,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                 <th className={th}>Method</th>
                 <th className={th}>Reference</th>
                 <th className={thRight}>Amount</th>
+                <th className={thRight}>Unused credit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -80,6 +81,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                   <td className={tdRight}>
                     <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
+                  <td className={tdRight}>{p.status === "posted" && <Amount value={p.unused} blankZero />}</td>
                 </tr>
               ))}
             </tbody>

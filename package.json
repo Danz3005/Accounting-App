@@ -17,13 +17,16 @@
     "db:seed": "tsx --env-file=.env scripts/seed.ts",
     "db:seed-e2e": "tsx --env-file=.env scripts/seed-e2e.ts",
     "db:seed-demo": "tsx --env-file=.env scripts/seed-demo.ts",
-    "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts"
+    "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts",
+    "recurring": "tsx --env-file=.env scripts/recurring.ts"
   },
   "dependencies": {
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4",
     "mysql2": "^3.26.1",
     "next": "16.5.0",
+    "nodemailer": "^10.6.3",
+    "pdfkit": "^0.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
@@ -32,6 +35,8 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",

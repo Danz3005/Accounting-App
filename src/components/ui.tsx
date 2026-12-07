@@ -120,6 +120,20 @@ export function BillStatusBadge({
   return <Badge tone="blue">Unpaid</Badge>;
 }
 
+/** Issued credit notes with credit left to apply or refund show "Unused credit". */
+export function CreditNoteStatusBadge({ status, unused }: { status: "draft" | "issued" | "void"; unused?: string }) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (status === "void") return <Badge>Void</Badge>;
+  if (unused !== undefined && money(unused).gt(0)) return <Badge tone="blue">Unused credit</Badge>;
+  return <Badge tone="green">Issued</Badge>;
+}
+
+export function RecurringStatusBadge({ status }: { status: "active" | "paused" | "finished" }) {
+  if (status === "active") return <Badge tone="green">Active</Badge>;
+  if (status === "paused") return <Badge tone="amber">Paused</Badge>;
+  return <Badge>Finished</Badge>;
+}
+
 export function ReceiptStatusBadge({ status }: { status: "draft" | "posted" | "void" }) {
   if (status === "draft") return <Badge tone="amber">Draft</Badge>;
   if (status === "void") return <Badge>Void</Badge>;

@@ -1,11 +1,33 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { AGING_BUCKET_LABELS, AGING_BUCKETS, agedReceivables, getCustomer, listInvoices } from "@/lib/invoicing";
+import {
+  AGING_BUCKET_LABELS,
+  AGING_BUCKETS,
+  agedReceivables,
+  customerCredits,
+  getCustomer,
+  listCreditNotes,
+  listInvoices,
+  listRefunds,
+} from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney, sum } from "@/lib/money";
+import { formatMoney, money, sum } from "@/lib/money";
 import { CustomerForm } from "@/components/customer-form";
-import { Amount, btn, Card, EmptyState, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import {
+  Amount,
+  Badge,
+  btn,
+  Card,
+  CreditNoteStatusBadge,
+  EmptyState,
+  InvoiceStatusBadge,
+  PageHeader,
+  td,
+  tdRight,
+  th,
+  thRight,
+} from "@/components/ui";
 
 export const metadata = { title: "Customer" };
 
@@ -14,19 +36,23 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
   const id = parseId((await params).id);
   const c = await orNotFound(getCustomer(db, companyId, id));
   const today = todayIso();
-  const [invoices, aging] = await Promise.all([
+  const [invoices, aging, credits, creditNotes, refunds] = await Promise.all([
     listInvoices(db, companyId, { customerId: id, today }),
     agedReceivables(db, companyId, { asOf: today, customerId: id }),
+    customerCredits(db, companyId, { customerId: id }),
+    listCreditNotes(db, companyId, { customerId: id }),
+    listRefunds(db, companyId, { customerId: id }),
   ]);
   const owed = aging.customers[0];
   const openBalance = sum(invoices.map((i) => i.balance));
+  const credit = sum(credits.map((c) => money(c.unused)));
 
   return (
     <>
       <PageHeader
         back={{ href: "/customers", label: "Customers" }}
         title={c.name}
-        subtitle={`Open balance ${formatMoney(openBalance)}`}
+        subtitle={`Open balance ${formatMoney(openBalance)}${credit.gt(0) ? ` · ${formatMoney(credit)} unused credit` : ""}`}
         actions={
           <>
             {openBalance.gt(0) && (
@@ -73,6 +99,56 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                 </div>
               ))}
             </dl>
+            {!money(owed.credit).isZero() && (
+              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+                Less {formatMoney(owed.credit)} of unused credit: {formatMoney(owed.total)} owed in all.
+              </p>
+            )}
+          </Card>
+        )}
+        {credits.length > 0 && (
+          <Card>
+            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              Credit available
+              {openBalance.gt(0) && (
+                <Link href={`/customers/${c.id}/apply-credit`} className={btn.secondary}>
+                  Apply to invoices
+                </Link>
+              )}
+            </h2>
+            <table className="w-full">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={th}>From</th>
+                  <th className={th}>Date</th>
+                  <th className={thRight}>Unused</th>
+                  <th className={thRight} />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {credits.map((cr) => (
+                  <tr key={cr.key}>
+                    <td className={td}>
+                      <Link
+                        href={cr.type === "payment" ? `/payments/${cr.id}` : `/credit-notes/${cr.id}`}
+                        className="font-medium text-slate-900 hover:underline"
+                      >
+                        {cr.type === "payment" ? "Payment" : "Credit note"} {cr.label}
+                      </Link>
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(cr.date)}</td>
+                    <td className={tdRight}>
+                      <Amount value={cr.unused} />
+                    </td>
+                    <td className={`${tdRight} whitespace-nowrap`}>
+                      <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
+                        Refund
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Card>
         )}
         <Card>
@@ -110,6 +186,54 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
             </table>
           )}
         </Card>
+        {(creditNotes.length > 0 || refunds.length > 0) && (
+          <Card>
+            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              Credit notes and refunds
+              {c.isActive && (
+                <Link href={`/credit-notes/new?customer=${c.id}`} className="text-xs font-normal text-slate-500 hover:underline">
+                  New credit note →
+                </Link>
+              )}
+            </h2>
+            <table className="w-full">
+              <tbody className="divide-y divide-slate-100">
+                {creditNotes.map((n) => (
+                  <tr key={`cn${n.id}`} className="hover:bg-slate-50">
+                    <td className={td}>
+                      <Link href={`/credit-notes/${n.id}`} className="font-medium text-slate-900 hover:underline">
+                        {n.status === "draft" ? "Draft credit note" : n.label}
+                      </Link>
+                      {n.invoiceLabel && <span className="ml-2 text-xs text-slate-500">for {n.invoiceLabel}</span>}
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(n.issueDate)}</td>
+                    <td className={td}>
+                      <CreditNoteStatusBadge status={n.status} unused={n.unused} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={n.total} className={n.status === "void" ? "text-slate-400 line-through" : ""} />
+                    </td>
+                  </tr>
+                ))}
+                {refunds.map((r) => (
+                  <tr key={`rf${r.id}`} className="hover:bg-slate-50">
+                    <td className={td}>
+                      <Link href={`/refunds/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                        Refund {r.label}
+                      </Link>
+                      <span className="ml-2 text-xs text-slate-500">of {r.sourceLabel}</span>
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
+                    <td className={td}>{r.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Paid out</Badge>}</td>
+                    <td className={tdRight}>
+                      <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
         </div>
       </div>
     </>

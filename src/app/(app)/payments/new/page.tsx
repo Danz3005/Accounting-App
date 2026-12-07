@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
+import { customerCreditTotal, getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
 import { listAccounts } from "@/lib/ledger";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -18,7 +18,9 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
   ]);
   const requested = Number(sp.customer);
   const customer = customers.find((c) => c.id === requested) ?? null;
-  const open = customer ? await openInvoices(db, companyId, customer.id) : [];
+  const [open, existingCredit] = customer
+    ? await Promise.all([openInvoices(db, companyId, customer.id), customerCreditTotal(db, companyId, customer.id)])
+    : [[], "0"];
   const depositAccounts = accounts.filter(
     (a) => a.type === "asset" && !a.isControl && a.id !== settings.receivableAccountId,
   );
@@ -31,7 +33,7 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
       <PageHeader
         back={{ href: "/payments", label: "Payments" }}
         title="Record payment"
-        subtitle="Money received from a customer. Apply it to one or more of their invoices."
+        subtitle="Money received from a customer. Apply it to their invoices; anything left over is kept as credit."
       />
       {customers.length === 0 ? (
         <Card>
@@ -58,6 +60,7 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
           defaultDepositAccountId={defaultDeposit}
           preselectInvoiceId={Number(sp.invoice) || null}
           defaultDate={todayIso()}
+          existingCredit={existingCredit}
         />
       )}
     </>

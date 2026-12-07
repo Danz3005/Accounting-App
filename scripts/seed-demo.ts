@@ -10,13 +10,18 @@
  * Stock bought on account becomes supplier bills (paid by supplier payments
  * on the 20th), and the utilities arrive as monthly bills.
  *
- * It refuses to run twice for the same company (it looks for its customers).
- * The company needs the inventory module on, with its accounts set.
+ * The last part (credit notes, a deposit applied later, a refunded
+ * overpayment and recurring invoices) is added on its own when the company
+ * already has the older demo data but not these.
+ *
+ * It refuses to run twice for the same company (it looks for its customers
+ * and its recurring schedule). The company needs the inventory module on,
+ * with its accounts set.
  */
 import Decimal from "decimal.js";
 import { and, eq } from "drizzle-orm";
 import { closeDb, getDb, type Executor } from "../src/db";
-import { accounts, companyMembers, customers, itemStock, users } from "../src/db/schema";
+import { accounts, companyMembers, customers, items, itemStock, recurringInvoices, users } from "../src/db/schema";
 import { createItem } from "../src/lib/catalog/items";
 import { hasFeature } from "../src/lib/features";
 import { countSheet, createLocation, createReceipt, getInventorySettings, listLocations } from "../src/lib/inventory";
@@ -24,9 +29,12 @@ import { postAdjustment, postStockCount } from "../src/lib/inventory/adjustments
 import { accountNet } from "../src/lib/inventory/module";
 import { voidReceipt } from "../src/lib/inventory/receipts";
 import { postTransfer } from "../src/lib/inventory/transfers";
+import { createCreditNote } from "../src/lib/invoicing/credit-notes";
+import { applyCredit, recordRefund } from "../src/lib/invoicing/credits";
 import { createCustomer } from "../src/lib/invoicing/customers";
-import { createInvoice, voidInvoice, type InvoiceLineInput } from "../src/lib/invoicing/invoices";
-import { recordPayment, voidPayment, type PaymentInput } from "../src/lib/invoicing/payments";
+import { createInvoice, issueInvoice, voidInvoice, type InvoiceLineInput } from "../src/lib/invoicing/invoices";
+import { openInvoices, recordPayment, voidPayment, type PaymentInput } from "../src/lib/invoicing/payments";
+import { createDueInvoices, createRecurring, setRecurringPaused } from "../src/lib/invoicing/recurring";
 import { runAs } from "../src/lib/ledger/audit";
 import { createEntry } from "../src/lib/ledger/entries";
 import { createBill } from "../src/lib/purchasing/bills";
@@ -143,16 +151,228 @@ async function main() {
     .select({ id: customers.id })
     .from(customers)
     .where(and(eq(customers.companyId, companyId), eq(customers.name, CUSTOMERS[0].name)));
-  if (already) {
-    console.log(`Company ${companyId} already has the demo data (found ${CUSTOMERS[0].name}). Nothing to do.`);
-    return;
-  }
   if (!(await hasFeature(db, companyId, "inventory"))) {
     throw new Error("Turn on Inventory (Settings → Features) for this company first.");
   }
+  const actor = { userId: user.id, email: user.email };
+  if (already) {
+    const [extras] = await db
+      .select({ id: recurringInvoices.id })
+      .from(recurringInvoices)
+      .where(and(eq(recurringInvoices.companyId, companyId), eq(recurringInvoices.name, MAINTENANCE_CONTRACT)));
+    if (extras) {
+      console.log(`Company ${companyId} already has the demo data (found ${CUSTOMERS[0].name}). Nothing to do.`);
+      return;
+    }
+    await runAs(actor, () => seedCreditsAndRecurring(db, companyId));
+    console.log(`Credit notes, customer credit and recurring invoices added to company ${companyId} for ${email}.`);
+    return;
+  }
 
-  await runAs({ userId: user.id, email: user.email }, () => seed(db, companyId));
+  await runAs(actor, async () => {
+    await seed(db, companyId);
+    await seedCreditsAndRecurring(db, companyId);
+  });
   console.log(`Demo data added to company ${companyId} for ${email}.`);
+}
+
+const MAINTENANCE_CONTRACT = "Monthly maintenance contract";
+
+/**
+ * Credit notes (a discount and a return to stock), a deposit applied to a
+ * later invoice, an overpayment refunded, and recurring invoice schedules.
+ * Looks everything up by name, so it also runs on top of older demo data.
+ */
+async function seedCreditsAndRecurring(db: Executor, companyId: number) {
+  const acctRows = await db.select().from(accounts).where(eq(accounts.companyId, companyId));
+  const acct = (code: string) => {
+    const a = acctRows.find((r) => r.code === code);
+    if (!a) throw new Error(`Account ${code} is missing from the chart.`);
+    return a.id;
+  };
+  const BANK = acct("1020");
+  const SALES = acct("4010");
+  const SERVICE = acct("4020");
+  const custRows = await db.select().from(customers).where(eq(customers.companyId, companyId));
+  const cust = (name: string) => {
+    const c = custRows.find((r) => r.name === name);
+    if (!c) throw new Error(`Customer ${name} is missing.`);
+    return c.id;
+  };
+  const itemRows = await db.select().from(items).where(eq(items.companyId, companyId));
+  const item = (sku: string) => {
+    const i = itemRows.find((r) => r.sku === sku);
+    if (!i) throw new Error(`Item ${sku} is missing.`);
+    return i;
+  };
+  const locs = await listLocations(db, companyId);
+  const SHOP = locs.find((l) => l.code === "MAIN")?.id ?? locs[0].id;
+  const WAREHOUSE = locs.find((l) => l.code === "WH")?.id ?? SHOP;
+  const laterOf = (a: string, b: string) => (a > b ? a : b);
+  const maint = item("SVC-MAINT");
+  const training = item("SVC-TRAIN");
+
+  // 1. Goods sold and partly returned: the credit note puts them back in stock.
+  const shopStock = await db.select().from(itemStock).where(eq(itemStock.locationId, SHOP));
+  const returned = ["FRO-10", "CUP-12", "DSC-1"]
+    .map(item)
+    .find((i) => Number(shopStock.find((r) => r.itemId === i.id)?.quantity ?? 0) >= 4); // a quantity, not money
+  if (returned) {
+    const lumen = cust("Lumen Bakery");
+    const sale = await createInvoice(
+      db,
+      companyId,
+      {
+        customerId: lumen,
+        issueDate: "2026-12-01",
+        dueDate: "2026-12-31",
+        reference: "PO-LB-2291",
+        locationId: SHOP,
+        lines: [
+          { itemId: returned.id, description: returned.name, quantity: "4", unitPrice: returned.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES },
+          { itemId: training.id, description: training.name, quantity: "2", unitPrice: training.salePrice, taxRate: "0", revenueAccountId: SERVICE },
+        ],
+      },
+      { issue: true },
+    );
+    await createCreditNote(
+      db,
+      companyId,
+      {
+        customerId: lumen,
+        invoiceId: sale.id,
+        issueDate: END,
+        reference: "RMA-1042",
+        notes: "Two returned unopened.",
+        locationId: WAREHOUSE,
+        lines: [
+          {
+            itemId: returned.id,
+            description: `${returned.name} (returned)`,
+            quantity: "2",
+            unitPrice: returned.salePrice,
+            taxRate: GOODS_TAX,
+            revenueAccountId: SALES,
+            returnToStock: true,
+          },
+        ],
+      },
+      { issue: true },
+    );
+  }
+
+  // 2. A price adjustment on an invoice that is still owed.
+  const harbor = cust("Harbor & Pine Restaurant");
+  const owed = (await openInvoices(db, companyId, harbor)).find((i) => new Decimal(i.balance).gte(100));
+  await createCreditNote(
+    db,
+    companyId,
+    {
+      customerId: harbor,
+      invoiceId: owed?.id ?? null,
+      issueDate: laterOf(owed?.issueDate ?? "", "2026-11-28"),
+      reference: "Late delivery",
+      notes: "Agreed discount for the late delivery.",
+      lines: [{ description: "Discount for late delivery", quantity: "1", unitPrice: "60.00", taxRate: "0", revenueAccountId: SALES }],
+    },
+    { issue: true },
+  );
+
+  // 3. A deposit paid ahead, applied when the invoice is issued; the rest stays as credit.
+  const hotel = cust("Blue Fern Hotel");
+  const deposit = await recordPayment(db, companyId, {
+    customerId: hotel,
+    paymentDate: "2026-11-20",
+    depositAccountId: BANK,
+    method: "bank_transfer",
+    reference: "DEP-REFIT",
+    notes: "Deposit for the spring refit and staff training.",
+    amount: "1000.00",
+    allocations: [],
+  });
+  const visits = await createInvoice(
+    db,
+    companyId,
+    {
+      customerId: hotel,
+      issueDate: "2026-11-27",
+      dueDate: "2026-12-27",
+      reference: "Pre-refit service",
+      lines: [
+        { itemId: maint.id, description: maint.name, quantity: "4", unitPrice: maint.salePrice, taxRate: "0", revenueAccountId: SERVICE },
+        { itemId: training.id, description: training.name, quantity: "6", unitPrice: training.salePrice, taxRate: "0", revenueAccountId: SERVICE },
+      ],
+    },
+    { issue: true },
+  );
+  await applyCredit(db, companyId, { type: "payment", id: deposit.id }, {
+    date: "2026-11-27",
+    allocations: [{ invoiceId: visits.id, amount: cents(new Decimal(visits.total)) }],
+  });
+
+  // 4. An overpayment: the invoice is settled and the extra is refunded.
+  const coop = cust("Kettle Street Co-op");
+  const [oldest] = await openInvoices(db, companyId, coop);
+  const paidOn = laterOf(oldest?.issueDate ?? "", "2026-11-25");
+  const over = await recordPayment(db, companyId, {
+    customerId: coop,
+    paymentDate: paidOn,
+    depositAccountId: BANK,
+    method: "bank_transfer",
+    reference: `TRX-${between(10000, 99999)}`,
+    notes: oldest ? "Paid 85.00 too much." : "Paid by mistake: nothing was owed.",
+    amount: cents(new Decimal(oldest?.balance ?? 0).plus(85)),
+    allocations: oldest ? [{ invoiceId: oldest.id, amount: cents(new Decimal(oldest.balance)) }] : [],
+  });
+  await recordRefund(db, companyId, { type: "payment", id: over.id }, {
+    refundDate: laterOf(paidOn, "2026-12-01"),
+    paidFromAccountId: BANK,
+    method: "bank_transfer",
+    reference: "RF-20261201",
+    notes: "Overpayment returned.",
+    amount: "85.00",
+  });
+
+  // 5. Recurring invoices: a contract that has run (two issued, one draft to
+  // review), one on hold, and a weekly delivery that is due.
+  const contract = await createRecurring(db, companyId, {
+    customerId: cust("Northgate Office Park"),
+    name: MAINTENANCE_CONTRACT,
+    frequency: "monthly",
+    intervalCount: 1,
+    startDate: "2026-10-01",
+    dueDays: 30,
+    reference: "Contract NG-2026",
+    notes: "Two maintenance visits a month, as agreed.",
+    lines: [{ itemId: maint.id, description: `${maint.name} (monthly contract)`, quantity: "2", unitPrice: maint.salePrice, taxRate: "0", revenueAccountId: SERVICE }],
+  });
+  const run = await createDueInvoices(db, companyId, END, { scheduleId: contract.id });
+  for (const made of run.created.slice(0, -1)) await issueInvoice(db, companyId, made.invoiceId);
+  const onHold = await createRecurring(db, companyId, {
+    customerId: cust("Brightside Café"),
+    name: "Quarterly barista training",
+    frequency: "quarterly",
+    intervalCount: 1,
+    startDate: "2027-01-15",
+    dueDays: 30,
+    notes: "On hold until the 2027 training plan is signed.",
+    lines: [{ itemId: training.id, description: training.name, quantity: "4", unitPrice: training.salePrice, taxRate: "0", revenueAccountId: SERVICE }],
+  });
+  await setRecurringPaused(db, companyId, onHold.id, true, END);
+  const beans = item("BEAN-H1");
+  await createRecurring(db, companyId, {
+    customerId: cust("Daily Grind Kiosk"),
+    name: "Weekly bean delivery",
+    frequency: "weekly",
+    intervalCount: 1,
+    startDate: "2026-11-30",
+    dueDays: 15,
+    locationId: SHOP,
+    lines: [{ itemId: beans.id, description: beans.name, quantity: "10", unitPrice: beans.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES }],
+  });
+  console.log(
+    `${returned ? 2 : 1} credit notes, a deposit applied, an overpayment refunded and 3 recurring schedules (${run.created.length} invoices created).`,
+  );
 }
 
 async function seed(db: Executor, companyId: number) {

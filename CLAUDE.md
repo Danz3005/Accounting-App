@@ -10,16 +10,31 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 
 ## Invoicing rules (`src/lib/invoicing`)
 - Draft invoices touch no ledger. Issuing (inside `runTx`, company row locked) assigns the gapless `companies.next_invoice_number` and posts Dr receivable / Cr revenue per account / Cr sales tax in the same transaction.
-- Issued invoices are immutable; cancel by voiding (`voidInvoice` posts the reversal). Invoices are never deleted once issued, and an invoice's journal entry can only be reversed through `voidInvoice`.
+- Issued invoices are immutable; cancel by voiding (`voidInvoice` posts the reversal), or credit part of one with a credit note. Invoices are never deleted once issued, and an invoice's journal entry can only be reversed through `voidInvoice`.
 - Line amount = qty x price, tax = amount x rate, each rounded half up to cents (`calc.ts`, shared with the browser form). Totals are sums of rounded lines.
 - Triggers in `drizzle/0004_invoice_triggers.sql` duplicate these rules.
 
-## Customer payments (`src/lib/invoicing/payments.ts`)
+## Customer payments and credit (`src/lib/invoicing/payments.ts`, `credits.ts`, `settled.ts`)
 - Recording a payment (inside `runTx`, company row locked, invoices locked `FOR UPDATE`) assigns the gapless `companies.next_payment_number` and posts Dr deposit account / Cr receivable at once. The deposit account is a non-control asset and never the receivable account.
-- A payment must be fully applied: allocations sum exactly to the amount, each to an issued invoice of the same customer dated on/after its issue date, never beyond its balance (no overpayment, no unapplied cash). Partial payment of an invoice is fine.
-- Invoices are never updated for payments: amount paid = sum of allocations of posted payments (`invoicePaidSql`); Paid / Partially paid is derived. Payments and allocations are immutable; correct by `voidPayment` (posts the reversal; `reverseEntry` refuses payment entries otherwise).
-- An invoice with posted payments can't be voided; void the payments first. AR stays a normal account; the dashboard compares its balance to unpaid invoices (`receivablesCheck`).
-- Triggers in `drizzle/0008_payment_triggers.sql` duplicate these rules.
+- Allocations go to issued invoices of the same customer, never beyond an invoice's balance, and may add up to less than the amount (even zero): the rest is customer credit. Credit stays in AR; there is no deposits account.
+- A credit source is a posted payment or an issued credit note; unused = amount - allocations - posted refunds (`paymentUnusedSql`, `creditNoteUnusedSql`). `applyCredit` inserts allocation rows only and posts nothing; `applied_date` is on/after both the source date and the invoice date, in an open period.
+- Refunds (`recordRefund`, gapless `next_refund_number`) pay unused credit back from one source: Dr AR / Cr a non-control asset (not AR), never above the unused credit; void via `voidRefund`. `reverseEntry` refuses refund entries.
+- Invoices are never updated for payments: amount settled = payment allocations of posted payments + credit note allocations of issued credit notes (`invoiceSettledSql`); Paid / Partially paid is derived. Payments, allocations and refunds are immutable; correct by `voidPayment` (posts the reversal; `reverseEntry` refuses payment entries otherwise). A payment with posted refunds can't be voided.
+- An invoice with posted payments can't be voided; void the payments first. AR stays a normal account; the dashboard compares its balance to unpaid invoices less unused credit (`receivablesCheck`), and aged receivables shows the credit as of the date.
+- Triggers in `drizzle/0008_payment_triggers.sql` and `drizzle/0013_credit_triggers.sql` duplicate these rules.
+
+## Credit notes (`src/lib/invoicing/credit-notes.ts`)
+- Credit notes mirror invoices: drafts touch no ledger; issuing (inside `runTx`, company row locked) assigns the gapless `companies.next_credit_note_number` and posts Dr revenue per account / Dr sales tax / Cr receivable. Same rounding as `calc.ts`. Issued credit notes are immutable; void posts the reversal.
+- A credit note may link to an issued invoice of the same customer, dated on/after it; the issued credit notes on one invoice never exceed its total. On issue it is allocated to that invoice up to its balance; the rest is customer credit.
+- Lines ticked `return_to_stock` need inventory on and the linked invoice: the item was sold on it, quantity <= sold - already returned, value = the invoice's sale cost x qty returned / qty sold (`costOut`, last unit takes the rest). They add `return` stock moves and Dr Inventory / Cr COGS to the same entry.
+- `voidCreditNote` is refused while the credit note has posted refunds, and while its returned stock has moved since (`assertUntouchedSince`); it inserts `return_void` moves. An invoice with an issued credit note can't be voided. `reverseEntry` refuses credit note entries.
+- Triggers in `drizzle/0013_credit_triggers.sql` duplicate these rules.
+
+## Recurring invoices and email (`src/lib/invoicing/recurring.ts`, `email.ts`, `pdf.ts`, `src/lib/mail.ts`)
+- Schedules only ever create draft invoices (`createDueInvoices`, one `runTx` per schedule); nothing is issued or posted automatically. Run dates count from the start date (`runDate`), and `invoices_recurring_run_uq` stops a date being created twice.
+- `npm run recurring` (`scripts/recurring.ts`) runs every company, for cron. Start date and frequency are fixed once a schedule has run; resuming a paused schedule skips the missed dates.
+- Email is sent outside any database transaction and only for issued documents. Every attempt is logged in `document_emails` (sent or failed) with an audit row. Without `SMTP_HOST` and `MAIL_FROM` sending is refused (`mailAvailable`).
+- PDF routes (`/invoices/[id]/pdf`, `/credit-notes/[id]/pdf`) check access like pages (`ledgerContext()`). `pdfkit` stays in `serverExternalPackages`.
 
 ## Purchasing rules (`src/lib/purchasing`)
 - Suppliers are for every company (no `requireFeature`). Bills mirror invoices: drafts touch no ledger; posting (inside `runTx`, company row locked) assigns the gapless `companies.next_bill_number` and posts Dr line accounts / Dr sales tax account (tax is reclaimed) / Cr `companies.payable_account_id`. Same rounding as `calc.ts`.
@@ -32,14 +47,14 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 
 ## Reports (`src/lib/ledger/statements.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`)
 - Reports read posted entries only. The year-end close is computed, never posted: fiscal years are calendar years, and the balance sheet shows earlier years' profit (retained earnings) and this year's (current year earnings) as computed equity lines. Don't add closing entries.
-- Aged receivables and payables are rebuilt as of a date (later voids and payments don't count) and must reconcile to the AR / AP balance on that date.
+- Aged receivables and payables are rebuilt as of a date (later voids, payments and credit applied later don't count; allocations carry `applied_date`) and must reconcile to the AR / AP balance on that date. Receivables are net of unused customer credit.
 - CSV goes through `toCsv` (`src/lib/csv.ts`), which neutralises formula-like text. Export routes check access like pages (`ledgerContext()`; audit log owners only; inventory exports 404 when the module is off).
 
 ## Optional modules and inventory (`src/lib/features.ts`, `src/lib/inventory`, `src/lib/catalog`)
 - Modules are per company: a `company_features` row means on. The app must work fully with every module off (service firms, non-profits...). Inventory pages use `inventoryContext()` (404 when off); services call `requireFeature`. The product & service catalog (`items`) is for everyone; `track_stock` items need inventory.
 - Perpetual, weighted-average inventory. Stock value and quantity are per item (company-wide); quantity is also kept per location. Out = value x qty / on hand, rounded half up to cents; the last unit takes the remaining value. Transfers move quantity only and post nothing.
 - Every stock change is an immutable `stock_moves` row inserted in the same transaction as its journal entry. Trigger `stock_moves_bi` is the only writer of the `items` / `item_stock` caches and refuses negative stock. Never update caches directly.
-- The inventory account is a control account (`accounts.is_control`): manual entries can't use it; only documents pass `allowControl`. A document's entry (invoice, receipt, adjustment) is reversed only through that document (`reverseEntry` refuses otherwise; void receipts only while their stock is untouched).
+- The inventory account is a control account (`accounts.is_control`): manual entries can't use it; only documents pass `allowControl`. A document's entry (invoice, credit note, receipt, adjustment) is reversed only through that document (`reverseEntry` refuses otherwise; void receipts only while their stock is untouched).
 - Issuing an invoice with stocked lines checks stock at its ship-from location (blocks oversell) and adds Dr COGS / Cr Inventory to the same entry. Stock documents (incl. transfers) need an open period. RCV/ADJ/TRF numbers are gapless on `companies`.
 - The valuation report must always reconcile to the inventory GL balance. Triggers in `drizzle/0006_inventory_triggers.sql` duplicate these rules.
 - `docs/inventory.md` explains the module in full; update it when inventory behaviour changes.
@@ -51,6 +66,6 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 
 ## Commands
 - `npm test` (Vitest, uses the `accounting_test` DB), `npm run typecheck`, `npm run lint`, `npm run build`
-- `npm run db:up | db:migrate | db:seed | db:generate`. `npm run db:seed-e2e` seeds a demo user and company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
+- `npm run db:up | db:migrate | db:seed | db:generate`. `npm run db:up` also starts Mailpit (SMTP 127.0.0.1:1025, inbox at http://127.0.0.1:8025) for email in development. `npm run db:seed-e2e` seeds a demo user and company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
 - Next.js 16 with Cache Components: pages read the DB via `ledgerContext()` (calls `connection()`), and each route folder has a `loading.tsx` Suspense boundary.
 - Forms with controlled fields submit through `submitWithoutReset(action)` (`src/components/action-form.tsx`), not `<form action>`, so React's post-action reset doesn't blank their selects.

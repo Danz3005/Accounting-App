@@ -116,16 +116,14 @@ describe("recording payments", () => {
     });
   });
 
-  it("refuses overpayment, unapplied money and amounts that don't add up", async () => {
+  it("refuses overpayment and amounts that don't add up (unapplied money is credit: credits.test.ts)", async () => {
     const { companyId, inv1, inv2, pay } = await setup();
     const over = await expectLedgerError(
       recordPayment(db, companyId, pay({ amount: "130", allocations: [{ invoiceId: inv1.id, amount: "130" }] })),
       "OVERPAYMENT",
     );
     expect(over.details?.lineErrors).toEqual({ 0: "Only 100.00 is due on INV-0001" });
-    await expectLedgerError(recordPayment(db, companyId, pay({ amount: "150" })), "OVERPAYMENT"); // 30 unapplied
     await expectLedgerError(recordPayment(db, companyId, pay({ amount: "100" })), "OVERPAYMENT"); // applied 120
-    await expectLedgerError(recordPayment(db, companyId, pay({ allocations: [] })), "VALIDATION");
     await expectLedgerError(
       recordPayment(db, companyId, pay({ amount: "10.005", allocations: [{ invoiceId: inv2.id, amount: "10.005" }] })),
       "VALIDATION",
@@ -240,7 +238,7 @@ describe("payment database guards", () => {
     const { companyId, inv1, inv2, pay } = await setup();
     const p = await recordPayment(db, companyId, pay({ amount: "100", allocations: [{ invoiceId: inv1.id, amount: "100" }] }));
     // The payment is fully allocated: no more may be added to it.
-    await rawFails("INSERT INTO payment_allocations (payment_id, invoice_id, amount) VALUES (?, ?, 1)", [p.id, inv2.id], /exceed the payment/);
+    await rawFails("INSERT INTO payment_allocations (payment_id, invoice_id, amount, applied_date) VALUES (?, ?, 1, '2026-12-31')", [p.id, inv2.id], /exceed the payment/);
     await rawFails(
       "UPDATE invoices SET status = 'void', void_entry_id = journal_entry_id, voided_at = NOW(3) WHERE id = ?",
       [inv1.id],

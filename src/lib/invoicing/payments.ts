@@ -4,7 +4,9 @@ import type { Executor, Tx } from "@/db";
 import {
   accounts,
   companies,
+  creditNotes,
   customerPayments,
+  customerRefunds,
   customers,
   invoices,
   journalEntries,
@@ -21,13 +23,20 @@ import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
 import { formatInvoiceNumber, parseQuantityLike } from "./calc";
+import { creditNoteUnusedSql, invoiceSettledSql, paymentUnusedSql } from "./settled";
+
+export function formatRefundNumber(n: number | null | undefined): string {
+  return `RFD-${String(n ?? 0).padStart(4, "0")}`;
+}
 
 // Customer payments: money received and applied to issued invoices.
 // Recording one posts Dr deposit account / Cr receivable straight away; a
-// payment is corrected only by voiding it (a reversing entry). The whole
-// amount must be applied: overpayments are refused, part-payments are fine.
-// What an invoice has been paid is the sum of its allocations from posted
-// payments; invoices themselves are never changed by payments.
+// payment is corrected only by voiding it (a reversing entry). Part of the
+// amount (or all of it, for a deposit) may stay unapplied: that is customer
+// credit, still in receivables, applied to invoices later or refunded (see
+// credits.ts). No invoice can be paid beyond its balance. What an invoice
+// has been paid is the sum of its allocations from posted payments and
+// issued credit notes; invoices themselves are never changed by payments.
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   bank_transfer: "Bank transfer",
@@ -55,14 +64,11 @@ const paymentInput = z.object({
 });
 export type PaymentInput = z.input<typeof paymentInput>;
 
-/** Amount paid per invoice, counting posted payments only. */
-const paidSql = sql<string>`COALESCE((
-  SELECT SUM(pa.amount) FROM payment_allocations pa
-  JOIN customer_payments cp ON cp.id = pa.payment_id
-  WHERE pa.invoice_id = invoices.id AND cp.status = 'posted'), 0)`;
+/** Amount paid or credited per invoice (posted payments and issued credit notes). */
+const paidSql = invoiceSettledSql;
 export const invoicePaidSql = paidSql;
 
-async function assertDepositAccount(tx: Tx, companyId: number, accountId: number) {
+export async function assertDepositAccount(tx: Tx, companyId: number, accountId: number) {
   const [a] = await tx
     .select()
     .from(accounts)
@@ -74,7 +80,10 @@ async function assertDepositAccount(tx: Tx, companyId: number, accountId: number
   return a;
 }
 
-/** Records a payment and posts it. Allocations (by index) must add up to the amount. */
+/**
+ * Records a payment and posts it. Allocations (by index) may add up to less
+ * than the amount: the rest stays with the customer as credit.
+ */
 export async function recordPayment(db: Executor, companyId: number, input: PaymentInput) {
   const parsed = paymentInput.safeParse(input);
   if (!parsed.success) throw new LedgerError("VALIDATION", parsed.error.issues[0].message);
@@ -92,17 +101,14 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
     else if (!amt.isZero()) allocs.push({ invoiceId: a.invoiceId, amount: amt, row: i });
   });
   if (Object.keys(lineErrors).length) throw new LedgerError("VALIDATION", "Some amounts are invalid.", { lineErrors });
-  if (allocs.length === 0) throw new LedgerError("VALIDATION", "Apply the payment to at least one invoice.");
   if (new Set(allocs.map((a) => a.invoiceId)).size !== allocs.length) {
     throw new LedgerError("VALIDATION", "Each invoice can appear only once.");
   }
   const applied = sum(allocs.map((a) => a.amount));
-  if (!applied.eq(amount)) {
+  if (applied.gt(amount)) {
     throw new LedgerError(
       "OVERPAYMENT",
-      applied.lt(amount)
-        ? `${formatMoney(amount.minus(applied))} of the payment is not applied to an invoice. The whole amount must be applied.`
-        : `The amounts applied (${formatMoney(applied)}) are more than the payment (${formatMoney(amount)}).`,
+      `The amounts applied (${formatMoney(applied)}) are more than the payment (${formatMoney(amount)}).`,
     );
   }
 
@@ -121,37 +127,12 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
     }
     await assertDepositAccount(tx, companyId, d.depositAccountId);
 
-    const rows = await tx
-      .select({
-        id: invoices.id,
-        customerId: invoices.customerId,
-        status: invoices.status,
-        invoiceNumber: invoices.invoiceNumber,
-        issueDate: invoices.issueDate,
-        total: invoices.total,
-      })
-      .from(invoices)
-      .where(and(eq(invoices.companyId, companyId), inArray(invoices.id, allocs.map((a) => a.invoiceId))))
-      .for("update");
-    const paid = await paidByInvoice(tx, rows.map((r) => r.id));
-    for (const a of allocs) {
-      const inv = rows.find((r) => r.id === a.invoiceId);
-      const label = inv ? formatInvoiceNumber(inv.invoiceNumber) : "";
-      if (!inv || inv.customerId !== customer.id) lineErrors[a.row] = "Not an invoice of this customer";
-      else if (inv.status !== "issued") lineErrors[a.row] = `${label} is ${inv.status === "void" ? "void" : "not issued"}`;
-      else if (d.paymentDate < inv.issueDate) lineErrors[a.row] = `The payment date is before ${label} was issued`;
-      else {
-        const due = money(inv.total).minus(paid.get(inv.id) ?? 0);
-        if (a.amount.gt(due)) lineErrors[a.row] = `Only ${formatMoney(due)} is due on ${label}`;
-      }
-    }
-    if (Object.keys(lineErrors).length) {
-      throw new LedgerError("OVERPAYMENT", "Some invoices can't take these amounts.", { lineErrors });
-    }
+    const rows = await lockOpenInvoices(tx, companyId, customer.id, d.paymentDate, allocs, lineErrors);
 
     const paymentNumber = company.nextPaymentNumber;
     const label = formatPaymentNumber(paymentNumber);
     const invoiceLabels = allocs.map((a) => formatInvoiceNumber(rows.find((r) => r.id === a.invoiceId)!.invoiceNumber));
+    const unapplied = amount.minus(applied);
     const entry = await createEntry(
       tx,
       companyId,
@@ -161,7 +142,13 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
         reference: (d.reference ? `${label} / ${d.reference}` : label).slice(0, 100),
         lines: [
           { accountId: d.depositAccountId, debit: toDbAmount(amount), memo: `${customer.name}`.slice(0, 500) },
-          { accountId: company.receivableAccountId, credit: toDbAmount(amount), memo: invoiceLabels.join(", ").slice(0, 500) },
+          {
+            accountId: company.receivableAccountId,
+            credit: toDbAmount(amount),
+            memo: [...invoiceLabels, ...(unapplied.gt(0) ? [`credit ${formatMoney(unapplied)}`] : [])]
+              .join(", ")
+              .slice(0, 500),
+          },
         ],
       },
       { post: true },
@@ -183,9 +170,17 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
         createdBy: actor,
       })
       .$returningId();
-    await tx
-      .insert(paymentAllocations)
-      .values(allocs.map((a) => ({ paymentId: id, invoiceId: a.invoiceId, amount: toDbAmount(a.amount) })));
+    if (allocs.length) {
+      await tx.insert(paymentAllocations).values(
+        allocs.map((a) => ({
+          paymentId: id,
+          invoiceId: a.invoiceId,
+          amount: toDbAmount(a.amount),
+          appliedDate: d.paymentDate,
+          createdBy: actor,
+        })),
+      );
+    }
     await tx
       .update(companies)
       .set({ nextPaymentNumber: paymentNumber + 1 })
@@ -195,22 +190,64 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
       entityType: "customer_payment",
       entityId: id,
       action: "post",
-      details: { paymentNumber, amount: toDbAmount(amount), invoices: invoiceLabels, journalEntryId: entry.id },
+      details: {
+        paymentNumber,
+        amount: toDbAmount(amount),
+        invoices: invoiceLabels,
+        unapplied: toDbAmount(unapplied),
+        journalEntryId: entry.id,
+      },
     });
     return id;
   });
   return getPayment(db, companyId, id);
 }
 
-async function paidByInvoice(db: Executor, invoiceIds: number[]): Promise<Map<number, string>> {
-  if (invoiceIds.length === 0) return new Map();
-  const rows = await db
-    .select({ invoiceId: paymentAllocations.invoiceId, paid: sql<string>`SUM(${paymentAllocations.amount})` })
-    .from(paymentAllocations)
-    .innerJoin(customerPayments, eq(customerPayments.id, paymentAllocations.paymentId))
-    .where(and(inArray(paymentAllocations.invoiceId, invoiceIds), eq(customerPayments.status, "posted")))
-    .groupBy(paymentAllocations.invoiceId);
-  return new Map(rows.map((r) => [r.invoiceId, r.paid]));
+/**
+ * Locks the invoices that money is being applied to and checks each can
+ * take its amount: same customer, issued, dated on or before `date`, and
+ * not beyond its balance. Errors are reported per row (by allocation index).
+ */
+export async function lockOpenInvoices(
+  tx: Tx,
+  companyId: number,
+  customerId: number,
+  date: string,
+  allocs: Array<{ invoiceId: number; amount: ReturnType<typeof money>; row: number }>,
+  lineErrors: Record<number, string> = {},
+) {
+  if (allocs.length === 0) return [];
+  const rows = await tx
+    .select({
+      id: invoices.id,
+      customerId: invoices.customerId,
+      status: invoices.status,
+      invoiceNumber: invoices.invoiceNumber,
+      issueDate: invoices.issueDate,
+      total: invoices.total,
+    })
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), inArray(invoices.id, allocs.map((a) => a.invoiceId))))
+    .for("update");
+  const settled = await tx
+    .select({ id: invoices.id, paid: paidSql })
+    .from(invoices)
+    .where(inArray(invoices.id, rows.map((r) => r.id)));
+  for (const a of allocs) {
+    const inv = rows.find((r) => r.id === a.invoiceId);
+    const label = inv ? formatInvoiceNumber(inv.invoiceNumber) : "";
+    if (!inv || inv.customerId !== customerId) lineErrors[a.row] = "Not an invoice of this customer";
+    else if (inv.status !== "issued") lineErrors[a.row] = `${label} is ${inv.status === "void" ? "void" : "not issued"}`;
+    else if (date < inv.issueDate) lineErrors[a.row] = `The date is before ${label} was issued`;
+    else {
+      const due = money(inv.total).minus(settled.find((p) => p.id === inv.id)?.paid ?? 0);
+      if (a.amount.gt(due)) lineErrors[a.row] = `Only ${formatMoney(due)} is due on ${label}`;
+    }
+  }
+  if (Object.keys(lineErrors).length) {
+    throw new LedgerError("OVERPAYMENT", "Some invoices can't take these amounts.", { lineErrors });
+  }
+  return rows;
 }
 
 /** Voids a payment: posts the reversal and frees the invoices it paid. */
@@ -226,6 +263,17 @@ export async function voidPayment(db: Executor, companyId: number, paymentId: nu
     if (!p) throw new LedgerError("NOT_FOUND", `Payment ${paymentId} not found.`);
     if (p.status === "void") throw new LedgerError("ALREADY_REVERSED", "This payment is already void.");
     if (opts.date < p.paymentDate) throw new LedgerError("VALIDATION", "The void date cannot be before the payment date.");
+    const [refund] = await tx
+      .select({ n: customerRefunds.refundNumber })
+      .from(customerRefunds)
+      .where(and(eq(customerRefunds.paymentId, paymentId), eq(customerRefunds.status, "posted")))
+      .limit(1);
+    if (refund) {
+      throw new LedgerError(
+        "VALIDATION",
+        `Refund ${formatRefundNumber(refund.n)} paid back part of this payment. Void the refund first, then void the payment.`,
+      );
+    }
     const label = formatPaymentNumber(p.paymentNumber);
     const reversal = await reverseEntry(tx, companyId, p.journalEntryId, {
       date: opts.date,
@@ -270,11 +318,23 @@ export async function getPayment(db: Executor, companyId: number, paymentId: num
       issueDate: invoices.issueDate,
       invoiceTotal: invoices.total,
       amount: paymentAllocations.amount,
+      appliedDate: paymentAllocations.appliedDate,
     })
     .from(paymentAllocations)
     .innerJoin(invoices, eq(invoices.id, paymentAllocations.invoiceId))
     .where(eq(paymentAllocations.paymentId, paymentId))
-    .orderBy(asc(invoices.invoiceNumber));
+    .orderBy(asc(paymentAllocations.appliedDate), asc(invoices.invoiceNumber));
+  const refunds = await db
+    .select({
+      id: customerRefunds.id,
+      refundNumber: customerRefunds.refundNumber,
+      refundDate: customerRefunds.refundDate,
+      status: customerRefunds.status,
+      amount: customerRefunds.amount,
+    })
+    .from(customerRefunds)
+    .where(eq(customerRefunds.paymentId, paymentId))
+    .orderBy(asc(customerRefunds.refundDate), asc(customerRefunds.id));
   const entryIds = [r.payment.journalEntryId, r.payment.voidEntryId].filter((v): v is number => v !== null);
   const entries = await db
     .select({ id: journalEntries.id, entryNumber: journalEntries.entryNumber })
@@ -290,6 +350,18 @@ export async function getPayment(db: Executor, companyId: number, paymentId: num
     customerName: r.customerName,
     depositAccount: r.depositAccount,
     allocations: allocations.map((a) => ({ ...a, label: formatInvoiceNumber(a.invoiceNumber) })),
+    refunds: refunds.map((r) => ({ ...r, label: formatRefundNumber(r.refundNumber) })),
+    applied: toDbAmount(sum(allocations.map((a) => money(a.amount)))),
+    refunded: toDbAmount(sum(refunds.filter((r) => r.status === "posted").map((r) => money(r.amount)))),
+    /** Credit left to apply or refund (0 for void payments). */
+    unusedCredit:
+      r.payment.status === "posted"
+        ? toDbAmount(
+            money(r.payment.amount)
+              .minus(sum(allocations.map((a) => money(a.amount))))
+              .minus(sum(refunds.filter((x) => x.status === "posted").map((x) => money(x.amount)))),
+          )
+        : "0.0000",
     journalEntry: entries.find((e) => e.id === r.payment.journalEntryId) ?? null,
     voidEntry: entries.find((e) => e.id === r.payment.voidEntryId) ?? null,
     createdByName: people.find((p) => p.id === r.payment.createdBy)?.name ?? null,
@@ -321,6 +393,7 @@ export async function listPayments(
       method: customerPayments.method,
       reference: customerPayments.reference,
       amount: customerPayments.amount,
+      unused: paymentUnusedSql,
       customerId: customerPayments.customerId,
       customerName: customers.name,
     })
@@ -329,7 +402,11 @@ export async function listPayments(
     .where(and(...conds))
     .orderBy(desc(customerPayments.paymentDate), desc(customerPayments.id))
     .limit(opts.limit ?? 500);
-  return rows.map((r) => ({ ...r, label: formatPaymentNumber(r.paymentNumber) }));
+  return rows.map((r) => ({
+    ...r,
+    label: formatPaymentNumber(r.paymentNumber),
+    unused: r.status === "posted" ? toDbAmount(money(r.unused)) : "0.0000",
+  }));
 }
 
 /** Issued invoices of a customer with something still due, oldest first. */
@@ -366,11 +443,12 @@ export async function paymentsForInvoice(db: Executor, companyId: number, invoic
       method: customerPayments.method,
       status: customerPayments.status,
       amount: paymentAllocations.amount,
+      appliedDate: paymentAllocations.appliedDate,
     })
     .from(paymentAllocations)
     .innerJoin(customerPayments, eq(customerPayments.id, paymentAllocations.paymentId))
     .where(and(eq(paymentAllocations.invoiceId, invoiceId), eq(customerPayments.companyId, companyId)))
-    .orderBy(asc(customerPayments.paymentDate), asc(customerPayments.id));
+    .orderBy(asc(paymentAllocations.appliedDate), asc(customerPayments.id));
   return rows.map((r) => ({ ...r, label: formatPaymentNumber(r.paymentNumber) }));
 }
 
@@ -388,7 +466,11 @@ export async function findPaymentForEntry(db: Executor, companyId: number, entry
   return row ? { ...row, label: formatPaymentNumber(row.paymentNumber) } : null;
 }
 
-/** Receivable balance in the ledger vs what unpaid invoices say is owed. */
+/**
+ * Receivable balance in the ledger vs what the documents say: unpaid
+ * invoices minus the customer credit not yet used (unapplied payments and
+ * credit notes).
+ */
 export async function receivablesCheck(db: Executor, companyId: number) {
   const [company] = await db
     .select({ receivableAccountId: companies.receivableAccountId })
@@ -398,15 +480,26 @@ export async function receivablesCheck(db: Executor, companyId: number) {
     .select({ total: sql<string>`COALESCE(SUM(${invoices.total} - ${paidSql}), 0)` })
     .from(invoices)
     .where(and(eq(invoices.companyId, companyId), eq(invoices.status, "issued")));
+  const [payCredit] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${paymentUnusedSql}), 0)` })
+    .from(customerPayments)
+    .where(and(eq(customerPayments.companyId, companyId), eq(customerPayments.status, "posted")));
+  const [noteCredit] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${creditNoteUnusedSql}), 0)` })
+    .from(creditNotes)
+    .where(and(eq(creditNotes.companyId, companyId), eq(creditNotes.status, "issued")));
   let ledger = money(0);
   if (company?.receivableAccountId) {
     ledger = money(await accountNet(db, companyId, company.receivableAccountId));
   }
   const unpaid = money(owed.total);
+  const credit = money(payCredit.total).plus(noteCredit.total);
+  const expected = unpaid.minus(credit);
   return {
     ledgerBalance: toDbAmount(ledger),
     unpaidInvoices: toDbAmount(unpaid),
-    difference: toDbAmount(ledger.minus(unpaid)),
-    matches: ledger.eq(unpaid),
+    unusedCredit: toDbAmount(credit),
+    difference: toDbAmount(ledger.minus(expected)),
+    matches: ledger.eq(expected),
   };
 }

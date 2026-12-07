@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
+import { saveCreditNoteAction, saveRecurringAction } from "@/app/actions/credits";
 import { saveInvoiceAction } from "@/app/actions/invoicing";
 import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
@@ -46,7 +47,42 @@ interface Line {
   unitPrice: string;
   taxRate: string;
   revenueAccountId: string;
+  returnToStock: boolean;
 }
+
+/** What a credit note form knows about the invoice it credits. */
+export interface CreditedInvoice {
+  id: number;
+  label: string;
+  issueDate: string;
+  /** How much more can be credited on it. */
+  room: string;
+  /** Quantity still returnable per stocked item id. */
+  returnable: Record<number, string>;
+}
+
+export type RecurringFrequencyOption = "weekly" | "monthly" | "quarterly" | "yearly";
+
+export interface RecurringFields {
+  name: string;
+  frequency: RecurringFrequencyOption;
+  intervalCount: string;
+  endDate: string;
+  dueDays: string;
+  /** Start and frequency are fixed once the schedule has run. */
+  locked: boolean;
+}
+
+const FREQUENCIES: Array<{
+  value: RecurringFrequencyOption;
+  one: string;
+  many: string;
+}> = [
+  { value: "weekly", one: "Week", many: "weeks" },
+  { value: "monthly", one: "Month", many: "months" },
+  { value: "quarterly", one: "Quarter", many: "quarters" },
+  { value: "yearly", one: "Year", many: "years" },
+];
 
 export interface InvoiceFormInitial {
   customerId: number | null;
@@ -55,7 +91,15 @@ export interface InvoiceFormInitial {
   reference: string;
   notes: string;
   locationId?: number | null;
-  lines: Array<{ itemId?: number | null; description: string; quantity: string; unitPrice: string; taxRate: string; revenueAccountId: number }>;
+  lines: Array<{
+    itemId?: number | null;
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    taxRate: string;
+    revenueAccountId: number;
+    returnToStock?: boolean;
+  }>;
 }
 
 let nextKey = 1;
@@ -88,7 +132,14 @@ const TERMS = [
 
 const isBlank = (l: Line) => !l.itemId && !l.description.trim() && !l.quantity.trim() && !l.unitPrice.trim();
 
+/**
+ * The sales document form: invoices (default), credit notes (mode
+ * "credit-note", optionally crediting an invoice, with returns to stock) and
+ * recurring invoice schedules (mode "recurring"). Lines and totals work the
+ * same for all three (calc.ts).
+ */
 export function InvoiceForm({
+  mode = "invoice",
   customers,
   revenueAccounts,
   items = [],
@@ -97,7 +148,10 @@ export function InvoiceForm({
   initial,
   defaultDate,
   canIssue,
+  creditedInvoice = null,
+  recurring,
 }: {
+  mode?: "invoice" | "credit-note" | "recurring";
   customers: CustomerOption[];
   revenueAccounts: RevenueAccountOption[];
   /** Catalog items to pick from on each line. */
@@ -109,9 +163,17 @@ export function InvoiceForm({
   defaultDate: string;
   /** False when invoice settings are incomplete (no receivable account). */
   canIssue: boolean;
+  /** Credit notes: the invoice being credited, if any. */
+  creditedInvoice?: CreditedInvoice | null;
+  /** Recurring schedules: the schedule fields. */
+  recurring?: RecurringFields;
 }) {
   const formId = useId();
-  const [state, action, pending] = useActionState(saveInvoiceAction.bind(null, invoiceId), null);
+  const save =
+    mode === "credit-note" ? saveCreditNoteAction : mode === "recurring" ? saveRecurringAction : saveInvoiceAction;
+  const [state, action, pending] = useActionState(save.bind(null, invoiceId), null);
+  const isCredit = mode === "credit-note";
+  const isRecurring = mode === "recurring";
   const defaultAccount = revenueAccounts[0] ? String(revenueAccounts[0].id) : "";
   const blankLine = (): Line => ({
     key: nextKey++,
@@ -121,6 +183,7 @@ export function InvoiceForm({
     unitPrice: "",
     taxRate: "",
     revenueAccountId: defaultAccount,
+    returnToStock: false,
   });
 
   const [customerId, setCustomerId] = useState(initial?.customerId ? String(initial.customerId) : "");
@@ -128,6 +191,11 @@ export function InvoiceForm({
   const [dueDate, setDueDate] = useState(initial?.dueDate || addDays(initial?.issueDate || defaultDate, 30));
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [name, setName] = useState(recurring?.name ?? "");
+  const [frequency, setFrequency] = useState<RecurringFrequencyOption>(recurring?.frequency ?? "monthly");
+  const [intervalCount, setIntervalCount] = useState(recurring?.intervalCount ?? "1");
+  const [endDate, setEndDate] = useState(recurring?.endDate ?? "");
+  const [dueDays, setDueDays] = useState(recurring?.dueDays ?? "30");
   const [locationId, setLocationId] = useState(
     String(initial?.locationId ?? (locations.length === 1 ? locations[0].id : "")),
   );
@@ -141,13 +209,19 @@ export function InvoiceForm({
           unitPrice: editable(l.unitPrice, 2),
           taxRate: money(l.taxRate).isZero() ? "" : editable(l.taxRate),
           revenueAccountId: String(l.revenueAccountId),
+          returnToStock: Boolean(l.returnToStock),
         }))
       : [blankLine()],
   );
 
   const itemsById = new Map(items.map((it) => [String(it.id), it]));
   const stockedLine = (l: Line) => Boolean(itemsById.get(l.itemId)?.stock);
-  const shipsStock = locations.length > 0 && lines.some((l) => !isBlank(l) && stockedLine(l));
+  // Returns need inventory (locations), the credited invoice and a stocked item.
+  const canReturn = (l: Line) => isCredit && locations.length > 0 && creditedInvoice !== null && stockedLine(l);
+  const returning = (l: Line) => canReturn(l) && l.returnToStock;
+  const shipsStock = isCredit
+    ? lines.some((l) => !isBlank(l) && returning(l))
+    : locations.length > 0 && lines.some((l) => !isBlank(l) && stockedLine(l));
 
   // Rows that will be submitted (fully blank rows are ignored), with their row index.
   const sent = lines.map((l, i) => ({ l, i })).filter(({ l }) => !isBlank(l));
@@ -158,11 +232,13 @@ export function InvoiceForm({
     const unitPrice = parseQuantityLike(l.unitPrice);
     const taxRate = l.taxRate.trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
     let problem: string | null = null;
+    const returnable = returning(l) ? money(creditedInvoice?.returnable[Number(l.itemId)] ?? 0) : null;
     if (!l.description.trim()) problem = "Enter a description";
     else if (!quantity || quantity.lte(0)) problem = "Enter a quantity above zero";
     else if (!unitPrice) problem = "Enter a price";
     else if (!taxRate || taxRate.gt(100)) problem = "Tax rate must be 0–100%";
     else if (!l.revenueAccountId) problem = "Choose a revenue account";
+    else if (returnable && quantity.gt(returnable)) problem = `Only ${editable(returnable.toFixed(4))} can be returned`;
     if (!quantity || !unitPrice || !taxRate || taxRate.gt(100)) return { problem, amount: null, taxAmount: null };
     return { problem, ...lineAmounts(quantity, unitPrice, taxRate) };
   });
@@ -175,29 +251,74 @@ export function InvoiceForm({
     if (sent[Number(k)]) serverLineErrors[sent[Number(k)].i] = msg;
   }
 
-  const headerOk =
-    customerId !== "" && issueDate !== "" && dueDate !== "" && dueDate >= issueDate && (!shipsStock || locationId !== "");
+  const dueDaysNum = Number(dueDays);
+  const everyNum = Number(intervalCount);
+  const datesOk = isCredit
+    ? issueDate !== "" && (!creditedInvoice || issueDate >= creditedInvoice.issueDate)
+    : isRecurring
+      ? issueDate !== "" &&
+        (endDate === "" || endDate >= issueDate) &&
+        Number.isInteger(dueDaysNum) &&
+        dueDaysNum >= 0 &&
+        dueDaysNum <= 365 &&
+        Number.isInteger(everyNum) &&
+        everyNum >= 1 &&
+        everyNum <= 52 &&
+        name.trim() !== ""
+      : issueDate !== "" && dueDate !== "" && dueDate >= issueDate;
+  const headerOk = customerId !== "" && datesOk && (!shipsStock || locationId !== "");
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
   const canSave = headerOk && linesOk;
-  const issueReady = canSave && totals.total.gt(0) && canIssue;
-  const terms = daysBetween(issueDate, dueDate);
+  const overRoom = creditedInvoice !== null && totals.total.gt(creditedInvoice.room);
+  const issueReady = canSave && totals.total.gt(0) && canIssue && !overRoom;
+  const terms = isRecurring ? (Number.isInteger(dueDaysNum) ? dueDaysNum : null) : daysBetween(issueDate, dueDate);
 
-  const payload = JSON.stringify({
-    customerId: Number(customerId) || null,
-    issueDate,
-    dueDate,
-    reference,
-    notes,
-    locationId: shipsStock ? Number(locationId) || null : null,
-    lines: sent.map(({ l }) => ({
-      itemId: Number(l.itemId) || null,
-      description: l.description,
-      quantity: l.quantity,
-      unitPrice: l.unitPrice,
-      taxRate: l.taxRate,
-      revenueAccountId: Number(l.revenueAccountId) || null,
-    })),
-  });
+  const sentLines = sent.map(({ l }) => ({
+    itemId: Number(l.itemId) || null,
+    description: l.description,
+    quantity: l.quantity,
+    unitPrice: l.unitPrice,
+    taxRate: l.taxRate,
+    revenueAccountId: Number(l.revenueAccountId) || null,
+    ...(isCredit ? { returnToStock: returning(l) } : {}),
+  }));
+  const location = shipsStock ? Number(locationId) || null : null;
+  const payload = JSON.stringify(
+    isCredit
+      ? {
+          customerId: Number(customerId) || null,
+          invoiceId: creditedInvoice?.id ?? null,
+          issueDate,
+          reference,
+          notes,
+          locationId: location,
+          lines: sentLines,
+        }
+      : isRecurring
+        ? {
+            customerId: Number(customerId) || null,
+            name,
+            frequency,
+            intervalCount,
+            startDate: issueDate,
+            endDate: endDate || null,
+            dueDays,
+            reference,
+            notes,
+            // Schedules keep their ship-from even before they have stocked lines.
+            locationId: Number(locationId) || null,
+            lines: sentLines,
+          }
+        : {
+            customerId: Number(customerId) || null,
+            issueDate,
+            dueDate,
+            reference,
+            notes,
+            locationId: location,
+            lines: sentLines,
+          },
+  );
 
   function update(key: number, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -219,6 +340,7 @@ export function InvoiceForm({
   }
 
   function changeIssueDate(next: string) {
+    if (isCredit || isRecurring) return setIssueDate(next);
     // Keep the payment terms when the issue date moves.
     const keep = daysBetween(issueDate, dueDate);
     setIssueDate(next);
@@ -233,12 +355,31 @@ export function InvoiceForm({
       <FormError state={state} />
 
       <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+        {isRecurring && (
+          <div className="sm:col-span-6">
+            <label className={label} htmlFor={`${formId}-name`}>
+              Schedule name
+            </label>
+            <input
+              id={`${formId}-name`}
+              required
+              maxLength={200}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Monthly maintenance contract"
+              className={input}
+            />
+          </div>
+        )}
         <div className="sm:col-span-3">
-          <label className={label} htmlFor={`${formId}-customer`}>Customer</label>
+          <label className={label} htmlFor={`${formId}-customer`}>
+            Customer
+          </label>
           <select
             id={`${formId}-customer`}
             required
             value={customerId}
+            disabled={creditedInvoice !== null}
             onChange={(e) => setCustomerId(e.target.value)}
             className={input}
           >
@@ -249,66 +390,180 @@ export function InvoiceForm({
               </option>
             ))}
           </select>
-          <Link href="/customers/new?returnTo=invoice" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
-            + New customer
-          </Link>
+          {mode === "invoice" && (
+            <Link
+              href="/customers/new?returnTo=invoice"
+              className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900"
+            >
+              + New customer
+            </Link>
+          )}
         </div>
         <div className="sm:col-span-3">
-          <label className={label} htmlFor={`${formId}-ref`}>Reference / PO number</label>
+          <label className={label} htmlFor={`${formId}-ref`}>
+            {isCredit ? "Reference" : "Reference / PO number"}
+          </label>
           <input
             id={`${formId}-ref`}
             maxLength={100}
             value={reference}
             onChange={(e) => setReference(e.target.value)}
-            placeholder="Optional"
+            placeholder={isCredit ? "Optional, e.g. return authorisation" : "Optional"}
             className={input}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-issue`}>Issue date</label>
+        {isCredit && (
+          <div className="sm:col-span-3">
+            <span className={label}>Credits invoice</span>
+            {creditedInvoice ? (
+              <p className="py-2 text-sm text-slate-900">
+                <Link href={`/invoices/${creditedInvoice.id}`} className="font-medium underline">
+                  {creditedInvoice.label}
+                </Link>{" "}
+                <span className="text-slate-500">
+                  · up to {formatMoney(creditedInvoice.room)} can still be credited
+                </span>
+              </p>
+            ) : (
+              <p className="py-2 text-sm text-slate-500">
+                None: the whole amount becomes customer credit. To credit an invoice (or return goods), start from the
+                invoice.
+              </p>
+            )}
+          </div>
+        )}
+        <div className={isCredit ? "sm:col-span-3" : "sm:col-span-2"}>
+          <label className={label} htmlFor={`${formId}-issue`}>
+            {isRecurring ? "First invoice on" : isCredit ? "Credit note date" : "Issue date"}
+          </label>
           <input
             id={`${formId}-issue`}
             type="date"
             required
+            disabled={recurring?.locked}
+            min={creditedInvoice?.issueDate}
             value={issueDate}
             onChange={(e) => changeIssueDate(e.target.value)}
-            className={input}
+            className={`${input} ${creditedInvoice && issueDate && issueDate < creditedInvoice.issueDate ? "border-red-400" : ""}`}
           />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-terms`}>Terms</label>
-          <select
-            id={`${formId}-terms`}
-            value={TERMS.some((t) => t.days === terms) ? String(terms) : "custom"}
-            onChange={(e) => e.target.value !== "custom" && setDueDate(addDays(issueDate, Number(e.target.value)))}
-            className={input}
-          >
-            {TERMS.map((t) => (
-              <option key={t.days} value={t.days}>
-                {t.label}
-              </option>
-            ))}
-            <option value="custom">Custom</option>
-          </select>
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-due`}>Due date</label>
-          <input
-            id={`${formId}-due`}
-            type="date"
-            required
-            min={issueDate}
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className={`${input} ${dueDate && issueDate && dueDate < issueDate ? "border-red-400" : ""}`}
-          />
-          {dueDate && issueDate && dueDate < issueDate && (
-            <p className="mt-1 text-xs text-red-700">Due date is before the issue date</p>
+          {creditedInvoice && issueDate && issueDate < creditedInvoice.issueDate && (
+            <p className="mt-1 text-xs text-red-700">Before {creditedInvoice.label} was issued</p>
           )}
         </div>
-        {locations.length > 0 && (
+        {isRecurring && (
+          <>
+            <div className="sm:col-span-2">
+              <label className={label} htmlFor={`${formId}-every`}>
+                Repeat every
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id={`${formId}-every`}
+                  inputMode="numeric"
+                  required
+                  disabled={recurring?.locked}
+                  value={intervalCount}
+                  onChange={(e) => setIntervalCount(e.target.value)}
+                  className={`${input} w-16 text-right tabular-nums`}
+                  aria-label="Repeat every (number)"
+                />
+                <select
+                  aria-label="Repeat every (period)"
+                  disabled={recurring?.locked}
+                  value={frequency}
+                  onChange={(e) => setFrequency(e.target.value as RecurringFrequencyOption)}
+                  className={input}
+                >
+                  {FREQUENCIES.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {intervalCount === "1" ? f.one : f.many}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {recurring?.locked && (
+                <p className="mt-1 text-xs text-slate-500">Fixed once invoices have been created.</p>
+              )}
+            </div>
+            <div className="sm:col-span-2">
+              <label className={label} htmlFor={`${formId}-end`}>
+                End date
+              </label>
+              <input
+                id={`${formId}-end`}
+                type="date"
+                min={issueDate}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className={`${input} ${endDate && endDate < issueDate ? "border-red-400" : ""}`}
+              />
+              <p className="mt-1 text-xs text-slate-500">Optional. Leave blank to repeat until stopped.</p>
+            </div>
+          </>
+        )}
+        {mode !== "credit-note" && (
           <div className="sm:col-span-2">
-            <label className={label} htmlFor={`${formId}-loc`}>Ship from</label>
+            <label className={label} htmlFor={`${formId}-terms`}>
+              Terms
+            </label>
+            <select
+              id={`${formId}-terms`}
+              value={TERMS.some((t) => t.days === terms) ? String(terms) : "custom"}
+              onChange={(e) => {
+                if (e.target.value === "custom") return;
+                if (isRecurring) setDueDays(e.target.value);
+                else setDueDate(addDays(issueDate, Number(e.target.value)));
+              }}
+              className={input}
+            >
+              {TERMS.map((t) => (
+                <option key={t.days} value={t.days}>
+                  {t.label}
+                </option>
+              ))}
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+        )}
+        {isRecurring && (
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-duedays`}>
+              Days until due
+            </label>
+            <input
+              id={`${formId}-duedays`}
+              inputMode="numeric"
+              required
+              value={dueDays}
+              onChange={(e) => setDueDays(e.target.value)}
+              className={`${input} text-right tabular-nums`}
+            />
+          </div>
+        )}
+        {mode === "invoice" && (
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-due`}>
+              Due date
+            </label>
+            <input
+              id={`${formId}-due`}
+              type="date"
+              required
+              min={issueDate}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className={`${input} ${dueDate && issueDate && dueDate < issueDate ? "border-red-400" : ""}`}
+            />
+            {dueDate && issueDate && dueDate < issueDate && (
+              <p className="mt-1 text-xs text-red-700">Due date is before the issue date</p>
+            )}
+          </div>
+        )}
+        {locations.length > 0 && (!isCredit || creditedInvoice) && (
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-loc`}>
+              {isCredit ? "Return to" : "Ship from"}
+            </label>
             <select
               id={`${formId}-loc`}
               required={shipsStock}
@@ -323,11 +578,16 @@ export function InvoiceForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-500">Stocked items are taken from here when the invoice is issued.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isCredit
+                ? "Lines ticked Return put the goods back here, at the cost they left at."
+                : isRecurring
+                  ? "Stock is checked when you issue each draft."
+                  : "Stocked items are taken from here when the invoice is issued."}
+            </p>
           </div>
         )}
       </div>
-
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[860px]">
           <thead className="bg-slate-50">
@@ -394,7 +654,25 @@ export function InvoiceForm({
                           onChange={(e) => update(l.key, { [field]: e.target.value })}
                           className={`${input} text-right tabular-nums ${bad ? "border-red-400 focus:border-red-500 focus:ring-red-500" : ""}`}
                         />
-                        {field === "quantity" && <StockHint item={itemsById.get(l.itemId)} quantity={l.quantity} locationId={locationId} />}
+                        {field === "quantity" && mode === "invoice" && (
+                          <StockHint item={itemsById.get(l.itemId)} quantity={l.quantity} locationId={locationId} />
+                        )}
+                        {field === "quantity" && canReturn(l) && (
+                          <>
+                            <label className="mt-1.5 flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-slate-600">
+                              <input
+                                type="checkbox"
+                                checked={l.returnToStock}
+                                onChange={(e) => update(l.key, { returnToStock: e.target.checked })}
+                                aria-label={`Line ${i + 1} return to stock`}
+                              />
+                              Return
+                            </label>
+                            <p className="whitespace-nowrap text-right text-xs text-slate-400">
+                              up to {editable(money(creditedInvoice?.returnable[Number(l.itemId)] ?? 0).toFixed(4))}
+                            </p>
+                          </>
+                        )}
                       </td>
                     );
                   })}
@@ -444,14 +722,18 @@ export function InvoiceForm({
 
       <div className="grid gap-6 sm:grid-cols-[1fr_18rem]">
         <div>
-          <label className={label} htmlFor={`${formId}-notes`}>Notes for the customer</label>
+          <label className={label} htmlFor={`${formId}-notes`}>
+            Notes for the customer
+          </label>
           <textarea
             id={`${formId}-notes`}
             rows={3}
             maxLength={2000}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Payment instructions, thank-you note… (optional)"
+            placeholder={
+              isCredit ? "Reason for the credit… (optional)" : "Payment instructions, thank-you note… (optional)"
+            }
             className={input}
           />
         </div>
@@ -471,32 +753,58 @@ export function InvoiceForm({
         </dl>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
-          {canIssue
-            ? "Drafts can be edited any time. Issuing assigns the invoice number and posts it to the ledger."
-            : "Set the Accounts Receivable account in Invoice settings before issuing. You can still save drafts."}
+      {overRoom && creditedInvoice && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          The total is more than the {formatMoney(creditedInvoice.room)} that can still be credited on{" "}
+          {creditedInvoice.label}.
         </p>
-        <div className="flex gap-2">
-          <button type="submit" name="intent" value="draft" disabled={!canSave || pending} className={btn.secondary}>
-            Save draft
-          </button>
-          <button
-            type="submit"
-            name="intent"
-            value="issue"
-            disabled={!issueReady || pending}
-            className={btn.primary}
-            title="Assign the invoice number and post it. Issued invoices cannot be edited."
-            onClick={(e) => {
-              if (!window.confirm("Issue this invoice? It gets a number, is posted to the ledger and can no longer be edited."))
-                e.preventDefault();
-            }}
-          >
-            {pending ? "Saving…" : "Save & issue"}
+      )}
+
+      {isRecurring ? (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm text-slate-500">
+            Each run creates a draft invoice dated on the run date, for you to review and issue. Nothing is posted until
+            you issue it.
+          </p>
+          <button type="submit" disabled={!canSave || pending} className={btn.primary}>
+            {pending ? "Saving…" : "Save schedule"}
           </button>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm text-slate-500">
+            {!canIssue
+              ? "Set the Accounts Receivable account in Invoice settings before issuing. You can still save drafts."
+              : isCredit
+                ? "Drafts can be edited any time. Issuing assigns the credit note number and posts it to the ledger."
+                : "Drafts can be edited any time. Issuing assigns the invoice number and posts it to the ledger."}
+          </p>
+          <div className="flex gap-2">
+            <button type="submit" name="intent" value="draft" disabled={!canSave || pending} className={btn.secondary}>
+              Save draft
+            </button>
+            <button
+              type="submit"
+              name="intent"
+              value="issue"
+              disabled={!issueReady || pending}
+              className={btn.primary}
+              title={`Assign the ${isCredit ? "credit note" : "invoice"} number and post it. Issued documents cannot be edited.`}
+              onClick={(e) => {
+                const what = isCredit ? "credit note" : "invoice";
+                if (
+                  !window.confirm(
+                    `Issue this ${what}? It gets a number, is posted to the ledger and can no longer be edited.`,
+                  )
+                )
+                  e.preventDefault();
+              }}
+            >
+              {pending ? "Saving…" : "Save & issue"}
+            </button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { accountBalances, listEntries, ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
 import { ACCOUNT_TYPES } from "@/db/schema";
 import { inventorySummary } from "@/lib/inventory";
-import { receivablesCheck } from "@/lib/invoicing";
+import { dueSchedulesCount, receivablesCheck } from "@/lib/invoicing";
 import { payablesCheck } from "@/lib/purchasing";
 import { money, sum } from "@/lib/money";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -11,8 +11,9 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRi
 
 export default async function DashboardPage() {
   const { db, company, companyId, inventory } = await ledgerContext();
-  const year = todayIso().slice(0, 4);
-  const [balances, yearBalances, recent, drafts, tb, stock, ar, ap] = await Promise.all([
+  const today = todayIso();
+  const year = today.slice(0, 4);
+  const [balances, yearBalances, recent, drafts, tb, stock, ar, ap, recurringDue] = await Promise.all([
     accountBalances(db, companyId),
     accountBalances(db, companyId, { from: `${year}-01-01` }),
     listEntries(db, companyId, { limit: 8 }),
@@ -21,6 +22,7 @@ export default async function DashboardPage() {
     inventory ? inventorySummary(db, companyId) : Promise.resolve(null),
     receivablesCheck(db, companyId),
     payablesCheck(db, companyId),
+    dueSchedulesCount(db, companyId, today),
   ]);
 
   // Balance sheet types as of today; income and expenses for this year only
@@ -33,6 +35,7 @@ export default async function DashboardPage() {
   ) as Record<(typeof ACCOUNT_TYPES)[number], ReturnType<typeof money>>;
   const profitLink = (t: string) => t === "income" || t === "expense";
   const netIncome = byType.income.minus(byType.expense);
+  const hasCredit = money(ar.unusedCredit).gt(0);
 
   return (
     <>
@@ -80,14 +83,31 @@ export default async function DashboardPage() {
           {ar.matches ? (
             <Badge tone="green">
               Receivables match unpaid invoices (<Amount value={ar.unpaidInvoices} />)
+              {hasCredit && (
+                <>
+                  {" "}less customer credit (<Amount value={ar.unusedCredit} />)
+                </>
+              )}
             </Badge>
           ) : (
             <Badge tone="amber">
               Receivables <Amount value={ar.ledgerBalance} className="mx-1" /> vs unpaid invoices{" "}
               <Amount value={ar.unpaidInvoices} className="ml-1" />
+              {hasCredit && (
+                <>
+                  {" "}less credit <Amount value={ar.unusedCredit} className="ml-1" />
+                </>
+              )}
             </Badge>
           )}
         </Link>
+        {recurringDue > 0 && (
+          <Link href="/invoices/recurring">
+            <Badge tone="amber">
+              {recurringDue} recurring invoice schedule{recurringDue === 1 ? "" : "s"} due
+            </Badge>
+          </Link>
+        )}
         <Link href="/reports/aged-payables">
           {ap.matches ? (
             <Badge tone="green">

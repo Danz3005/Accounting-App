@@ -15,7 +15,10 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     title: "Sales",
     links: [
       { href: "/invoices", label: "Invoices" },
+      { href: "/credit-notes", label: "Credit Notes" },
       { href: "/payments", label: "Payments" },
+      { href: "/refunds", label: "Refunds" },
+      { href: "/invoices/recurring", label: "Recurring Invoices" },
       { href: "/customers", label: "Customers" },
     ],
   },
@@ -79,13 +82,18 @@ function ActiveNav({ features }: { features: Feature[] }) {
 }
 
 function NavLinks({ pathname, features }: { pathname: string | null; features: Feature[] }) {
-  const isActive = (href: string) =>
+  const matches = (href: string) =>
     pathname !== null &&
     (href === "/"
       ? pathname === "/"
       : href === "/settings/features"
         ? pathname.startsWith("/settings")
-        : pathname.startsWith(href));
+        : pathname === href || pathname.startsWith(`${href}/`));
+  // The longest matching link wins, so /invoices/recurring isn't also Invoices.
+  const active = GROUPS.flatMap((g) => g.links)
+    .filter((l) => matches(l.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const isActive = (href: string) => href === active;
   return (
     <nav className="flex flex-col gap-4">
       {GROUPS.map((g, i) => (

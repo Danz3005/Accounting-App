@@ -42,6 +42,17 @@ export function formatInvoiceNumber(n: number | null | undefined): string {
   return n ? `INV-${String(n).padStart(4, "0")}` : "Draft";
 }
 
+/** CN-0001 */
+export function formatCreditNoteNumber(n: number | null | undefined): string {
+  return n ? `CN-${String(n).padStart(4, "0")}` : "Draft";
+}
+
+/** Accepts "CN-0012", "cn12" or "12". */
+export function parseCreditNoteNumber(text: string): number | null {
+  const m = /^(?:cn-?)?0*(\d{1,9})$/i.exec(text.trim());
+  return m ? Number(m[1]) : null;
+}
+
 /** Accepts "INV-0012", "inv12" or "12". */
 export function parseInvoiceNumber(text: string): number | null {
   const m = /^(?:inv-?)?0*(\d{1,9})$/i.exec(text.trim());

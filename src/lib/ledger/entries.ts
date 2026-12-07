@@ -5,7 +5,9 @@ import {
   accounts,
   companies,
   bills,
+  creditNotes,
   customerPayments,
+  customerRefunds,
   supplierPayments,
   invoices,
   journalEntries,
@@ -258,7 +260,7 @@ async function postWithinTx(tx: Tx, companyId: number, entryId: number, opts: { 
   return entryNumber;
 }
 
-/** Names the document (invoice, receipt, adjustment) that posted an entry, if any. */
+/** Names the document (invoice, credit note, receipt, payment...) that posted an entry, if any. */
 export async function documentOwningEntry(db: Executor, companyId: number, entryId: number): Promise<string | null> {
   const pad = (n: number | null) => String(n ?? 0).padStart(4, "0");
   const [invoice] = await db
@@ -306,6 +308,26 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
       ),
     );
   if (supplierPayment) return `supplier payment BP-${pad(supplierPayment.n)}`;
+  const [creditNote] = await db
+    .select({ n: creditNotes.creditNoteNumber })
+    .from(creditNotes)
+    .where(
+      and(
+        eq(creditNotes.companyId, companyId),
+        or(eq(creditNotes.journalEntryId, entryId), eq(creditNotes.voidEntryId, entryId)),
+      ),
+    );
+  if (creditNote) return `credit note CN-${pad(creditNote.n)}`;
+  const [refund] = await db
+    .select({ n: customerRefunds.refundNumber })
+    .from(customerRefunds)
+    .where(
+      and(
+        eq(customerRefunds.companyId, companyId),
+        or(eq(customerRefunds.journalEntryId, entryId), eq(customerRefunds.voidEntryId, entryId)),
+      ),
+    );
+  if (refund) return `refund RFD-${pad(refund.n)}`;
   return null;
 }
 

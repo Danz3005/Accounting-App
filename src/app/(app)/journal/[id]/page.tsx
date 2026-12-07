@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
-import { findInvoiceForEntry, findPaymentForEntry } from "@/lib/invoicing";
+import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findRefundForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
 import { findBillForEntry, findSupplierPaymentForEntry } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
@@ -15,12 +15,14 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment, bill, supplierPayment] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
     findBillForEntry(db, companyId, id),
     findSupplierPaymentForEntry(db, companyId, id),
+    findCreditNoteForEntry(db, companyId, id),
+    findRefundForEntry(db, companyId, id),
   ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
@@ -77,6 +79,24 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             payment {payment.label}
           </Link>
           .{!e.reversalOf && payment.status === "posted" && " To cancel it, void the payment."}
+        </div>
+      )}
+      {creditNote && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/credit-notes/${creditNote.id}`} className="font-medium underline">
+            credit note {creditNote.label}
+          </Link>
+          .{!e.reversalOf && creditNote.status === "issued" && " To cancel it, void the credit note."}
+        </div>
+      )}
+      {refund && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/refunds/${refund.id}`} className="font-medium underline">
+            refund {refund.label}
+          </Link>
+          .{!e.reversalOf && refund.status === "posted" && " To cancel it, void the refund."}
         </div>
       )}
       {bill && !stockDoc && (
@@ -202,7 +222,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

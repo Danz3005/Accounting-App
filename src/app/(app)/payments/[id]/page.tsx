@@ -3,8 +3,8 @@ import { ledgerContext } from "@/lib/context";
 import { getPayment, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
-import { Amount, Badge, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { formatMoney, money } from "@/lib/money";
+import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { VoidPaymentForm } from "./void-payment-form";
 
 export const metadata = { title: "Payment" };
@@ -14,6 +14,8 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
   const id = parseId((await params).id);
   const p = await orNotFound(getPayment(db, companyId, id));
   const today = todayIso();
+  const hasCredit = p.status === "posted" && money(p.unusedCredit).gt(0);
+  const postedRefunds = p.refunds.filter((r) => r.status === "posted");
 
   return (
     <>
@@ -26,7 +28,25 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
           </span>
         }
         subtitle={`${p.customerName} · ${formatMoney(p.amount)}`}
+        actions={
+          hasCredit && (
+            <>
+              <Link href={`/refunds/new?source=payment:${p.id}`} className={btn.secondary}>
+                Refund
+              </Link>
+              <Link href={`/customers/${p.customerId}/apply-credit?source=payment:${p.id}`} className={btn.primary}>
+                Apply credit
+              </Link>
+            </>
+          )
+        }
       />
+      {hasCredit && (
+        <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          {formatMoney(p.unusedCredit)} of this payment is not applied to any invoice. It is held as customer credit
+          (in Accounts Receivable) until you apply it to an invoice or refund it.
+        </div>
+      )}
 
       <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
         {p.journalEntry && (
@@ -88,20 +108,20 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
           <thead className="bg-slate-50">
             <tr>
               <th className={th}>Invoice</th>
-              <th className={th}>Issued</th>
+              <th className={th}>Applied on</th>
               <th className={thRight}>Invoice total</th>
-              <th className={thRight}>Applied</th>
+              <th className={thRight}>Amount</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {p.allocations.map((a) => (
-              <tr key={a.invoiceId}>
+            {p.allocations.map((a, i) => (
+              <tr key={i}>
                 <td className={td}>
                   <Link href={`/invoices/${a.invoiceId}`} className="font-medium hover:underline">
                     {a.label}
                   </Link>
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{formatDate(a.issueDate)}</td>
+                <td className={`${td} whitespace-nowrap`}>{formatDate(a.appliedDate)}</td>
                 <td className={tdRight}>
                   <Amount value={a.invoiceTotal} />
                 </td>
@@ -110,8 +130,45 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                 </td>
               </tr>
             ))}
+            {p.refunds.map((r) => (
+              <tr key={`r${r.id}`}>
+                <td className={td}>
+                  Refunded as{" "}
+                  <Link href={`/refunds/${r.id}`} className="font-medium hover:underline">
+                    {r.label}
+                  </Link>
+                  {r.status === "void" && (
+                    <span className="ml-2">
+                      <Badge>Void</Badge>
+                    </span>
+                  )}
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
+                <td className={tdRight} />
+                <td className={tdRight}>
+                  <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                </td>
+              </tr>
+            ))}
+            {p.allocations.length === 0 && p.refunds.length === 0 && (
+              <tr>
+                <td colSpan={4} className={`${td} text-slate-500`}>
+                  Not applied to any invoice yet.
+                </td>
+              </tr>
+            )}
           </tbody>
           <tfoot className="border-t border-slate-200">
+            {p.status === "posted" && (
+              <tr>
+                <td colSpan={3} className={`${tdRight} text-slate-500`}>
+                  Unused credit
+                </td>
+                <td className={tdRight}>
+                  <Amount value={p.unusedCredit} />
+                </td>
+              </tr>
+            )}
             <tr>
               <td colSpan={3} className={`${tdRight} font-semibold`}>
                 Amount received
@@ -127,10 +184,19 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
       {p.status === "posted" && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this payment</h2>
-          <p className="mb-3 mt-1 text-sm text-slate-500">
-            Payments cannot be edited or deleted. Voiding posts a reversing entry and the invoices become unpaid again.
-          </p>
-          <VoidPaymentForm paymentId={p.id} defaultDate={today < p.paymentDate ? p.paymentDate : today} />
+          {postedRefunds.length > 0 ? (
+            <p className="mt-1 text-sm text-slate-500">
+              {formatMoney(p.refunded)} of this payment was refunded. To void the payment, void its refunds first.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 mt-1 text-sm text-slate-500">
+                Payments cannot be edited or deleted. Voiding posts a reversing entry and the invoices become unpaid
+                again.
+              </p>
+              <VoidPaymentForm paymentId={p.id} defaultDate={today < p.paymentDate ? p.paymentDate : today} />
+            </>
+          )}
         </Card>
       )}
     </>

@@ -1,12 +1,36 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { getInvoice, PAYMENT_METHOD_LABELS, paymentsForInvoice } from "@/lib/invoicing";
+import {
+  creditsForInvoice,
+  customerCreditTotal,
+  emailDefaults,
+  emailsForDocument,
+  getInvoice,
+  listCreditNotes,
+  PAYMENT_METHOD_LABELS,
+  paymentsForInvoice,
+} from "@/lib/invoicing";
+import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { EmailForm } from "@/components/email-form";
+import { EmailHistory } from "@/components/email-history";
+import {
+  Amount,
+  Badge,
+  btn,
+  Card,
+  CreditNoteStatusBadge,
+  InvoiceStatusBadge,
+  PageHeader,
+  td,
+  tdRight,
+  th,
+  thRight,
+} from "@/components/ui";
 import { PrintButton, VoidForm } from "./invoice-actions";
 
 function plain(stored: string, minDecimals = 0) {
@@ -21,7 +45,36 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const id = parseId((await params).id);
   const inv = await orNotFound(getInvoice(db, companyId, id));
   const today = todayIso();
-  const payments = await paymentsForInvoice(db, companyId, id);
+  const issued = inv.status === "issued";
+  const [payments, credits, creditNotes, creditAvailable, emails, defaults] = await Promise.all([
+    paymentsForInvoice(db, companyId, id),
+    creditsForInvoice(db, companyId, id),
+    listCreditNotes(db, companyId, { invoiceId: id }),
+    issued ? customerCreditTotal(db, companyId, inv.customer.id) : Promise.resolve("0"),
+    issued ? emailsForDocument(db, companyId, { type: "invoice", id }) : Promise.resolve([]),
+    issued ? emailDefaults(db, companyId, { type: "invoice", id }) : Promise.resolve(null),
+  ]);
+  const settledBy = [
+    ...payments.map((p) => ({
+      key: `p${p.id}-${p.appliedDate}`,
+      href: `/payments/${p.id}`,
+      label: `Payment ${p.label}`,
+      detail: PAYMENT_METHOD_LABELS[p.method],
+      date: p.appliedDate,
+      amount: p.amount,
+      void: p.status === "void",
+    })),
+    ...credits.map((c) => ({
+      key: `c${c.id}-${c.appliedDate}`,
+      href: `/credit-notes/${c.id}`,
+      label: `Credit note ${c.label}`,
+      detail: "Credit",
+      date: c.appliedDate,
+      amount: c.amount,
+      void: c.status === "void",
+    })),
+  ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const issuedCredits = creditNotes.filter((c) => c.status === "issued");
   const owing = money(inv.balanceDue).gt(0);
   const hasPaid = money(inv.amountPaid).gt(0);
   const overdue = inv.status === "issued" && owing && inv.dueDate < today;
@@ -42,6 +95,21 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           actions={
             <>
               <PrintButton />
+              {inv.status !== "draft" && (
+                <a href={`/invoices/${inv.id}/pdf`} target="_blank" rel="noopener" className={btn.secondary}>
+                  Download PDF
+                </a>
+              )}
+              {issued && (
+                <Link href={`/credit-notes/new?invoice=${inv.id}`} className={btn.secondary}>
+                  Credit note
+                </Link>
+              )}
+              {issued && owing && money(creditAvailable).gt(0) && (
+                <Link href={`/customers/${inv.customer.id}/apply-credit`} className={btn.secondary}>
+                  Apply credit ({formatMoney(creditAvailable)})
+                </Link>
+              )}
               {inv.status === "issued" && owing && (
                 <Link href={`/payments/new?customer=${inv.customer.id}&invoice=${inv.id}`} className={btn.primary}>
                   Record payment
@@ -76,6 +144,15 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         {inv.status === "draft" && (
           <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             This is a draft. It has no number and nothing is in the ledger yet. Issue it to post it.
+            {inv.recurringInvoiceId && (
+              <>
+                {" "}It was created by a{" "}
+                <Link href={`/invoices/recurring/${inv.recurringInvoiceId}`} className="font-medium underline">
+                  recurring schedule
+                </Link>
+                .
+              </>
+            )}
           </div>
         )}
         {inv.journalEntry && (
@@ -230,7 +307,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             {hasPaid && (
               <>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">Paid</dt>
+                  <dt className="text-slate-500">{credits.length ? "Paid and credited" : "Paid"}</dt>
                   <dd className="tabular-nums">−{formatMoney(inv.amountPaid)}</dd>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
@@ -252,35 +329,35 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         )}
       </Card>
 
-      {payments.length > 0 && (
+      {settledBy.length > 0 && (
         <Card className="mt-6 print:hidden">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments</h2>
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments and credits</h2>
           <table className="w-full">
             <thead className="bg-slate-50">
               <tr>
-                <th className={th}>Payment</th>
-                <th className={th}>Date</th>
+                <th className={th}>From</th>
+                <th className={th}>Applied</th>
                 <th className={th}>Method</th>
-                <th className={thRight}>Applied</th>
+                <th className={thRight}>Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {payments.map((p) => (
-                <tr key={p.id}>
+              {settledBy.map((p) => (
+                <tr key={p.key}>
                   <td className={td}>
-                    <Link href={`/payments/${p.id}`} className="font-medium hover:underline">
+                    <Link href={p.href} className="font-medium hover:underline">
                       {p.label}
                     </Link>
-                    {p.status === "void" && (
+                    {p.void && (
                       <span className="ml-2">
                         <Badge>Void</Badge>
                       </span>
                     )}
                   </td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.date)}</td>
+                  <td className={`${td} text-slate-500`}>{p.detail}</td>
                   <td className={tdRight}>
-                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount value={p.amount} className={p.void ? "text-slate-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}
@@ -289,12 +366,48 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         </Card>
       )}
 
+      {creditNotes.length > 0 && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Credit notes for this invoice</h2>
+          <ul className="divide-y divide-slate-100">
+            {creditNotes.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                <span className="flex items-center gap-2">
+                  <Link href={`/credit-notes/${c.id}`} className="font-medium hover:underline">
+                    {c.status === "draft" ? "Draft credit note" : c.label}
+                  </Link>
+                  <CreditNoteStatusBadge status={c.status} unused={c.unused} />
+                  <span className="text-slate-500">{formatDate(c.issueDate)}</span>
+                </span>
+                <Amount value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {issued && defaults && (
+        <Card className="mt-6 p-4 print:hidden">
+          <h2 className="mb-3 text-sm font-semibold">Send to the customer</h2>
+          <EmailForm document={{ type: "invoice", id: inv.id }} defaults={defaults} configured={mailConfigured()} />
+        </Card>
+      )}
+      <div className="print:hidden">
+        <EmailHistory emails={emails} />
+      </div>
+
       {inv.status === "issued" && (
         <Card className="mt-6 p-4 print:hidden">
           <h2 className="text-sm font-semibold">Cancel this invoice</h2>
-          {hasPaid ? (
+          {issuedCredits.length > 0 ? (
             <p className="mt-1 text-sm text-slate-500">
-              {formatMoney(inv.amountPaid)} has been paid on this invoice. To cancel it, void its payments first.
+              This invoice has credit notes ({issuedCredits.map((c) => c.label).join(", ")}). To cancel the rest of it,
+              issue another credit note; to cancel it entirely, void the credit notes first.
+            </p>
+          ) : hasPaid ? (
+            <p className="mt-1 text-sm text-slate-500">
+              {formatMoney(inv.amountPaid)} has been paid on this invoice. To cancel it, void its payments first, or
+              issue a credit note for what is still owed.
             </p>
           ) : (
             <>

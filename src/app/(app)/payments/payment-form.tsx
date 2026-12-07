@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { recordPaymentAction } from "@/app/actions/invoicing";
@@ -39,6 +40,7 @@ export function PaymentForm({
   defaultDepositAccountId,
   preselectInvoiceId,
   defaultDate,
+  existingCredit = "0",
 }: {
   customers: Option[];
   customerId: number | null;
@@ -47,6 +49,8 @@ export function PaymentForm({
   defaultDepositAccountId: number | null;
   preselectInvoiceId: number | null;
   defaultDate: string;
+  /** The customer's unused credit already on file. */
+  existingCredit?: string;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(recordPaymentAction, null);
@@ -55,6 +59,8 @@ export function PaymentForm({
   const [method, setMethod] = useState("bank_transfer");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  // Blank means "the total applied"; more than that is kept as customer credit.
+  const [received, setReceived] = useState("");
   const [applied, setApplied] = useState<Record<number, string>>(() => {
     const pre = invoices.find((i) => i.id === preselectInvoiceId);
     return pre ? { [pre.id]: cents(pre.balance) } : {};
@@ -68,8 +74,14 @@ export function PaymentForm({
     return { inv, text, amt, bad, over };
   });
   const total = rows.reduce((s, r) => (r.amt && !r.bad ? s.plus(r.amt) : s), money(0));
-  const problems = rows.some((r) => r.bad || r.over);
-  const canPost = customerId !== null && deposit !== "" && date !== "" && total.gt(0) && !problems;
+  const receivedText = received.trim();
+  const receivedAmt = receivedText ? parseQuantityLike(receivedText) : total;
+  const receivedBad = receivedAmt === null || receivedAmt.decimalPlaces() > 2 || receivedAmt.lt(0);
+  const amount = receivedBad ? money(0) : receivedAmt;
+  const leftOver = amount.minus(total);
+  const overApplied = !receivedBad && leftOver.lt(0);
+  const problems = rows.some((r) => r.bad || r.over) || receivedBad || overApplied;
+  const canPost = customerId !== null && deposit !== "" && date !== "" && amount.gt(0) && !problems;
   const totalOwed = invoices.reduce((s, i) => s.plus(i.balance), money(0));
 
   const sent = rows.filter((r) => r.text !== "");
@@ -80,7 +92,7 @@ export function PaymentForm({
     method,
     reference,
     notes,
-    amount: total.toFixed(2),
+    amount: amount.toFixed(2),
     allocations: sent.map((r) => ({ invoiceId: r.inv.id, amount: r.text })),
   });
   const serverErrors: Record<number, string> = {};
@@ -123,6 +135,27 @@ export function PaymentForm({
           />
         </div>
         <div className="sm:col-span-2">
+          <label className={label} htmlFor="pay-amount">Amount received</label>
+          <input
+            id="pay-amount"
+            inputMode="decimal"
+            autoComplete="off"
+            value={received}
+            onChange={(e) => setReceived(e.target.value)}
+            placeholder={total.gt(0) ? `${total.toFixed(2)} (the total applied)` : "0.00"}
+            className={`${input} text-right tabular-nums ${receivedBad || overApplied ? "border-red-400" : ""}`}
+          />
+          {overApplied ? (
+            <p className="mt-1 text-xs text-red-700">You applied {formatMoney(total)}, more than was received</p>
+          ) : (
+            leftOver.gt(0) && (
+              <p className="mt-1 text-xs text-slate-600">
+                {formatMoney(leftOver)} is left as customer credit, to apply later or refund.
+              </p>
+            )
+          )}
+        </div>
+        <div className="sm:col-span-2">
           <label className={label} htmlFor="pay-date">Date received</label>
           <input id="pay-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
         </div>
@@ -149,6 +182,16 @@ export function PaymentForm({
         </div>
       </div>
 
+      {customerId !== null && money(existingCredit).gt(0) && (
+        <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          This customer already has {formatMoney(existingCredit)} of unused credit.{" "}
+          <Link href={`/customers/${customerId}/apply-credit`} className="font-medium underline">
+            Apply it to invoices
+          </Link>{" "}
+          instead of recording new money.
+        </div>
+      )}
+
       {customerId !== null && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
@@ -164,7 +207,10 @@ export function PaymentForm({
             )}
           </div>
           {invoices.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-slate-500">This customer has no unpaid invoices.</p>
+            <p className="px-4 py-8 text-center text-sm text-slate-500">
+              This customer has no unpaid invoices. Enter the amount received to keep it as a deposit (customer
+              credit).
+            </p>
           ) : (
             <table className="w-full min-w-[640px]">
               <thead className="bg-slate-50">
@@ -213,7 +259,7 @@ export function PaymentForm({
               <tfoot className="border-t border-slate-200">
                 <tr>
                   <td colSpan={4} className={`${tdRight} font-semibold`}>
-                    Amount received
+                    Applied to invoices
                   </td>
                   <td className={`${tdRight} text-base font-semibold tabular-nums`}>{formatMoney(total)}</td>
                 </tr>
@@ -238,11 +284,11 @@ export function PaymentForm({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-2xl text-sm text-slate-500">
-          The amount received is the total applied to invoices. Recording it posts Dr the deposit account / Cr Accounts
-          Receivable. Payments cannot be edited; void one to correct it.
+          Recording it posts Dr the deposit account / Cr Accounts Receivable. Anything not applied to invoices stays as
+          customer credit. Payments cannot be edited; void one to correct it.
         </p>
         <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Recording…" : `Record payment${total.gt(0) ? ` of ${formatMoney(total)}` : ""}`}
+          {pending ? "Recording…" : `Record payment${amount.gt(0) ? ` of ${formatMoney(amount)}` : ""}`}
         </button>
       </div>
     </form>

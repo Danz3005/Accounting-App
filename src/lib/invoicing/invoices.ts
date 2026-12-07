@@ -4,6 +4,7 @@ import type { Executor, Tx } from "@/db";
 import {
   accounts,
   companies,
+  creditNotes,
   customers,
   invoiceLines,
   invoices,
@@ -25,7 +26,7 @@ import { currentActor, writeAudit } from "@/lib/ledger/audit";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
-import { formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
+import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
 import { invoicePaidSql } from "./payments";
 
 // ---------------------------------------------------------------------------
@@ -98,10 +99,34 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
     throw new LedgerError("VALIDATION", issue.message, { path: issue.path });
   }
   const data = parsed.data;
+  const { lines, subtotal, taxTotal, total } = normalizeLines(data.lines);
+  return {
+    customerId: data.customerId,
+    issueDate: data.issueDate,
+    dueDate: data.dueDate,
+    reference: data.reference || null,
+    notes: data.notes || null,
+    locationId: data.locationId || null,
+    lines,
+    subtotal,
+    taxTotal,
+    total,
+  };
+}
+
+/**
+ * Validates document lines (invoices, credit notes, recurring schedules) and
+ * computes their rounded amounts and totals. Blank lines are dropped.
+ */
+export function normalizeLines(input: InvoiceLineInput[]) {
+  const parsed = z.array(lineInput).max(200, "A document can have at most 200 lines").safeParse(input);
+  if (!parsed.success) throw new LedgerError("VALIDATION", parsed.error.issues[0].message);
   const lineErrors: Record<number, string> = {};
   const lines: NormalizedInvoiceLine[] = [];
+  /** rows[n] is the input index that lines[n] came from (blank lines are dropped). */
+  const rows: number[] = [];
 
-  data.lines.forEach((l, i) => {
+  parsed.data.forEach((l, i) => {
     if (isBlankLine(l)) return;
     const description = l.description?.trim() ?? "";
     const quantity = parseQuantityLike(l.quantity);
@@ -129,6 +154,7 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
       revenueAccountId: l.revenueAccountId!,
       itemId: l.itemId || null,
     });
+    rows.push(i);
   });
 
   if (Object.keys(lineErrors).length > 0) {
@@ -138,13 +164,8 @@ export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
 
   const totals = invoiceTotals(lines);
   return {
-    customerId: data.customerId,
-    issueDate: data.issueDate,
-    dueDate: data.dueDate,
-    reference: data.reference || null,
-    notes: data.notes || null,
-    locationId: data.locationId || null,
     lines,
+    rows,
     subtotal: toDbAmount(totals.subtotal),
     taxTotal: toDbAmount(totals.taxTotal),
     total: toDbAmount(totals.total),
@@ -165,7 +186,7 @@ async function lockInvoice(tx: Tx, companyId: number, invoiceId: number) {
   return row;
 }
 
-async function assertCustomer(tx: Tx, companyId: number, customerId: number, opts: { active: boolean }) {
+export async function assertCustomer(tx: Tx, companyId: number, customerId: number, opts: { active: boolean }) {
   const [c] = await tx
     .select()
     .from(customers)
@@ -176,7 +197,7 @@ async function assertCustomer(tx: Tx, companyId: number, customerId: number, opt
 }
 
 /** Revenue accounts must be active, postable income accounts of this company. */
-async function assertRevenueAccounts(tx: Tx, companyId: number, accountIds: number[]) {
+export async function assertRevenueAccounts(tx: Tx, companyId: number, accountIds: number[]) {
   const ids = [...new Set(accountIds)];
   const rows = await tx
     .select()
@@ -193,7 +214,7 @@ async function assertRevenueAccounts(tx: Tx, companyId: number, accountIds: numb
 }
 
 /** Catalog items on the lines must be active items of this company. */
-async function assertItems(tx: Tx, companyId: number, itemIds: Array<number | null>) {
+export async function assertItems(tx: Tx, companyId: number, itemIds: Array<number | null>) {
   const ids = [...new Set(itemIds.filter((v): v is number => v !== null))];
   if (ids.length === 0) return;
   const rows = await tx
@@ -208,7 +229,7 @@ async function assertItems(tx: Tx, companyId: number, itemIds: Array<number | nu
 }
 
 /** The ship-from location matters only with inventory on; otherwise it is dropped. */
-async function resolveLocation(tx: Tx, companyId: number, locationId: number | null): Promise<number | null> {
+export async function resolveLocation(tx: Tx, companyId: number, locationId: number | null): Promise<number | null> {
   if (!(await hasFeature(tx, companyId, "inventory"))) return null;
   if (!locationId) return null;
   return (await assertActiveLocation(tx, companyId, locationId)).id;
@@ -400,47 +421,69 @@ export async function createInvoice(
   const data = normalizeInvoice(input);
   const id = await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
-    await assertCustomer(tx, companyId, data.customerId, { active: true });
-    await assertRevenueAccounts(
-      tx,
-      companyId,
-      data.lines.map((l) => l.revenueAccountId),
-    );
-    await assertItems(
-      tx,
-      companyId,
-      data.lines.map((l) => l.itemId),
-    );
-    const locationId = await resolveLocation(tx, companyId, data.locationId);
-    const [{ id }] = await tx
-      .insert(invoices)
-      .values({
-        companyId,
-        locationId,
-        customerId: data.customerId,
-        status: "draft",
-        issueDate: data.issueDate,
-        dueDate: data.dueDate,
-        reference: data.reference,
-        notes: data.notes,
-        subtotal: data.subtotal,
-        taxTotal: data.taxTotal,
-        total: data.total,
-        createdBy: currentActor()?.userId ?? null,
-      })
-      .$returningId();
-    await replaceLines(tx, id, data.lines);
-    await writeAudit(tx, {
-      companyId,
-      entityType: "invoice",
-      entityId: id,
-      action: "create",
-      details: { customerId: data.customerId, total: data.total, lines: data.lines.length },
-    });
+    const id = await insertDraftWithinTx(tx, companyId, data);
     if (opts.issue) await issueWithinTx(tx, companyId, id);
     return id;
   });
   return getInvoice(db, companyId, id);
+}
+
+/**
+ * Inserts a validated draft (company row already locked). Recurring
+ * schedules pass the run they create it for; the unique (schedule, date)
+ * index makes a second copy of the same run impossible.
+ */
+export async function insertDraftWithinTx(
+  tx: Tx,
+  companyId: number,
+  data: NormalizedInvoice,
+  recurring?: { recurringInvoiceId: number; recurringDate: string },
+): Promise<number> {
+  await assertCustomer(tx, companyId, data.customerId, { active: true });
+  await assertRevenueAccounts(
+    tx,
+    companyId,
+    data.lines.map((l) => l.revenueAccountId),
+  );
+  await assertItems(
+    tx,
+    companyId,
+    data.lines.map((l) => l.itemId),
+  );
+  const locationId = await resolveLocation(tx, companyId, data.locationId);
+  const [{ id }] = await tx
+    .insert(invoices)
+    .values({
+      companyId,
+      locationId,
+      customerId: data.customerId,
+      status: "draft",
+      issueDate: data.issueDate,
+      dueDate: data.dueDate,
+      reference: data.reference,
+      notes: data.notes,
+      subtotal: data.subtotal,
+      taxTotal: data.taxTotal,
+      total: data.total,
+      createdBy: currentActor()?.userId ?? null,
+      recurringInvoiceId: recurring?.recurringInvoiceId ?? null,
+      recurringDate: recurring?.recurringDate ?? null,
+    })
+    .$returningId();
+  await replaceLines(tx, id, data.lines);
+  await writeAudit(tx, {
+    companyId,
+    entityType: "invoice",
+    entityId: id,
+    action: "create",
+    details: {
+      customerId: data.customerId,
+      total: data.total,
+      lines: data.lines.length,
+      ...(recurring ? { recurringInvoiceId: recurring.recurringInvoiceId, runDate: recurring.recurringDate } : {}),
+    },
+  });
+  return id;
 }
 
 /** Replaces a draft's header and lines. Issued invoices cannot be edited. */
@@ -544,7 +587,18 @@ export async function voidInvoice(
     if (money(paid).gt(0)) {
       throw new LedgerError(
         "VALIDATION",
-        `${formatMoney(paid)} has been paid on this invoice. Void its payments first, then void the invoice.`,
+        `${formatMoney(paid)} has been paid or credited on this invoice. Void its payments and credit notes first, then void the invoice.`,
+      );
+    }
+    const [credited] = await tx
+      .select({ n: creditNotes.creditNoteNumber })
+      .from(creditNotes)
+      .where(and(eq(creditNotes.invoiceId, invoiceId), eq(creditNotes.status, "issued")))
+      .limit(1);
+    if (credited) {
+      throw new LedgerError(
+        "VALIDATION",
+        `Credit note ${formatCreditNoteNumber(credited.n)} corrects this invoice. Void the credit note first, then void the invoice.`,
       );
     }
     const label = formatInvoiceNumber(invoice.invoiceNumber);
@@ -626,8 +680,10 @@ export interface InvoiceDetail {
   location: { id: number; name: string } | null;
   /** Cost of the stocked goods sold, when the invoice moved stock. */
   costOfGoods: string | null;
-  /** Applied from posted customer payments. */
+  /** Settled by posted customer payments and issued credit notes. */
   amountPaid: string;
+  /** The recurring schedule that created this invoice, if any. */
+  recurringInvoiceId: number | null;
   /** Total minus paid for issued invoices; 0 for drafts and void invoices. */
   balanceDue: string;
   createdBy: string | null;
@@ -737,6 +793,7 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     location: location ?? null,
     costOfGoods: Number(cogs.n) > 0 ? toDbAmount(money(cogs.total)) : null,
     amountPaid: toDbAmount(money(paid)),
+    recurringInvoiceId: inv.recurringInvoiceId,
     balanceDue: inv.status === "issued" ? toDbAmount(money(inv.total).minus(paid)) : "0.0000",
     createdBy: person(inv.createdBy),
     issuedBy: person(inv.issuedBy),
