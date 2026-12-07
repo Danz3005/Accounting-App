@@ -24,7 +24,7 @@ function href(filter: BillFilter, q: string) {
 }
 
 export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, multiCurrency } = await ledgerContext();
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
@@ -54,7 +54,9 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">You owe</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            You owe{multiCurrency ? ` (${company.baseCurrency})` : ""}
+          </div>
           <div className="mt-1 text-lg font-semibold">
             <Amount value={stats.outstanding} />
           </div>
@@ -63,7 +65,9 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Overdue</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Overdue{multiCurrency ? ` (${company.baseCurrency})` : ""}
+          </div>
           <div className={`mt-1 text-lg font-semibold ${stats.overdueCount ? "text-red-700" : ""}`}>
             <Amount value={stats.overdue} />
           </div>
@@ -149,10 +153,10 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
                     <BillStatusBadge status={b.status} overdue={b.overdue} total={b.total} balance={b.balance} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={b.total} className={b.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={b.currency} value={b.total} className={b.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={b.balance} blankZero />
+                    <Amount currency={b.currency} value={b.balance} blankZero />
                   </td>
                 </tr>
               ))}

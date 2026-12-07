@@ -18,7 +18,7 @@ import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money } from "@/lib/money";
-import { getBankAccount, lockBankAccount, saveCsvMapping } from "./accounts";
+import { getBankAccount, lockBankAccount, onStatementSql, ownCreditSql, ownDebitSql, saveCsvMapping } from "./accounts";
 import {
   csvMappingSchema,
   mapStatementRows,
@@ -350,8 +350,8 @@ async function freeLedgerLines(db: Executor, companyId: number, ledgerAccountId:
       entryDate: journalEntries.entryDate,
       description: journalEntries.description,
       reference: journalEntries.reference,
-      debit: journalLines.debit,
-      credit: journalLines.credit,
+      debit: ownDebitSql,
+      credit: ownCreditSql,
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
@@ -367,6 +367,7 @@ async function freeLedgerLines(db: Executor, companyId: number, ledgerAccountId:
         isNull(journalEntries.reversalOfId),
         isNull(reversal.id),
         isNull(matched.id),
+        onStatementSql,
         sql`(${bankReconciliations.id} IS NULL OR ${bankReconciliations.status} = 'open')`,
       ),
     )
@@ -475,8 +476,8 @@ export async function matchWithin(tx: Tx, companyId: number, statementLineId: nu
     .select({
       id: journalLines.id,
       accountId: journalLines.accountId,
-      debit: journalLines.debit,
-      credit: journalLines.credit,
+      debit: ownDebitSql,
+      credit: ownCreditSql,
       status: journalEntries.status,
     })
     .from(journalLines)
@@ -559,7 +560,7 @@ export async function matchEntryToStatementLine(
     if (row.ignored || row.journalLineId) return false;
     const bank = await lockBankAccount(tx, companyId, row.bankAccountId);
     const lines = await tx
-      .select({ id: journalLines.id, debit: journalLines.debit, credit: journalLines.credit })
+      .select({ id: journalLines.id, debit: ownDebitSql, credit: ownCreditSql })
       .from(journalLines)
       .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
       .where(

@@ -5,6 +5,7 @@ import { getBankAccount } from "@/lib/banking/accounts";
 import { reconciliationReport } from "@/lib/banking/reconcile";
 import { listStatementLines } from "@/lib/banking/statement";
 import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
+import { currencyContext } from "@/lib/currency/currencies";
 import { isIsoDate, todayIso } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { inventoryValuation } from "@/lib/inventory/reports";
@@ -41,7 +42,22 @@ export interface ExportContext {
   isOwner: boolean;
   inventory: boolean;
   params: URLSearchParams;
+  /** Filled in by buildExport: the base currency, and whether the company uses foreign ones. */
+  baseCurrency?: string;
+  multiCurrency?: boolean;
 }
+
+// A company with foreign currencies gets extra columns: the document's
+// currency, the rate it was booked at and its value in base currency. A
+// single-currency company's files stay as they were.
+const fxHeaders = (ctx: ExportContext, baseLabel: string) => (ctx.multiCurrency ? ["Currency", "Rate", baseLabel] : []);
+const fxCells = (ctx: ExportContext, d: { currency: string | null; exchangeRate: string | null; baseAmount: string }): CsvValue[] =>
+  ctx.multiCurrency
+    ? [d.currency ?? ctx.baseCurrency ?? "", d.currency ? (d.exchangeRate ?? "") : "1", d.exchangeRate || !d.currency ? csvMoney(d.baseAmount) : ""]
+    : [];
+const currencyHeader = (ctx: ExportContext) => (ctx.multiCurrency ? ["Currency"] : []);
+const currencyCell = (ctx: ExportContext, currency: string | null): CsvValue[] =>
+  ctx.multiCurrency ? [currency ?? ctx.baseCurrency ?? ""] : [];
 
 export interface ExportFile {
   filename: string;
@@ -253,12 +269,26 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
-  "aged-receivables": async ({ db, companyId, params }) => {
+  "aged-receivables": async (ctx) => {
+    const { db, companyId, params } = ctx;
     const asOf = date(params, "asOf") ?? todayIso();
     const ar = await agedReceivables(db, companyId, { asOf });
+    // In base currency; a foreign invoice also shows its currency and what is owed in it.
+    const fx = ctx.multiCurrency;
     return {
       name: `aged-receivables-${asOf}`,
-      headers: ["Customer", "Invoice", "Issue date", "Due date", "Days past due", "Age", "Total", "Paid", "Balance"],
+      headers: [
+        "Customer",
+        "Invoice",
+        "Issue date",
+        "Due date",
+        "Days past due",
+        "Age",
+        "Total",
+        "Paid",
+        "Balance",
+        ...(fx ? ["Currency", "Balance in currency"] : []),
+      ],
       // Unused credit is one negative row per customer, so the Balance column
       // adds up to Accounts Receivable.
       rows: ar.customers.flatMap((c) => [
@@ -272,33 +302,58 @@ const EXPORTS: Record<string, Exporter> = {
           csvMoney(i.total),
           csvMoney(i.paid),
           csvMoney(i.balance),
+          ...(fx ? [i.currency ?? ctx.baseCurrency ?? "", i.foreignBalance ? csvMoney(i.foreignBalance) : ""] : []),
         ]),
         ...(money(c.credit).isZero()
           ? []
           : [[c.name, "Unused credit", "", "", "", "Credit", "", "", csvMoney(money(c.credit).neg().toFixed(4))]]),
-      ]),
+      ]).concat(
+        money(ar.revaluation).isZero()
+          ? []
+          : [["", "Revaluation (undone the next day)", "", "", "", "", "", "", csvMoney(ar.revaluation)]],
+      ),
     };
   },
 
-  "aged-payables": async ({ db, companyId, params }) => {
+  "aged-payables": async (ctx) => {
+    const { db, companyId, params } = ctx;
     const asOf = date(params, "asOf") ?? todayIso();
     const ap = await agedPayables(db, companyId, { asOf });
+    const fx = ctx.multiCurrency;
+    const billRows: CsvValue[][] = ap.suppliers.flatMap((s) =>
+      s.bills.map((b) => [
+        s.name,
+        b.label,
+        b.supplierReference,
+        b.billDate,
+        b.dueDate,
+        b.daysPastDue,
+        AGING_BUCKET_LABELS[b.bucket],
+        csvMoney(b.total),
+        csvMoney(b.paid),
+        csvMoney(b.balance),
+        ...(fx ? [b.currency ?? ctx.baseCurrency ?? "", b.foreignBalance ? csvMoney(b.foreignBalance) : ""] : []),
+      ]),
+    );
     return {
       name: `aged-payables-${asOf}`,
-      headers: ["Supplier", "Bill", "Supplier invoice", "Bill date", "Due date", "Days past due", "Age", "Total", "Paid", "Balance"],
-      rows: ap.suppliers.flatMap((s) =>
-        s.bills.map((b) => [
-          s.name,
-          b.label,
-          b.supplierReference,
-          b.billDate,
-          b.dueDate,
-          b.daysPastDue,
-          AGING_BUCKET_LABELS[b.bucket],
-          csvMoney(b.total),
-          csvMoney(b.paid),
-          csvMoney(b.balance),
-        ]),
+      headers: [
+        "Supplier",
+        "Bill",
+        "Supplier invoice",
+        "Bill date",
+        "Due date",
+        "Days past due",
+        "Age",
+        "Total",
+        "Paid",
+        "Balance",
+        ...(fx ? ["Currency", "Balance in currency"] : []),
+      ],
+      rows: billRows.concat(
+        money(ap.revaluation).isZero()
+          ? []
+          : [["", "Revaluation (undone the next day)", "", "", "", "", "", "", "", csvMoney(ap.revaluation)]],
       ),
     };
   },
@@ -325,11 +380,26 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
-  journal: async ({ db, companyId, params }) => {
+  journal: async (ctx) => {
+    const { db, companyId, params } = ctx;
     const rows = await listJournalLines(db, companyId, { from: date(params, "from"), to: date(params, "to") });
+    const fx = ctx.multiCurrency;
     return {
       name: "journal",
-      headers: ["Entry", "Date", "Status", "Description", "Reference", "Line", "Account code", "Account", "Debit", "Credit", "Memo"],
+      headers: [
+        "Entry",
+        "Date",
+        "Status",
+        "Description",
+        "Reference",
+        "Line",
+        "Account code",
+        "Account",
+        "Debit",
+        "Credit",
+        "Memo",
+        ...(fx ? ["Currency", "Amount in currency"] : []),
+      ],
       rows: rows.map((r) => [
         r.entryNumber ?? "",
         r.entryDate,
@@ -342,11 +412,13 @@ const EXPORTS: Record<string, Exporter> = {
         side(r.debit),
         side(r.credit),
         r.memo,
+        ...(fx ? [r.currency ?? "", r.currency ? csvMoney(r.foreignAmount) : ""] : []),
       ]),
     };
   },
 
-  invoices: async ({ db, companyId, params }) => {
+  invoices: async (ctx) => {
+    const { db, companyId, params } = ctx;
     const status = (params.get("status") ?? "all") as InvoiceFilter;
     const allowed = ["all", "draft", "issued", "void", "overdue", "unpaid", "paid"];
     const list = await listInvoices(db, companyId, {
@@ -357,7 +429,19 @@ const EXPORTS: Record<string, Exporter> = {
     });
     return {
       name: "invoices",
-      headers: ["Invoice", "Status", "Customer", "Issue date", "Due date", "Reference", "Total", "Paid", "Balance", "Overdue"],
+      headers: [
+        "Invoice",
+        "Status",
+        "Customer",
+        "Issue date",
+        "Due date",
+        "Reference",
+        "Total",
+        "Paid",
+        "Balance",
+        "Overdue",
+        ...fxHeaders(ctx, "Base total"),
+      ],
       rows: list.map((i) => [
         i.label,
         i.status,
@@ -369,15 +453,17 @@ const EXPORTS: Record<string, Exporter> = {
         csvMoney(i.paid),
         csvMoney(i.balance),
         i.overdue ? "yes" : "",
+        ...fxCells(ctx, { ...i, baseAmount: i.baseTotal }),
       ]),
     };
   },
 
-  payments: async ({ db, companyId, params }) => {
+  payments: async (ctx) => {
+    const { db, companyId, params } = ctx;
     const list = await listPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "payments",
-      headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount", "Unused credit"],
+      headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount", "Unused credit", ...fxHeaders(ctx, "Base amount")],
       rows: list.map((p) => [
         p.label,
         p.status,
@@ -387,11 +473,13 @@ const EXPORTS: Record<string, Exporter> = {
         p.reference,
         csvMoney(p.amount),
         csvMoney(p.status === "posted" ? p.unused : "0"),
+        ...fxCells(ctx, p),
       ]),
     };
   },
 
-  "credit-notes": async ({ db, companyId, params }) => {
+  "credit-notes": async (ctx) => {
+    const { db, companyId, params } = ctx;
     const status = (params.get("status") ?? "all") as CreditNoteFilter;
     const allowed = ["all", "draft", "issued", "void", "unused"];
     const list = await listCreditNotes(db, companyId, {
@@ -401,7 +489,7 @@ const EXPORTS: Record<string, Exporter> = {
     });
     return {
       name: "credit-notes",
-      headers: ["Credit note", "Status", "Customer", "Date", "Invoice", "Reference", "Total", "Unused"],
+      headers: ["Credit note", "Status", "Customer", "Date", "Invoice", "Reference", "Total", "Unused", ...fxHeaders(ctx, "Base total")],
       rows: list.map((c) => [
         c.label,
         c.status,
@@ -411,15 +499,17 @@ const EXPORTS: Record<string, Exporter> = {
         c.reference,
         csvMoney(c.total),
         csvMoney(c.unused),
+        ...fxCells(ctx, { ...c, baseAmount: c.baseTotal }),
       ]),
     };
   },
 
-  refunds: async ({ db, companyId, params }) => {
+  refunds: async (ctx) => {
+    const { db, companyId, params } = ctx;
     const list = await listRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "refunds",
-      headers: ["Refund", "Status", "Date", "Customer", "Credit from", "Method", "Reference", "Amount"],
+      headers: ["Refund", "Status", "Date", "Customer", "Credit from", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
       rows: list.map((r) => [
         r.label,
         r.status,
@@ -429,15 +519,28 @@ const EXPORTS: Record<string, Exporter> = {
         PAYMENT_METHOD_LABELS[r.method],
         r.reference,
         csvMoney(r.amount),
+        ...fxCells(ctx, r),
       ]),
     };
   },
 
-  "recurring-invoices": async ({ db, companyId }) => {
+  "recurring-invoices": async (ctx) => {
+    const { db, companyId } = ctx;
     const list = await listRecurring(db, companyId);
     return {
       name: "recurring-invoices",
-      headers: ["Schedule", "Customer", "Repeats", "Start date", "End date", "Next invoice", "Status", "Invoices created", "Each invoice"],
+      headers: [
+        "Schedule",
+        "Customer",
+        "Repeats",
+        "Start date",
+        "End date",
+        "Next invoice",
+        "Status",
+        "Invoices created",
+        "Each invoice",
+        ...currencyHeader(ctx),
+      ],
       rows: list.map((s) => [
         s.name,
         s.customerName,
@@ -448,11 +551,13 @@ const EXPORTS: Record<string, Exporter> = {
         s.status,
         s.invoicesCreated,
         csvMoney(s.total),
+        ...currencyCell(ctx, s.currency),
       ]),
     };
   },
 
-  bills: async ({ db, companyId, params }) => {
+  bills: async (ctx) => {
+    const { db, companyId, params } = ctx;
     const status = (params.get("status") ?? "all") as BillFilter;
     const allowed = ["all", "draft", "posted", "void", "overdue", "unpaid", "paid"];
     const list = await listBills(db, companyId, {
@@ -463,7 +568,19 @@ const EXPORTS: Record<string, Exporter> = {
     });
     return {
       name: "bills",
-      headers: ["Bill", "Status", "Supplier", "Supplier invoice", "Bill date", "Due date", "Total", "Paid", "Balance", "Overdue"],
+      headers: [
+        "Bill",
+        "Status",
+        "Supplier",
+        "Supplier invoice",
+        "Bill date",
+        "Due date",
+        "Total",
+        "Paid",
+        "Balance",
+        "Overdue",
+        ...fxHeaders(ctx, "Base total"),
+      ],
       rows: list.map((b) => [
         b.label,
         b.status,
@@ -475,34 +592,56 @@ const EXPORTS: Record<string, Exporter> = {
         csvMoney(b.paid),
         csvMoney(b.balance),
         b.overdue ? "yes" : "",
+        ...fxCells(ctx, { ...b, baseAmount: b.baseTotal }),
       ]),
     };
   },
 
-  "supplier-payments": async ({ db, companyId, params }) => {
+  "supplier-payments": async (ctx) => {
+    const { db, companyId, params } = ctx;
     const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "supplier-payments",
-      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount"],
-      rows: list.map((p) => [p.label, p.status, p.paymentDate, p.supplierName, PAYMENT_METHOD_LABELS[p.method], p.reference, csvMoney(p.amount)]),
+      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
+      rows: list.map((p) => [
+        p.label,
+        p.status,
+        p.paymentDate,
+        p.supplierName,
+        PAYMENT_METHOD_LABELS[p.method],
+        p.reference,
+        csvMoney(p.amount),
+        ...fxCells(ctx, p),
+      ]),
     };
   },
 
-  suppliers: async ({ db, companyId }) => {
+  suppliers: async (ctx) => {
+    const { db, companyId } = ctx;
     const list = await listSuppliers(db, companyId);
     return {
       name: "suppliers",
-      headers: ["Name", "Email", "Phone", "Address", "Tax ID", "Payment terms (days)", "Active"],
-      rows: list.map((s) => [s.name, s.email, s.phone, s.address, s.taxId, s.paymentTermsDays, s.isActive ? "yes" : "no"]),
+      headers: ["Name", "Email", "Phone", "Address", "Tax ID", "Payment terms (days)", "Active", ...currencyHeader(ctx)],
+      rows: list.map((s) => [
+        s.name,
+        s.email,
+        s.phone,
+        s.address,
+        s.taxId,
+        s.paymentTermsDays,
+        s.isActive ? "yes" : "no",
+        ...currencyCell(ctx, s.currency),
+      ]),
     };
   },
 
-  customers: async ({ db, companyId }) => {
+  customers: async (ctx) => {
+    const { db, companyId } = ctx;
     const list = await listCustomers(db, companyId);
     return {
       name: "customers",
-      headers: ["Name", "Email", "Phone", "Billing address", "Tax ID", "Active"],
-      rows: list.map((c) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive ? "yes" : "no"]),
+      headers: ["Name", "Email", "Phone", "Billing address", "Tax ID", "Active", ...currencyHeader(ctx)],
+      rows: list.map((c) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive ? "yes" : "no", ...currencyCell(ctx, c.currency)]),
     };
   },
 
@@ -590,6 +729,11 @@ export const EXPORT_NAMES = Object.keys(EXPORTS);
 export async function buildExport(report: string, ctx: ExportContext): Promise<ExportFile> {
   const exporter = EXPORTS[report];
   if (!exporter) throw new ExportNotFound();
-  const { name, headers, rows } = await exporter(ctx);
+  const currencies = await currencyContext(ctx.db, ctx.companyId);
+  const { name, headers, rows } = await exporter({
+    ...ctx,
+    baseCurrency: currencies.base,
+    multiCurrency: currencies.foreign.length > 0,
+  });
   return { filename: `${slug(ctx.companyName)}-${name}.csv`, csv: toCsv(headers, rows) };
 }

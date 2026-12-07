@@ -3,11 +3,13 @@
 import { useActionState, useState } from "react";
 import { recordRefundAction } from "@/app/actions/credits";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
-import { formatMoney, money } from "@/lib/money";
+import { inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
+import { BankSideFields, bankSideOk, type FxData } from "@/components/rate-field";
 import { btn, input, label } from "@/components/ui";
 
-type AccountOption = { id: number; code: string; name: string };
+/** `currency`: null or absent = a base-currency account. */
+type AccountOption = { id: number; code: string; name: string; currency?: string | null };
 
 const METHODS = [
   ["bank_transfer", "Bank transfer"],
@@ -23,15 +25,29 @@ export function RefundForm({
   accounts,
   defaultAccountId,
   defaultDate,
+  fx,
 }: {
-  source: { key: string; label: string; date: string; unused: string };
+  /** `currency`: the customer's currency the credit is in (null = base). */
+  source: { key: string; label: string; date: string; unused: string; currency?: string | null };
   accounts: AccountOption[];
   defaultAccountId: number | null;
   defaultDate: string;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const [state, action, pending] = useActionState(recordRefundAction, null);
   const [date, setDate] = useState(defaultDate);
-  const [account, setAccount] = useState(defaultAccountId ? String(defaultAccountId) : "");
+  const currency = source.currency ?? null;
+  // Credit is paid back from an account in the customer's currency or the base currency.
+  const allowedAccounts = accounts.filter((a) => !a.currency || a.currency === currency);
+  const [account, setAccount] = useState(
+    defaultAccountId && allowedAccounts.some((a) => a.id === defaultAccountId) ? String(defaultAccountId) : "",
+  );
+  const paidFrom = allowedAccounts.find((a) => String(a.id) === account);
+  const accountCurrency = paidFrom ? (paidFrom.currency ?? null) : undefined;
+  const [rateText, setRateText] = useState("");
+  const [baseText, setBaseText] = useState("");
+  const cur = (v: Parameters<typeof inCurrency>[0]) => inCurrency(v, currency);
   const [method, setMethod] = useState("bank_transfer");
   const [amount, setAmount] = useState(money(source.unused).toFixed(2));
   const [reference, setReference] = useState("");
@@ -41,15 +57,18 @@ export function RefundForm({
   const bad = amount.trim() !== "" && (!amt || amt.decimalPlaces() > 2 || amt.lte(0));
   const over = !bad && amt !== null && amt.gt(source.unused);
   const early = date !== "" && date < source.date;
-  const canPost = date !== "" && !early && account !== "" && amt !== null && !bad && !over;
+  const fxOk = bankSideOk(fx, currency, accountCurrency, date, rateText, baseText);
+  const canPost = date !== "" && !early && account !== "" && amt !== null && !bad && !over && fxOk;
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="source" value={source.key} />
+      {currency && accountCurrency === currency && <input type="hidden" name="exchangeRate" value={rateText} />}
+      {currency && accountCurrency === null && <input type="hidden" name="baseAmount" value={baseText} />}
       <FormError state={state} />
       <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-2">
-          <label className={label} htmlFor="refund-amount">Amount refunded</label>
+          <label className={label} htmlFor="refund-amount">Amount refunded{currency ? ` (${currency})` : ""}</label>
           <input
             id="refund-amount"
             name="amount"
@@ -61,7 +80,7 @@ export function RefundForm({
             className={`${input} text-right tabular-nums ${bad || over ? "border-red-400" : ""}`}
           />
           <p className={`mt-1 text-xs ${over ? "text-red-700" : "text-slate-500"}`}>
-            {over ? `Only ${formatMoney(source.unused)} is unused` : `${formatMoney(source.unused)} unused on ${source.label}`}
+            {over ? `Only ${cur(source.unused)} is unused` : `${cur(source.unused)} unused on ${source.label}`}
           </p>
         </div>
         <div className="sm:col-span-2">
@@ -99,13 +118,33 @@ export function RefundForm({
             className={input}
           >
             <option value="">Select account…</option>
-            {accounts.map((a) => (
+            {allowedAccounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} · {a.name}
+                {fx ? ` (${a.currency ?? fx.base})` : ""}
               </option>
             ))}
           </select>
+          {currency && fx && (
+            <p className="mt-1 text-xs text-slate-500">
+              An account in {currency} or in {fx.base}.
+            </p>
+          )}
         </div>
+        <BankSideFields
+          id="refund-fx"
+          className="sm:col-span-3"
+          fx={fx}
+          currency={currency}
+          accountCurrency={accountCurrency}
+          date={date}
+          amount={amt && !bad ? amt : money(0)}
+          rateText={rateText}
+          onRate={setRateText}
+          baseText={baseText}
+          onBase={setBaseText}
+          verb="left"
+        />
         <div className="sm:col-span-3">
           <label className={label} htmlFor="refund-ref">Reference</label>
           <input
@@ -136,9 +175,10 @@ export function RefundForm({
         <p className="max-w-2xl text-sm text-slate-500">
           Recording it posts Dr Accounts Receivable / Cr the account it is paid from. Refunds cannot be edited; void one
           to correct it.
+          {currency && " A difference to the rate the credit was booked at is posted as an exchange gain or loss."}
         </p>
         <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Recording…" : `Record refund${amt && !bad ? ` of ${formatMoney(amt)}` : ""}`}
+          {pending ? "Recording…" : `Record refund${amt && !bad ? ` of ${cur(amt)}` : ""}`}
         </button>
       </div>
     </form>

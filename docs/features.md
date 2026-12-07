@@ -57,6 +57,14 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
 - [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
 
+## Multiple currencies
+- [x] Foreign currencies switched on per company, with a rate table you type in (Settings → Currencies).
+- [x] One currency per customer and supplier: their invoices, credit notes, bills, receipts and payments are in it, booked at the rate on the document.
+- [x] Realised exchange gains and losses posted exactly when a document is settled, credit is applied or refunded.
+- [x] Bank accounts kept in a foreign currency, imported and reconciled in that currency.
+- [x] Month-end revaluation of open receivables, payables and foreign bank balances (REV-0001…), with the next-day undo for receivables and payables.
+- [x] The ledger and every report stay in the base currency.
+
 ## Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only).
 - [x] Products & Services catalog for every company, with an item picker on invoice lines.
@@ -70,5 +78,4 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ## Not built yet
-- [ ] Multiple currencies (base currency only).
 - [ ] Bank feeds and other import formats (OFX, QIF); CSV import of anything but bank statements.

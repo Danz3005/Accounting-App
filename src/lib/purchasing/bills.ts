@@ -24,6 +24,8 @@ import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, toDbAmount } from "@/lib/money";
+import { parseRate } from "@/lib/currency/convert";
+import { bookDocument, draftRate } from "@/lib/currency/posting";
 
 // Supplier bills: what the company owes its suppliers.
 //
@@ -35,6 +37,8 @@ import { formatMoney, money, toDbAmount } from "@/lib/money";
 // bill sharing its journal entry: that bill has no lines of its own and is
 // voided only by voiding the receipt. What a bill has been paid is derived
 // from allocations of posted supplier payments; bills never change for it.
+// A bill is in its supplier's currency: the ledger takes it at the bill's
+// rate, and the bill keeps that rate and its base value for good.
 
 /** BILL-0001 */
 export function formatBillNumber(n: number | null | undefined): string {
@@ -50,6 +54,12 @@ export function parseBillNumber(text: string): number | null {
 /** Amount paid per bill, counting posted supplier payments only. Use with `bills` in the FROM. */
 export const billPaidSql = sql<string>`COALESCE((
   SELECT SUM(spa.amount) FROM supplier_payment_allocations spa
+  JOIN supplier_payments sp ON sp.id = spa.payment_id
+  WHERE spa.bill_id = bills.id AND sp.status = 'posted'), 0)`;
+
+/** The same in base currency: the booked value of the bill that has been paid. */
+export const billPaidBaseSql = sql<string>`COALESCE((
+  SELECT SUM(spa.base_amount) FROM supplier_payment_allocations spa
   JOIN supplier_payments sp ON sp.id = spa.payment_id
   WHERE spa.bill_id = bills.id AND sp.status = 'posted'), 0)`;
 
@@ -75,6 +85,8 @@ const billInput = z.object({
     .refine((v) => !v || isIsoDate(v), "Enter a valid due date"),
   supplierReference: z.string().trim().max(100).nullish(),
   notes: z.string().trim().max(2000).nullish(),
+  /** Foreign-currency suppliers: the rate to book at; blank takes the rate table's when posted. */
+  exchangeRate: z.union([z.string(), z.number()]).nullish(),
   lines: z.array(lineInput).max(200, "A bill can have at most 200 lines"),
 });
 
@@ -144,6 +156,7 @@ export function normalizeBill(input: BillInput) {
     dueDate: d.dueDate || null,
     supplierReference: d.supplierReference || null,
     notes: d.notes || null,
+    exchangeRate: d.exchangeRate ?? null,
     lines,
     subtotal: toDbAmount(totals.subtotal),
     taxTotal: toDbAmount(totals.taxTotal),
@@ -255,7 +268,7 @@ async function validateDraft(tx: Tx, companyId: number, company: Company, data: 
   );
   await assertUniqueReference(tx, companyId, data.supplierId, data.supplierReference, billId);
   const dueDate = data.dueDate ?? addDays(data.billDate, supplier.paymentTermsDays);
-  return { supplier, dueDate };
+  return { supplier, dueDate, currency: supplier.currency, exchangeRate: draftRate(supplier.currency, data.exchangeRate, parseRate) };
 }
 
 /**
@@ -292,6 +305,16 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
   const byAccount = new Map<number, ReturnType<typeof money>>();
   for (const l of lines) byAccount.set(l.accountId, (byAccount.get(l.accountId) ?? money(0)).plus(l.amount));
   const memo = (bill.supplierReference ? `${supplier.name} ${bill.supplierReference}` : supplier.name).slice(0, 500);
+  // The ledger is in base currency: a foreign bill is converted at its rate.
+  const lineAccounts = [...byAccount.keys()];
+  const booked = await bookDocument(tx, companyId, {
+    currency: bill.currency,
+    date: bill.billDate,
+    typedRate: bill.exchangeRate,
+    total: totals.total,
+    parts: [...byAccount.values(), totals.taxTotal],
+  });
+  const baseTax = booked.baseParts[lineAccounts.length];
   const entry = await createEntry(
     tx,
     companyId,
@@ -300,16 +323,17 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
       description: `Bill ${label}: ${supplier.name}`.slice(0, 500),
       reference: (bill.supplierReference ? `${label} / ${bill.supplierReference}` : label).slice(0, 100),
       lines: [
-        ...[...byAccount]
-          .filter(([, amount]) => amount.gt(0))
-          .map(([accountId, amount]) => ({ accountId, debit: toDbAmount(amount), memo })),
-        ...(totals.taxTotal.gt(0)
-          ? [{ accountId: company.salesTaxAccountId!, debit: toDbAmount(totals.taxTotal), memo: `Tax on ${label}` }]
+        ...lineAccounts
+          .map((accountId, i) => ({ accountId, amount: booked.baseParts[i] }))
+          .filter(({ amount }) => amount.gt(0))
+          .map(({ accountId, amount }) => ({ accountId, debit: toDbAmount(amount), memo })),
+        ...(baseTax.gt(0)
+          ? [{ accountId: company.salesTaxAccountId!, debit: toDbAmount(baseTax), memo: `Tax on ${label}` }]
           : []),
-        { accountId: company.payableAccountId, credit: toDbAmount(totals.total), memo: label },
+        { accountId: company.payableAccountId, credit: toDbAmount(booked.baseTotal), memo: label, ...booked.openItem },
       ],
     },
-    { post: true },
+    { post: true, fx: true },
   );
   await tx
     .update(bills)
@@ -319,6 +343,8 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
       subtotal: toDbAmount(totals.subtotal),
       taxTotal: toDbAmount(totals.taxTotal),
       total: toDbAmount(totals.total),
+      exchangeRate: booked.rate,
+      baseTotal: toDbAmount(booked.baseTotal),
       journalEntryId: entry.id,
       postedAt: new Date(),
       postedBy: currentActor()?.userId ?? null,
@@ -333,7 +359,12 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
     entityType: "bill",
     entityId: billId,
     action: "post",
-    details: { billNumber, total: toDbAmount(totals.total), journalEntryId: entry.id },
+    details: {
+      billNumber,
+      total: toDbAmount(totals.total),
+      journalEntryId: entry.id,
+      ...(booked.rate ? { currency: bill.currency, rate: booked.rate, baseTotal: toDbAmount(booked.baseTotal) } : {}),
+    },
   });
 }
 
@@ -356,13 +387,15 @@ export async function createBill(
   const data = normalizeBill(input);
   const id = await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
-    const { dueDate } = await validateDraft(tx, companyId, company, data, null);
+    const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, null);
     const [{ id }] = await tx
       .insert(bills)
       .values({
         companyId,
         status: "draft",
         supplierId: data.supplierId,
+        currency,
+        exchangeRate,
         billDate: data.billDate,
         dueDate,
         supplierReference: data.supplierReference,
@@ -400,11 +433,13 @@ export async function updateBillDraft(
     const company = await lockCompany(tx, companyId);
     const bill = await lockBill(tx, companyId, billId);
     if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted bills cannot be edited. Void the bill instead.");
-    const { dueDate } = await validateDraft(tx, companyId, company, data, billId);
+    const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, billId);
     await tx
       .update(bills)
       .set({
         supplierId: data.supplierId,
+        currency,
+        exchangeRate,
         billDate: data.billDate,
         dueDate,
         supplierReference: data.supplierReference,
@@ -529,6 +564,10 @@ export async function createBillForReceipt(
       subtotal: receipt.total,
       taxTotal: "0.0000",
       total: receipt.total,
+      // The receipt's currency, rate and base value (what its entry credited to payables).
+      currency: receipt.currency,
+      exchangeRate: receipt.exchangeRate,
+      baseTotal: receipt.baseTotal,
       receiptId: receipt.id,
       journalEntryId: receipt.journalEntryId,
       postedAt: new Date(),
@@ -649,7 +688,13 @@ export async function getBill(db: Executor, companyId: number, billId: number) {
   return {
     ...b,
     label: formatBillNumber(b.billNumber),
-    supplier: { id: r.supplier.id, name: r.supplier.name, email: r.supplier.email, isActive: r.supplier.isActive },
+    supplier: {
+      id: r.supplier.id,
+      name: r.supplier.name,
+      email: r.supplier.email,
+      isActive: r.supplier.isActive,
+      currency: r.supplier.currency,
+    },
     lines,
     receipt: receipt ? { ...receipt, label: `RCV-${String(receipt.receiptNumber ?? 0).padStart(4, "0")}` } : null,
     receiptLines,
@@ -674,6 +719,10 @@ export interface BillSummary {
   dueDate: string;
   supplierReference: string | null;
   total: string;
+  /** The bill's currency (null = base), the rate it was booked at and its base value. */
+  currency: string | null;
+  exchangeRate: string | null;
+  baseTotal: string;
   supplierId: number;
   supplierName: string;
   receiptId: number | null;
@@ -717,6 +766,9 @@ export async function listBills(
       dueDate: bills.dueDate,
       supplierReference: bills.supplierReference,
       total: bills.total,
+      currency: bills.currency,
+      exchangeRate: bills.exchangeRate,
+      baseTotal: bills.baseTotal,
       supplierId: bills.supplierId,
       supplierName: suppliers.name,
       receiptId: bills.receiptId,
@@ -758,9 +810,10 @@ export async function billStats(
     .select({
       drafts: sql<string>`COALESCE(SUM(${bills.status} = 'draft'), 0)`,
       outstandingCount: sql<string>`COALESCE(SUM(${bills.status} = 'posted' AND ${bills.total} > ${billPaidSql}), 0)`,
-      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' THEN ${bills.total} - ${billPaidSql} END), 0)`,
+      // Amounts are in base currency (foreign bills at their booked value), so currencies can be added up.
+      outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' THEN ${bills.baseTotal} - ${billPaidBaseSql} END), 0)`,
       overdueCount: sql<string>`COALESCE(SUM(${bills.status} = 'posted' AND ${bills.total} > ${billPaidSql} AND ${bills.dueDate} < ${today}), 0)`,
-      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' AND ${bills.dueDate} < ${today} THEN ${bills.total} - ${billPaidSql} END), 0)`,
+      overdue: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' AND ${bills.dueDate} < ${today} THEN ${bills.baseTotal} - ${billPaidBaseSql} END), 0)`,
     })
     .from(bills)
     .where(and(eq(bills.companyId, companyId), ...(opts.supplierId ? [eq(bills.supplierId, opts.supplierId)] : [])));

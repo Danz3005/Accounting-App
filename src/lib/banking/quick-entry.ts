@@ -6,6 +6,8 @@ import { createEntry, lockCompany, type EntryDetail } from "@/lib/ledger/entries
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, toDbAmount } from "@/lib/money";
+import { toBase } from "@/lib/currency/convert";
+import { requireRate } from "@/lib/currency/rates";
 import { lockBankAccount } from "./accounts";
 import { matchWithin } from "./statement";
 
@@ -18,6 +20,11 @@ import { matchWithin } from "./statement";
 // postable accounts, no control accounts. Receivables and payables are
 // refused here: they only move through payments, which keeps the customer
 // and supplier balances in step with the ledger.
+//
+// A row of a foreign bank account is in that currency: the entry is posted
+// in base currency at the rate table's rate on the row's date, and the bank
+// line keeps the foreign amount. A transfer to an account in another
+// currency needs both amounts, so it is entered as a journal entry instead.
 
 const quickEntryInput = z.object({
   accountId: z.coerce.number({ message: "Choose an account" }).int().positive("Choose an account"),
@@ -54,15 +61,31 @@ export async function postBankItem(
       throw new LedgerError("ACCOUNT_INVALID", "Money paid to a supplier is recorded as a supplier payment, so it is applied to their bills.");
     }
     const [other] = await tx
-      .select({ id: accounts.id })
+      .select({ id: accounts.id, code: accounts.code, name: accounts.name, currency: accounts.currency })
       .from(accounts)
       .where(and(eq(accounts.companyId, companyId), eq(accounts.id, data.accountId)));
     if (!other) throw new LedgerError("ACCOUNT_INVALID", "Choose an account.");
+    const [bankLedger] = await tx.select({ currency: accounts.currency }).from(accounts).where(eq(accounts.id, bank.accountId));
+    const currency = bankLedger?.currency ?? null;
+    if (other.currency && other.currency !== currency) {
+      throw new LedgerError(
+        "ACCOUNT_INVALID",
+        `${other.code} ${other.name} is kept in ${other.currency}. Enter a transfer between currencies as a journal entry with both amounts, then match this row to it.`,
+      );
+    }
 
     const amount = money(row.amount);
-    const value = toDbAmount(amount.abs());
-    const bankLine = amount.gt(0) ? { accountId: bank.accountId, debit: value } : { accountId: bank.accountId, credit: value };
-    const otherLine = amount.gt(0) ? { accountId: data.accountId, credit: value } : { accountId: data.accountId, debit: value };
+    // The statement's amount is in the bank account's currency; the ledger takes its base value.
+    const foreign = currency ? { currency, foreignAmount: toDbAmount(amount.abs()) } : {};
+    const base = currency ? toBase(amount.abs(), await requireRate(tx, companyId, currency, row.lineDate)) : amount.abs();
+    if (!base.gt(0)) throw new LedgerError("VALIDATION", "At this rate the amount is worth nothing in the base currency.");
+    const value = toDbAmount(base);
+    const bankLine = { accountId: bank.accountId, ...(amount.gt(0) ? { debit: value } : { credit: value }), ...foreign };
+    const otherLine = {
+      accountId: data.accountId,
+      ...(amount.gt(0) ? { credit: value } : { debit: value }),
+      ...(other.currency ? foreign : {}),
+    };
     const entry = await createEntry(
       tx,
       companyId,

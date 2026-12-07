@@ -1,25 +1,28 @@
 import { notFound } from "next/navigation";
 import { ledgerContext } from "@/lib/context";
 import { getCreditSource, getInvoiceSettings, parseCreditSource } from "@/lib/invoicing";
+import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { orNotFound } from "@/lib/load";
 import { todayIso } from "@/lib/dates";
-import { formatMoney, money } from "@/lib/money";
+import { inCurrency, money } from "@/lib/money";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { RefundForm } from "./refund-form";
 
 export const metadata = { title: "Record refund" };
 
 export default async function NewRefundPage({ searchParams }: PageProps<"/refunds/new">) {
-  const { db, companyId } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const sp = await searchParams;
   const parsed = parseCreditSource(typeof sp.source === "string" ? sp.source : null);
   // Refunds always pay back one payment's or credit note's credit.
   if (!parsed) notFound();
-  const [source, accounts, settings] = await Promise.all([
+  const [source, accounts, settings, fx] = await Promise.all([
     orNotFound(getCreditSource(db, companyId, parsed)),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
+    fxFormData(db, ctx),
   ]);
   const paidFrom = accounts.filter((a) => a.type === "asset" && !a.isControl && a.id !== settings.receivableAccountId);
   const defaultAccount = paidFrom.some((a) => a.id === settings.defaultDepositAccountId) ? settings.defaultDepositAccountId : null;
@@ -34,7 +37,7 @@ export default async function NewRefundPage({ searchParams }: PageProps<"/refund
       <PageHeader
         back={back}
         title="Record refund"
-        subtitle={`${source.customerName} · ${formatMoney(source.unused)} unused on ${source.label}`}
+        subtitle={`${source.customerName} · ${inCurrency(source.unused, source.currency)} unused on ${source.label}`}
       />
       {money(source.unused).lte(0) ? (
         <Card>
@@ -44,10 +47,11 @@ export default async function NewRefundPage({ searchParams }: PageProps<"/refund
         </Card>
       ) : (
         <RefundForm
-          source={{ key: source.key, label: source.label, date: source.date, unused: source.unused }}
-          accounts={paidFrom.map(({ id, code, name }) => ({ id, code, name }))}
+          source={{ key: source.key, label: source.label, date: source.date, unused: source.unused, currency: source.currency }}
+          accounts={paidFrom.map(({ id, code, name, currency }) => ({ id, code, name, currency }))}
           defaultAccountId={defaultAccount}
           defaultDate={today < source.date ? source.date : today}
+          fx={fx}
         />
       )}
     </>

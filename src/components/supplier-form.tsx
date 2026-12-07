@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { createSupplierAction, updateSupplierAction } from "@/app/actions/purchasing";
 import { FormError } from "./action-form";
+import { CurrencyField, type CurrencyChoice } from "./currency-field";
 import { btn, input, label } from "./ui";
 
 export interface SupplierFormValues {
@@ -12,6 +13,8 @@ export interface SupplierFormValues {
   address: string;
   taxId: string;
   paymentTermsDays: string;
+  /** Null or blank = the base currency. */
+  currency?: string | null;
   isActive: boolean;
 }
 
@@ -20,10 +23,13 @@ export function SupplierForm({
   supplierId = null,
   initial,
   returnTo,
+  currencies,
 }: {
   supplierId?: number | null;
   initial?: SupplierFormValues;
   returnTo?: "receipt" | "bill";
+  /** Given for companies that use a foreign currency. */
+  currencies?: CurrencyChoice;
 }) {
   const [state, action, pending] = useActionState(
     supplierId ? updateSupplierAction.bind(null, supplierId) : createSupplierAction,
@@ -79,6 +85,11 @@ export function SupplierForm({
           <p className="mt-1 text-xs text-slate-500">Sets the due date of new bills.</p>
         </div>
       </div>
+      <CurrencyField
+        choice={currencies}
+        defaultValue={v.currency}
+        help="Their bills, stock receipts and payments are all in this currency. It can't change once they have any."
+      />
       {supplierId && (
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />

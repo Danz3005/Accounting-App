@@ -52,6 +52,11 @@ export function formatMoney(value: string | Decimal, opts: { blankZero?: boolean
   return `${d.isNegative() ? "-" : ""}${grouped}${frac ? `.${frac}` : ""}`;
 }
 
+/** An amount with its currency code in front ("EUR 1,000.00"); no code for the base currency (null). */
+export function inCurrency(value: string | Decimal, currency: string | null | undefined): string {
+  return `${currency ? `${currency} ` : ""}${formatMoney(value)}`;
+}
+
 /**
  * Like parseAmount, but a leading minus is allowed: a bank balance can be
  * overdrawn. Returns a canonical DB string ("-1234.5000").

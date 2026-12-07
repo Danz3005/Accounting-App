@@ -4,7 +4,7 @@ import { ledgerContext } from "@/lib/context";
 import { getBankAccount, lastReconciliation, listBankAccounts } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { addDays, formatDate, lastDayOfMonth, todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { inCurrency } from "@/lib/money";
 import { btn, Card, EmptyState, PageHeader } from "@/components/ui";
 import { StartForm } from "./start-form";
 
@@ -31,7 +31,7 @@ export default async function StartReconciliationPage({ params }: PageProps<"/ba
         title="Reconcile"
         subtitle={
           last
-            ? `${bank.code} ${bank.name} · last reconciled to ${formatDate(last.statementDate)} at ${formatMoney(last.closingBalance)}`
+            ? `${bank.code} ${bank.name} · last reconciled to ${formatDate(last.statementDate)} at ${inCurrency(last.closingBalance, bank.currency)}`
             : `${bank.code} ${bank.name} · first reconciliation, starting from zero`
         }
       />
@@ -48,9 +48,10 @@ export default async function StartReconciliationPage({ params }: PageProps<"/ba
           <StartForm bankAccountId={id} defaultDate={monthEnd} minDate={minDate} />
           <p className="mt-4 max-w-2xl text-sm text-slate-500">
             {last
-              ? `The opening balance is ${formatMoney(last.closingBalance)}, the closing balance of the last reconciliation.`
+              ? `The opening balance is ${inCurrency(last.closingBalance, bank.currency)}, the closing balance of the last reconciliation.`
               : "The first reconciliation opens at zero, so every entry on the account up to the statement date is listed. If the account already had money in it, that opening entry is ticked like any other."}{" "}
             You then tick the entries the statement shows until the difference is zero. Nothing is posted.
+            {bank.currency && ` Enter the statement's balance in ${bank.currency}: this account is reconciled in its own currency.`}
           </p>
         </>
       )}

@@ -18,7 +18,7 @@ import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, parseSignedAmount, sum, toDbAmount } from "@/lib/money";
-import { ledgerBalanceSql, lockBankAccount } from "./accounts";
+import { ledgerBalanceSql, lockBankAccount, onStatementSql, ownCreditSql, ownDebitSql } from "./accounts";
 
 // Bank reconciliation, one statement at a time.
 //
@@ -32,7 +32,9 @@ import { ledgerBalanceSql, lockBankAccount } from "./accounts";
 // The opening balance is always the closing balance of the reconciliation
 // before, so the chain starts at zero and
 //   statement balance + lines not yet cleared = ledger balance on that date
-// holds for every statement.
+// holds for every statement. For a bank account kept in a foreign currency
+// all of this is in that currency (the lines' foreign amounts); revaluation
+// lines, which move no money, are left out.
 
 const startInput = z.object({
   statementDate: z.string().refine(isIsoDate, "Enter the statement's end date"),
@@ -191,8 +193,8 @@ async function loadLines(
       reversalOfId: journalEntries.reversalOfId,
       reversedById: reversal.id,
       memo: journalLines.memo,
-      debit: journalLines.debit,
-      credit: journalLines.credit,
+      debit: ownDebitSql,
+      credit: ownCreditSql,
       clearedIn: bankReconciliationLines.reconciliationId,
       statementId: bankStatementLines.id,
       statementDate: bankStatementLines.lineDate,
@@ -208,6 +210,7 @@ async function loadLines(
         eq(journalLines.accountId, ledgerAccountId),
         eq(journalEntries.companyId, companyId),
         eq(journalEntries.status, "posted"),
+        onStatementSql,
         rec.status === "open"
           ? and(
               lte(journalEntries.entryDate, rec.statementDate),
@@ -515,8 +518,8 @@ export async function reconciliationReport(db: Executor, companyId: number, reco
       entryDate: journalEntries.entryDate,
       description: journalEntries.description,
       reference: journalEntries.reference,
-      debit: journalLines.debit,
-      credit: journalLines.credit,
+      debit: ownDebitSql,
+      credit: ownCreditSql,
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
@@ -525,6 +528,7 @@ export async function reconciliationReport(db: Executor, companyId: number, reco
         eq(journalLines.accountId, rec.ledgerAccountId),
         eq(journalEntries.companyId, companyId),
         eq(journalEntries.status, "posted"),
+        onStatementSql,
         lte(journalEntries.entryDate, rec.statementDate),
         sql`NOT EXISTS (SELECT 1 FROM bank_reconciliation_lines c
                           JOIN bank_reconciliations r ON r.id = c.reconciliation_id

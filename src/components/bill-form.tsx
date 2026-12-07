@@ -4,14 +4,18 @@ import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { saveBillAction } from "@/app/actions/purchasing";
 import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
+import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
+import { effectiveRate, RateField, type FxData } from "./rate-field";
 import { btn, input, label } from "./ui";
 
 export interface BillSupplierOption {
   id: number;
   name: string;
   paymentTermsDays: number;
+  /** The supplier's currency; null or absent = the base currency. */
+  currency?: string | null;
 }
 
 export interface BillAccountOption {
@@ -36,6 +40,8 @@ export interface BillFormInitial {
   dueDate: string;
   supplierReference: string;
   notes: string;
+  /** Foreign-currency suppliers: the rate saved on the draft (blank = the rate table's when posted). */
+  exchangeRate?: string | null;
   lines: Array<{ description: string; accountId: number; quantity: string; unitPrice: string; taxRate: string }>;
 }
 
@@ -69,6 +75,7 @@ export function BillForm({
   initial,
   defaultDate,
   canPost,
+  fx,
 }: {
   suppliers: BillSupplierOption[];
   /** Accounts a bill line may be debited to (expense and asset accounts). */
@@ -78,6 +85,8 @@ export function BillForm({
   defaultDate: string;
   /** False when no Accounts Payable account is set. */
   canPost: boolean;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const formId = useId();
   const [state, action, pending] = useActionState(saveBillAction.bind(null, billId), null);
@@ -91,6 +100,10 @@ export function BillForm({
   );
   const [supplierReference, setSupplierReference] = useState(initial?.supplierReference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [rateText, setRateText] = useState(initial?.exchangeRate ? formatRate(initial.exchangeRate) : "");
+  // The bill is in its supplier's currency (null = base).
+  const currency = suppliers.find((s) => String(s.id) === supplierId)?.currency ?? null;
+  const rate = effectiveRate(fx, currency, billDate, rateText);
   const [lines, setLines] = useState<Line[]>(() =>
     initial?.lines.length
       ? initial.lines.map((l) => ({
@@ -130,8 +143,9 @@ export function BillForm({
 
   const headerOk = supplierId !== "" && billDate !== "" && dueDate !== "" && dueDate >= billDate;
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
-  const canSave = headerOk && linesOk;
-  const postReady = canSave && totals.total.gt(0) && canPost;
+  const canSave = headerOk && linesOk && !rate.invalid;
+  // A foreign bill needs a rate to be posted (typed, or in the rate table).
+  const postReady = canSave && totals.total.gt(0) && canPost && (!currency || rate.rate !== null);
 
   const payload = JSON.stringify({
     supplierId: Number(supplierId) || null,
@@ -139,6 +153,7 @@ export function BillForm({
     dueDate,
     supplierReference,
     notes,
+    exchangeRate: currency ? rateText : null,
     lines: sent.map(({ l }) => ({
       description: l.description,
       accountId: Number(l.accountId) || null,
@@ -239,6 +254,16 @@ export function BillForm({
             )
           )}
         </div>
+        <RateField
+          id={`${formId}-rate`}
+          className="sm:col-span-2"
+          fx={fx}
+          currency={currency}
+          date={billDate}
+          value={rateText}
+          onChange={setRateText}
+          amount={totals.total}
+        />
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -365,9 +390,17 @@ export function BillForm({
             <dd className="tabular-nums">{formatMoney(totals.taxTotal)}</dd>
           </div>
           <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
-            <dt>Total</dt>
+            <dt>Total{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
           </div>
+          {currency && fx && rate.rate && totals.total.gt(0) && (
+            <div className="flex justify-between text-xs text-slate-500">
+              <dt>
+                In {fx.base} at {formatRate(rate.rate)}
+              </dt>
+              <dd className="tabular-nums">{formatMoney(toBase(totals.total, rate.rate))}</dd>
+            </div>
+          )}
         </dl>
       </div>
 

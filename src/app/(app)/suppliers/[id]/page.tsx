@@ -5,18 +5,21 @@ import { AGING_BUCKET_LABELS, AGING_BUCKETS } from "@/lib/invoicing/aging";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatMoney, sum } from "@/lib/money";
-import { agedPayables, getSupplier, listBills, listSupplierPayments } from "@/lib/purchasing";
+import { agedPayables, getSupplier, listBills, listSupplierPayments, supplierHasDocuments } from "@/lib/purchasing";
 import { SupplierForm } from "@/components/supplier-form";
 import { Amount, Badge, BillStatusBadge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Supplier" };
 
 export default async function SupplierPage({ params }: PageProps<"/suppliers/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
   const id = parseId((await params).id);
   const s = await orNotFound(getSupplier(db, companyId, id));
   const today = todayIso();
-  const [bills, payments, aging] = await Promise.all([
+  // Everything on this page is in the supplier's own currency.
+  const code = s.currency ? `${s.currency} ` : "";
+  const [hasDocuments, bills, payments, aging] = await Promise.all([
+    supplierHasDocuments(db, companyId, id),
     listBills(db, companyId, { supplierId: id, today }),
     listSupplierPayments(db, companyId, { supplierId: id, limit: 20 }),
     agedPayables(db, companyId, { asOf: today, supplierId: id }),
@@ -29,7 +32,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
       <PageHeader
         back={{ href: "/suppliers", label: "Suppliers" }}
         title={s.name}
-        subtitle={`You owe ${formatMoney(openBalance)}`}
+        subtitle={`You owe ${code}${formatMoney(openBalance)}`}
         actions={
           <>
             {openBalance.gt(0) && (
@@ -55,7 +58,13 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
             address: s.address ?? "",
             taxId: s.taxId ?? "",
             paymentTermsDays: String(s.paymentTermsDays),
+            currency: s.currency,
             isActive: s.isActive,
+          }}
+          currencies={{
+            base: company.baseCurrency,
+            foreign: foreignCurrencies,
+            locked: hasDocuments ? "Fixed: this supplier already has documents in this currency." : undefined,
           }}
         />
         <div className="flex flex-col gap-6">

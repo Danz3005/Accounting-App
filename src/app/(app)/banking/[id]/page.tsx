@@ -34,7 +34,7 @@ const FILTERS: Array<{ key: StatementFilter; label: string }> = [
 ];
 
 export default async function BankAccountPage({ params, searchParams }: PageProps<"/banking/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company } = await ledgerContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.show)?.key ?? "review";
@@ -78,6 +78,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
         }
         subtitle={[
           BANK_ACCOUNT_KIND_LABELS[bank.kind],
+          bank.currency ? `kept in ${bank.currency}` : null,
           bank.bankName,
           bank.numberTail ? `···· ${bank.numberTail}` : null,
         ]
@@ -120,13 +121,18 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         <Stat label="Balance in the books">
           <Link href={`/accounts/${bank.accountId}`} className="hover:underline">
-            <Amount value={summary.balance} />
+            <Amount currency={bank.currency} value={summary.balance} />
           </Link>
+          {bank.currency && (
+            <span className="block text-xs font-normal text-slate-500">
+              {company.baseCurrency} <Amount value={summary.baseBalance} /> in the ledger
+            </span>
+          )}
         </Stat>
         <Stat label="Last reconciled">
           {summary.lastReconciledDate ? (
             <>
-              <Amount value={summary.lastReconciledBalance ?? "0"} />
+              <Amount currency={bank.currency} value={summary.lastReconciledBalance ?? "0"} />
               <span className="ml-2 text-sm font-normal text-slate-500">{formatDate(summary.lastReconciledDate)}</span>
             </>
           ) : (
@@ -176,7 +182,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
               "Import the bank's CSV file to match its rows to the books, or reconcile by ticking entries by hand."}
           </EmptyState>
         ) : (
-          <StatementTable rows={rows} accounts={quickAccounts} />
+          <StatementTable rows={rows} accounts={quickAccounts} currency={bank.currency} baseCurrency={company.baseCurrency} />
         )}
       </Card>
 
@@ -205,7 +211,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
                         </Link>
                       </td>
                       <td className={tdRight}>
-                        <Amount value={r.closingBalance} />
+                        <Amount currency={bank.currency} value={r.closingBalance} />
                       </td>
                       <td className={`${tdRight} tabular-nums`}>{Number(r.lines)}</td>
                       <td className={td}>

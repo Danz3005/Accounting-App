@@ -3,7 +3,8 @@ import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatMoney, money } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { getBill, paymentsForBill } from "@/lib/purchasing";
 import { deleteBillDraftAction, postBillAction, voidBillAction } from "@/app/actions/purchasing";
 import { ActionButton } from "@/components/action-form";
@@ -38,7 +39,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             <BillStatusBadge status={bill.status} overdue={overdue} total={bill.total} balance={bill.balanceDue} />
           </span>
         }
-        subtitle={`${bill.supplier.name}${bill.supplierReference ? ` · their invoice ${bill.supplierReference}` : ""} · ${company.baseCurrency} ${formatMoney(bill.total)}`}
+        subtitle={`${bill.supplier.name}${bill.supplierReference ? ` · their invoice ${bill.supplierReference}` : ""} · ${bill.currency ?? company.baseCurrency} ${formatMoney(bill.total)}`}
         actions={
           <>
             {bill.status === "posted" && owing && (
@@ -219,9 +220,28 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
               <dt>Total</dt>
               <dd className="tabular-nums">
-                {company.baseCurrency} {formatMoney(bill.total)}
+                {bill.currency ?? company.baseCurrency} {formatMoney(bill.total)}
               </dd>
             </div>
+            {bill.currency && (
+              <div className="flex justify-between text-xs text-slate-500">
+                {bill.status === "draft" ? (
+                  <>
+                    <dt>Exchange rate</dt>
+                    <dd className="tabular-nums">
+                      {bill.exchangeRate ? formatRate(bill.exchangeRate) : "rate table's, when posted"}
+                    </dd>
+                  </>
+                ) : (
+                  <>
+                    <dt>
+                      In {company.baseCurrency} at {bill.exchangeRate ? formatRate(bill.exchangeRate) : "–"}
+                    </dt>
+                    <dd className="tabular-nums">{formatMoney(bill.baseTotal)}</dd>
+                  </>
+                )}
+              </div>
+            )}
             {hasPaid && (
               <>
                 <div className="flex justify-between">
@@ -231,7 +251,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
                   <dt>Balance due</dt>
                   <dd className="tabular-nums">
-                    {company.baseCurrency} {formatMoney(bill.balanceDue)}
+                    {bill.currency ?? company.baseCurrency} {formatMoney(bill.balanceDue)}
                   </dd>
                 </div>
               </>
@@ -297,7 +317,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             </p>
           ) : hasPaid ? (
             <p className="mt-1 text-sm text-slate-500">
-              {formatMoney(bill.amountPaid)} has been paid on this bill. To cancel it, void its payments first.
+              {inCurrency(bill.amountPaid, bill.currency)} has been paid on this bill. To cancel it, void its payments first.
             </p>
           ) : (
             <>

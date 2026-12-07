@@ -46,6 +46,8 @@ function supplierFromForm(form: FormData): SupplierInput {
     address: text(form, "address"),
     taxId: text(form, "taxId"),
     paymentTermsDays: text(form, "paymentTermsDays"),
+    // Not on the form (single-currency company, or fixed once they have documents): unchanged.
+    currency: form.has("currency") ? text(form, "currency") : undefined,
   };
 }
 

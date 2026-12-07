@@ -39,9 +39,9 @@ export async function emailDefaults(db: Executor, companyId: number, document: E
       message: [
         `Hello ${inv.customer.name},`,
         "",
-        `Please find attached invoice ${inv.label} for ${company.currency} ${formatMoney(inv.total)}.`,
+        `Please find attached invoice ${inv.label} for ${inv.currency ?? company.currency} ${formatMoney(inv.total)}.`,
         owing
-          ? `The balance of ${company.currency} ${formatMoney(inv.balanceDue)} is due by ${formatDate(inv.dueDate)}.`
+          ? `The balance of ${inv.currency ?? company.currency} ${formatMoney(inv.balanceDue)} is due by ${formatDate(inv.dueDate)}.`
           : "This invoice has been paid in full. Thank you.",
         "",
         "Kind regards,",
@@ -56,7 +56,7 @@ export async function emailDefaults(db: Executor, companyId: number, document: E
     message: [
       `Hello ${cn.customer.name},`,
       "",
-      `Please find attached credit note ${cn.label} for ${company.currency} ${formatMoney(cn.total)}${cn.invoice ? `, crediting invoice ${cn.invoice.label}` : ""}.`,
+      `Please find attached credit note ${cn.label} for ${cn.currency ?? company.currency} ${formatMoney(cn.total)}${cn.invoice ? `, crediting invoice ${cn.invoice.label}` : ""}.`,
       "",
       "Kind regards,",
       company.name,

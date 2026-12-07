@@ -54,7 +54,12 @@ function accountFields(form: FormData): Omit<BankAccountInput, "accountId"> {
 export async function createBankAccountAction(_: ActionState, form: FormData): Promise<ActionState> {
   let id: number;
   try {
-    const input = { ...accountFields(form), accountId: Number(form.get("accountId")) || 0 };
+    const input = {
+      ...accountFields(form),
+      accountId: Number(form.get("accountId")) || 0,
+      // Only offered to companies with a foreign currency; blank = the base currency.
+      currency: String(form.get("currency") ?? "").trim() || null,
+    };
     id = (await asMember(({ db, companyId }) => createBankAccount(db, companyId, input))).id;
   } catch (err) {
     return toState(err);

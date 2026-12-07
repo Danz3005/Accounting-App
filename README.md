@@ -98,6 +98,7 @@ How each part of the app works, for users and developers.
 | [Invoicing and getting paid](docs/invoicing.md) | Customers, invoices, payments, customer credit, credit notes, recurring invoices, email and PDF. |
 | [Purchases](docs/purchasing.md) | Suppliers, bills and supplier payments. |
 | [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. |
+| [Multiple currencies](docs/currencies.md) | Foreign currencies, the rate table, exchange gains and losses, foreign bank accounts and revaluation. |
 | [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, audit log, CSV export. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |

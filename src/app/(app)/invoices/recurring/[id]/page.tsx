@@ -33,7 +33,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
             <RecurringStatusBadge status={s.status} />
           </span>
         }
-        subtitle={`${s.customer.name} · ${s.describe} · ${company.baseCurrency} ${formatMoney(s.total)} each`}
+        subtitle={`${s.customer.name} · ${s.describe} · ${s.customer.currency ?? company.baseCurrency} ${formatMoney(s.total)} each`}
         actions={
           <>
             {s.invoices.length === 0 && (
@@ -141,7 +141,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                     {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                   <td className={tdRight}>
-                    <Amount value={l.amount} />
+                    <Amount currency={s.customer.currency} value={l.amount} />
                   </td>
                 </tr>
               ))}
@@ -152,7 +152,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                   Tax
                 </td>
                 <td className={tdRight}>
-                  <Amount value={s.taxTotal} />
+                  <Amount currency={s.customer.currency} value={s.taxTotal} />
                 </td>
               </tr>
               <tr>
@@ -160,7 +160,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                   Each invoice
                 </td>
                 <td className={`${tdRight} font-semibold`}>
-                  <Amount value={s.total} />
+                  <Amount currency={s.customer.currency} value={s.total} />
                 </td>
               </tr>
             </tfoot>
@@ -215,9 +215,9 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                     <InvoiceStatusBadge status={i.status} total={i.total} balance={i.status === "issued" ? i.balance : undefined} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={i.total} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={s.customer.currency} value={i.total} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
-                  <td className={tdRight}>{i.status === "issued" && <Amount value={i.balance} blankZero />}</td>
+                  <td className={tdRight}>{i.status === "issued" && <Amount currency={s.customer.currency} value={i.balance} blankZero />}</td>
                 </tr>
               ))}
             </tbody>

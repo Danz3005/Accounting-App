@@ -79,7 +79,7 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                   <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
                   <td className={`${td} text-slate-500`}>{p.reference}</td>
                   <td className={tdRight}>
-                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}

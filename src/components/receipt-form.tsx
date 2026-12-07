@@ -5,7 +5,9 @@ import { useActionState, useId, useState } from "react";
 import { saveReceiptAction } from "@/app/actions/inventory";
 import { costIn } from "@/lib/inventory/costing";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
+import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
+import { effectiveRate, RateField, type FxData } from "./rate-field";
 import type { AccountOption } from "./account-select";
 import { FormError, submitWithoutReset } from "./action-form";
 import { blankStockLine, isBlankStockLine, rowErrors, StockLinesTable, type StockItemOption, type StockLine } from "./stock-lines";
@@ -14,6 +16,8 @@ import { btn, input, label } from "./ui";
 export interface Option {
   id: number;
   name: string;
+  /** The supplier's currency; null or absent = the base currency. */
+  currency?: string | null;
 }
 
 export interface LocationOption {
@@ -29,6 +33,8 @@ export interface ReceiptFormInitial {
   reference: string;
   notes: string;
   creditAccountId: number | null;
+  /** Foreign-currency suppliers: the rate saved on the draft (blank = the rate table's when posted). */
+  exchangeRate?: string | null;
   lines: Array<{ itemId: number; quantity: string; unitCost: string }>;
 }
 
@@ -46,6 +52,8 @@ export function ReceiptForm({
   receiptId = null,
   initial,
   defaultDate,
+  payableAccountId = null,
+  fx,
 }: {
   suppliers: Option[];
   locations: LocationOption[];
@@ -55,6 +63,10 @@ export function ReceiptForm({
   receiptId?: number | null;
   initial?: Partial<ReceiptFormInitial>;
   defaultDate: string;
+  /** Accounts Payable: the only account a foreign supplier's receipt can be owed on. */
+  payableAccountId?: number | null;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const formId = useId();
   const [state, action, pending] = useActionState(saveReceiptAction.bind(null, receiptId), null);
@@ -65,9 +77,15 @@ export function ReceiptForm({
   const [receiptDate, setReceiptDate] = useState(initial?.receiptDate ?? defaultDate);
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
-  const [creditAccountId, setCreditAccountId] = useState(
+  const [typedCreditAccountId, setCreditAccountId] = useState(
     String(initial?.creditAccountId ?? defaultCreditAccountId ?? ""),
   );
+  const [rateText, setRateText] = useState(initial?.exchangeRate ? formatRate(initial.exchangeRate) : "");
+  // Unit costs are in the supplier's currency (null = base); stock is valued in base at the receipt's rate.
+  const currency = suppliers.find((s) => String(s.id) === supplierId)?.currency ?? null;
+  const rate = effectiveRate(fx, currency, receiptDate, rateText);
+  // A foreign supplier's receipt always becomes a bill on Accounts Payable.
+  const creditAccountId = currency ? String(payableAccountId ?? "") : typedCreditAccountId;
   const [lines, setLines] = useState<StockLine[]>(() =>
     initial?.lines?.length
       ? initial.lines.map((l) => ({
@@ -91,7 +109,8 @@ export function ReceiptForm({
     return q && c ? s.plus(costIn(q, c)) : s;
   }, money(0));
   const headerOk = supplierId !== "" && locationId !== "" && receiptDate !== "" && creditAccountId !== "";
-  const canSave = headerOk && sent.length > 0 && !problems.some(Boolean);
+  const canSave = headerOk && sent.length > 0 && !problems.some(Boolean) && !rate.invalid;
+  const canPostFx = !currency || rate.rate !== null;
 
   const payload = JSON.stringify({
     supplierId: Number(supplierId) || null,
@@ -100,6 +119,7 @@ export function ReceiptForm({
     reference,
     notes,
     creditAccountId: Number(creditAccountId) || null,
+    exchangeRate: currency ? rateText : null,
     lines: sent.map((l) => ({ itemId: Number(l.itemId) || null, quantity: l.quantity, unitCost: l.unitCost })),
   });
 
@@ -173,6 +193,7 @@ export function ReceiptForm({
           <select
             id={`${formId}-credit`}
             required
+            disabled={Boolean(currency)}
             value={creditAccountId}
             onChange={(e) => setCreditAccountId(e.target.value)}
             className={input}
@@ -184,8 +205,25 @@ export function ReceiptForm({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-slate-500">Accounts Payable if you pay later, or a cash or bank account.</p>
+          <p className={`mt-1 text-xs ${currency && !creditAccountId ? "text-red-700" : "text-slate-500"}`}>
+            {!currency
+              ? "Accounts Payable if you pay later, or a cash or bank account."
+              : creditAccountId
+                ? `A ${currency} supplier's receipt goes on Accounts Payable; pay the bill with a supplier payment.`
+                : "Set the Accounts Payable account in Bills settings first."}
+          </p>
         </div>
+        <RateField
+          id={`${formId}-rate`}
+          className="sm:col-span-2"
+          fx={fx}
+          currency={currency}
+          date={receiptDate}
+          value={rateText}
+          onChange={setRateText}
+          amount={total}
+          amountLabel="Stock value"
+        />
       </div>
 
       <StockLinesTable
@@ -212,9 +250,17 @@ export function ReceiptForm({
         </div>
         <dl className="self-start rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
           <div className="flex justify-between text-base font-semibold">
-            <dt>Total cost</dt>
+            <dt>Total cost{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(total)}</dd>
           </div>
+          {currency && fx && rate.rate && total.gt(0) && (
+            <div className="mt-1 flex justify-between text-xs text-slate-500">
+              <dt>
+                Stock value in {fx.base} at {formatRate(rate.rate)}
+              </dt>
+              <dd className="tabular-nums">{formatMoney(toBase(total, rate.rate))}</dd>
+            </div>
+          )}
         </dl>
       </div>
 
@@ -230,7 +276,7 @@ export function ReceiptForm({
             type="submit"
             name="intent"
             value="post"
-            disabled={!canSave || total.lte(0) || pending}
+            disabled={!canSave || !canPostFx || total.lte(0) || pending}
             className={btn.primary}
             onClick={(e) => {
               if (!window.confirm("Post this receipt? The stock is added and the cost is posted to the ledger.")) e.preventDefault();

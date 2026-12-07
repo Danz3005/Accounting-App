@@ -5,6 +5,7 @@ import {
   AGING_BUCKETS,
   agedReceivables,
   customerCredits,
+  customerHasDocuments,
   getCustomer,
   listCreditNotes,
   listInvoices,
@@ -32,11 +33,14 @@ import {
 export const metadata = { title: "Customer" };
 
 export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
   const id = parseId((await params).id);
   const c = await orNotFound(getCustomer(db, companyId, id));
   const today = todayIso();
-  const [invoices, aging, credits, creditNotes, refunds] = await Promise.all([
+  // Everything on this page is in the customer's own currency.
+  const code = c.currency ? `${c.currency} ` : "";
+  const [hasDocuments, invoices, aging, credits, creditNotes, refunds] = await Promise.all([
+    customerHasDocuments(db, companyId, id),
     listInvoices(db, companyId, { customerId: id, today }),
     agedReceivables(db, companyId, { asOf: today, customerId: id }),
     customerCredits(db, companyId, { customerId: id }),
@@ -52,7 +56,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
       <PageHeader
         back={{ href: "/customers", label: "Customers" }}
         title={c.name}
-        subtitle={`Open balance ${formatMoney(openBalance)}${credit.gt(0) ? ` · ${formatMoney(credit)} unused credit` : ""}`}
+        subtitle={`Open balance ${code}${formatMoney(openBalance)}${credit.gt(0) ? ` · ${code}${formatMoney(credit)} unused credit` : ""}`}
         actions={
           <>
             {openBalance.gt(0) && (
@@ -77,14 +81,20 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
             phone: c.phone ?? "",
             address: c.address ?? "",
             taxId: c.taxId ?? "",
+            currency: c.currency,
             isActive: c.isActive,
+          }}
+          currencies={{
+            base: company.baseCurrency,
+            foreign: foreignCurrencies,
+            locked: hasDocuments ? "Fixed: this customer already has documents in this currency." : undefined,
           }}
         />
         <div className="flex flex-col gap-6">
         {owed && (
           <Card>
             <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
-              Owed by age
+              Owed by age{c.currency ? ` (${c.currency})` : ""}
               <Link href="/reports/aged-receivables" className="text-xs font-normal text-slate-500 hover:underline">
                 Aged receivables →
               </Link>

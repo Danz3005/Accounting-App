@@ -10,15 +10,16 @@ import { billFormData } from "../../form-data";
 export const metadata = { title: "Edit bill" };
 
 export default async function EditBillPage({ params }: PageProps<"/bills/[id]/edit">) {
-  const { db, companyId } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const bill = await orNotFound(getBill(db, companyId, id));
   if (bill.status !== "draft") redirect(`/bills/${id}`);
-  const data = await billFormData(db, companyId);
+  const data = await billFormData(ctx);
   // A draft may name a supplier that has since been made inactive: keep it selectable.
   if (!data.suppliers.some((s) => s.id === bill.supplierId)) {
     if (!bill.supplier) notFound();
-    data.suppliers.push({ id: bill.supplier.id, name: bill.supplier.name, paymentTermsDays: 30 });
+    data.suppliers.push({ id: bill.supplier.id, name: bill.supplier.name, paymentTermsDays: 30, currency: bill.currency });
   }
   return (
     <>
@@ -33,6 +34,7 @@ export default async function EditBillPage({ params }: PageProps<"/bills/[id]/ed
           dueDate: bill.dueDate,
           supplierReference: bill.supplierReference ?? "",
           notes: bill.notes ?? "",
+          exchangeRate: bill.exchangeRate,
           lines: bill.lines.map((l) => ({
             description: l.description,
             accountId: l.accountId,

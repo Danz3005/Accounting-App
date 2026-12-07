@@ -29,6 +29,8 @@ import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
+import { parseRate } from "@/lib/currency/convert";
+import { bookDocument, draftRate } from "@/lib/currency/posting";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, parseCreditNoteNumber } from "./calc";
 import { allocateCreditWithinTx } from "./credits";
 import {
@@ -51,6 +53,9 @@ import { creditNoteUnusedSql, invoiceSettledSql } from "./settled";
 // credit note linked to an invoice settles that invoice's balance at once;
 // whatever is left is customer credit (apply it later or refund it).
 // Issued credit notes are immutable and corrected by voiding.
+// A credit note is in its customer's currency. Linked to an invoice it is
+// booked at that invoice's rate (crediting an invoice makes no exchange
+// difference); on its own it takes its own date's rate.
 
 const truthy = (v: unknown) => v === true || v === "on" || v === "true" || v === "1" || v === 1;
 
@@ -61,6 +66,8 @@ const creditNoteInput = z.object({
   reference: z.string().trim().max(100).nullish(),
   notes: z.string().trim().max(2000).nullish(),
   locationId: z.coerce.number().int().nonnegative().nullish(),
+  /** Foreign-currency customers, credit notes without an invoice: the rate to book at (blank = the rate table's). */
+  exchangeRate: z.union([z.string(), z.number()]).nullish(),
   lines: z.array(z.any()).max(200, "A credit note can have at most 200 lines"),
 });
 
@@ -74,6 +81,7 @@ interface NormalizedCreditNote {
   reference: string | null;
   notes: string | null;
   locationId: number | null;
+  exchangeRate: string | number | null;
   lines: Array<NormalizedInvoiceLine & { returnToStock: boolean }>;
   subtotal: string;
   taxTotal: string;
@@ -104,6 +112,7 @@ export function normalizeCreditNote(input: CreditNoteInput): NormalizedCreditNot
     reference: d.reference || null,
     notes: d.notes || null,
     locationId: d.locationId || null,
+    exchangeRate: d.exchangeRate ?? null,
     lines: out,
     subtotal,
     taxTotal,
@@ -142,8 +151,8 @@ async function assertLinkedInvoice(tx: Tx, companyId: number, customerId: number
 
 /** Credit notes may go to inactive customers (crediting a lost customer is normal). */
 async function validateDraft(tx: Tx, companyId: number, data: NormalizedCreditNote) {
-  await assertCustomer(tx, companyId, data.customerId, { active: false });
-  if (data.invoiceId) await assertLinkedInvoice(tx, companyId, data.customerId, data.invoiceId);
+  const customer = await assertCustomer(tx, companyId, data.customerId, { active: false });
+  const invoice = data.invoiceId ? await assertLinkedInvoice(tx, companyId, data.customerId, data.invoiceId) : null;
   await assertRevenueAccounts(
     tx,
     companyId,
@@ -157,7 +166,12 @@ async function validateDraft(tx: Tx, companyId: number, data: NormalizedCreditNo
   if (data.lines.some((l) => l.returnToStock) && !(await hasFeature(tx, companyId, "inventory"))) {
     throw new LedgerError("FEATURE_DISABLED", "Returning goods to stock needs the Inventory module.");
   }
-  return resolveLocation(tx, companyId, data.locationId);
+  return {
+    locationId: await resolveLocation(tx, companyId, data.locationId),
+    currency: customer.currency,
+    // A linked credit note follows its invoice's rate, whatever was typed.
+    exchangeRate: invoice ? (customer.currency ? invoice.exchangeRate : null) : draftRate(customer.currency, data.exchangeRate, parseRate),
+  };
 }
 
 async function replaceLines(tx: Tx, creditNoteId: number, lines: NormalizedCreditNote["lines"]) {
@@ -324,14 +338,31 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
 
   const revenue = new Map<number, ReturnType<typeof money>>();
   for (const l of lines) revenue.set(l.revenueAccountId, (revenue.get(l.revenueAccountId) ?? money(0)).plus(l.amount));
+  // The ledger is in base currency: converted at the invoice's rate when
+  // linked, else at the credit note's own.
+  const revenueAccounts = [...revenue.keys()];
+  const booked = await bookDocument(tx, companyId, {
+    currency: cn.currency,
+    date: cn.issueDate,
+    typedRate: invoice ? invoice.exchangeRate : cn.exchangeRate,
+    total: totals.total,
+    parts: [...revenue.values(), totals.taxTotal],
+  });
+  const baseTax = booked.baseParts[revenueAccounts.length];
   const entryLines = [
-    ...[...revenue]
-      .filter(([, amount]) => amount.gt(0))
-      .map(([accountId, amount]) => ({ accountId, debit: toDbAmount(amount), memo: label })),
-    ...(totals.taxTotal.gt(0)
-      ? [{ accountId: company.salesTaxAccountId!, debit: toDbAmount(totals.taxTotal), memo: `Sales tax ${label}` }]
+    ...revenueAccounts
+      .map((accountId, i) => ({ accountId, amount: booked.baseParts[i] }))
+      .filter(({ amount }) => amount.gt(0))
+      .map(({ accountId, amount }) => ({ accountId, debit: toDbAmount(amount), memo: label })),
+    ...(baseTax.gt(0)
+      ? [{ accountId: company.salesTaxAccountId!, debit: toDbAmount(baseTax), memo: `Sales tax ${label}` }]
       : []),
-    { accountId: company.receivableAccountId, credit: toDbAmount(totals.total), memo: customer.name.slice(0, 500) },
+    {
+      accountId: company.receivableAccountId,
+      credit: toDbAmount(booked.baseTotal),
+      memo: customer.name.slice(0, 500),
+      ...booked.openItem,
+    },
     // Returned goods come back into Inventory at the cost they left at.
     ...(returns && returns.value.gt(0)
       ? [
@@ -349,7 +380,7 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
       reference: (invoice ? `${label} / ${formatInvoiceNumber(invoice.invoiceNumber)}` : label).slice(0, 100),
       lines: entryLines,
     },
-    { post: true, allowControl: Boolean(returns) },
+    { post: true, allowControl: Boolean(returns), fx: true },
   );
   if (returns) {
     await insertMoves(
@@ -364,6 +395,8 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
     .set({
       status: "issued",
       creditNoteNumber: number,
+      exchangeRate: booked.rate,
+      baseTotal: toDbAmount(booked.baseTotal),
       journalEntryId: entry.id,
       issuedAt: new Date(),
       issuedBy: currentActor()?.userId ?? null,
@@ -386,7 +419,7 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
     if (applied.gt(0)) {
       await allocateCreditWithinTx(
         tx,
-        companyId,
+        company,
         {
           type: "credit_note",
           id: creditNoteId,
@@ -397,6 +430,9 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
           customerName: customer.name,
           amount: toDbAmount(totals.total),
           unused: toDbAmount(totals.total),
+          currency: cn.currency,
+          baseAmount: toDbAmount(booked.baseTotal),
+          unusedBase: toDbAmount(booked.baseTotal),
         },
         cn.issueDate,
         [{ invoiceId: invoice.id, amount: applied, row: 0 }],
@@ -415,6 +451,7 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
       appliedToInvoice: toDbAmount(applied),
       returnedValue: returns ? toDbAmount(returns.value) : null,
       journalEntryId: entry.id,
+      ...(booked.rate ? { currency: cn.currency, rate: booked.rate, baseTotal: toDbAmount(booked.baseTotal) } : {}),
     },
   });
 }
@@ -432,13 +469,15 @@ export async function createCreditNote(
   const data = normalizeCreditNote(input);
   const id = await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
-    const locationId = await validateDraft(tx, companyId, data);
+    const { locationId, currency, exchangeRate } = await validateDraft(tx, companyId, data);
     const [{ id }] = await tx
       .insert(creditNotes)
       .values({
         companyId,
         customerId: data.customerId,
         invoiceId: data.invoiceId,
+        currency,
+        exchangeRate,
         status: "draft",
         issueDate: data.issueDate,
         reference: data.reference,
@@ -478,12 +517,14 @@ export async function updateCreditNoteDraft(
     if (cn.status !== "draft") {
       throw new LedgerError("IMMUTABLE", "Issued credit notes cannot be edited. Void the credit note instead.");
     }
-    const locationId = await validateDraft(tx, companyId, data);
+    const { locationId, currency, exchangeRate } = await validateDraft(tx, companyId, data);
     await tx
       .update(creditNotes)
       .set({
         customerId: data.customerId,
         invoiceId: data.invoiceId,
+        currency,
+        exchangeRate,
         issueDate: data.issueDate,
         reference: data.reference,
         notes: data.notes,
@@ -581,6 +622,19 @@ export async function voidCreditNote(
       description: `Void of credit note ${label}`,
       fromDocument: true,
     });
+    // Credit applied at another rate posted its own exchange difference: undo those too.
+    const applied = await tx
+      .select({ fxEntryId: creditNoteAllocations.fxEntryId })
+      .from(creditNoteAllocations)
+      .where(eq(creditNoteAllocations.creditNoteId, creditNoteId));
+    for (const fxEntryId of new Set(applied.map((a) => a.fxEntryId))) {
+      if (!fxEntryId) continue;
+      await reverseEntry(tx, companyId, fxEntryId, {
+        date: opts.date,
+        description: `Void of credit note ${label}: exchange difference`,
+        fromDocument: true,
+      });
+    }
     await insertMoves(
       tx,
       companyId,
@@ -635,7 +689,15 @@ export async function creditNoteFromInvoice(db: Executor, companyId: number, inv
     .from(creditNotes)
     .where(and(eq(creditNotes.invoiceId, invoiceId), eq(creditNotes.status, "issued")));
   return {
-    invoice: { id: inv.id, label: formatInvoiceNumber(inv.invoiceNumber), issueDate: inv.issueDate, total: inv.total },
+    invoice: {
+      id: inv.id,
+      label: formatInvoiceNumber(inv.invoiceNumber),
+      issueDate: inv.issueDate,
+      total: inv.total,
+      /** The invoice's currency (null = base) and booked rate: a credit note on it follows both. */
+      currency: inv.currency,
+      exchangeRate: inv.exchangeRate,
+    },
     /** How much more can be credited on this invoice. */
     room: toDbAmount(money(inv.total).minus(credited)),
     input: {
@@ -670,6 +732,10 @@ export interface CreditNoteDetail {
   subtotal: string;
   taxTotal: string;
   total: string;
+  /** The document's currency (null = the base currency), the rate it was booked at and its base value. */
+  currency: string | null;
+  exchangeRate: string | null;
+  baseTotal: string;
   issuedAt: Date | null;
   voidedAt: Date | null;
   customer: { id: number; name: string; email: string | null; address: string | null; taxId: string | null; isActive: boolean };
@@ -795,6 +861,9 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
     subtotal: cn.subtotal,
     taxTotal: cn.taxTotal,
     total: cn.total,
+    currency: cn.currency,
+    exchangeRate: cn.exchangeRate,
+    baseTotal: cn.baseTotal,
     issuedAt: cn.issuedAt,
     voidedAt: cn.voidedAt,
     customer: {
@@ -860,6 +929,9 @@ export async function listCreditNotes(
       issueDate: creditNotes.issueDate,
       reference: creditNotes.reference,
       total: creditNotes.total,
+      currency: creditNotes.currency,
+      exchangeRate: creditNotes.exchangeRate,
+      baseTotal: creditNotes.baseTotal,
       unused: creditNoteUnusedSql,
       customerId: creditNotes.customerId,
       customerName: customers.name,

@@ -134,6 +134,9 @@ export async function recordRefundAction(_: ActionState, form: FormData): Promis
       reference: text(form, "reference"),
       notes: text(form, "notes"),
       amount: text(form, "amount"),
+      // Foreign-currency customers: one of the two, depending on the account's currency.
+      exchangeRate: text(form, "exchangeRate") || null,
+      baseAmount: text(form, "baseAmount") || null,
     };
     id = (await asMember(({ db, companyId }) => recordRefund(db, companyId, source, input))).id;
   } catch (err) {

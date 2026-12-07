@@ -1,5 +1,6 @@
 import "server-only";
 import type { Executor } from "@/db";
+import { fxFormData } from "@/lib/currency/form-data";
 import { listItems } from "@/lib/catalog/items";
 import { listAccounts } from "@/lib/ledger";
 import { getInvoiceSettings, listCustomers } from "@/lib/invoicing";
@@ -8,17 +9,25 @@ import { activeLocationOptions, stockItemOptions } from "../inventory/form-data"
 
 /**
  * What the invoice form needs: active customers, income accounts, catalog
- * items, whether issuing is set up and, with inventory on, the locations
- * and stock levels.
+ * items, whether issuing is set up, with inventory on the locations and
+ * stock levels, and for companies with foreign currencies the rate table.
  */
-export async function invoiceFormData(db: Executor, companyId: number, inventory: boolean) {
-  const [customers, accounts, settings, catalog, stocked, locations] = await Promise.all([
+export async function invoiceFormData(ctx: {
+  db: Executor;
+  companyId: number;
+  inventory: boolean;
+  company: { baseCurrency: string };
+  foreignCurrencies: string[];
+}) {
+  const { db, companyId, inventory } = ctx;
+  const [customers, accounts, settings, catalog, stocked, locations, fx] = await Promise.all([
     listCustomers(db, companyId, { activeOnly: true }),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
     listItems(db, companyId, { activeOnly: true }),
     inventory ? stockItemOptions(db, companyId) : Promise.resolve([]),
     inventory ? activeLocationOptions(db, companyId) : Promise.resolve([]),
+    fxFormData(db, ctx),
   ]);
   const stockById = new Map(stocked.map((s) => [s.id, s.stock]));
   const items: CatalogItemOption[] = catalog.map((i) => ({
@@ -34,10 +43,11 @@ export async function invoiceFormData(db: Executor, companyId: number, inventory
     stock: inventory && i.trackStock ? (stockById.get(i.id) ?? {}) : null,
   }));
   return {
-    customers: customers.map(({ id, name }) => ({ id, name })),
+    customers: customers.map(({ id, name, currency }) => ({ id, name, currency })),
     revenueAccounts: accounts.filter((a) => a.type === "income").map(({ id, code, name }) => ({ id, code, name })),
     canIssue: settings.receivableAccountId !== null,
     items,
     locations,
+    fx,
   };
 }

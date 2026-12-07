@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { applyCreditAction } from "@/app/actions/credits";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
-import { formatMoney, money } from "@/lib/money";
+import { inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
 import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
@@ -35,13 +35,17 @@ export function ApplyCreditForm({
   initialSource,
   invoices,
   today,
+  currency = null,
 }: {
   customerId: number;
   credits: CreditOption[];
   initialSource: string;
   invoices: OpenInvoiceRow[];
   today: string;
+  /** The customer's currency (null = base): credit and invoices are both in it. */
+  currency?: string | null;
 }) {
+  const formatMoney = (v: Parameters<typeof inCurrency>[0]) => inCurrency(v, currency);
   const [state, action, pending] = useActionState(applyCreditAction.bind(null, customerId), null);
   const [sourceKey, setSourceKey] = useState(initialSource);
   const source = credits.find((c) => c.key === sourceKey) ?? credits[0];
@@ -199,8 +203,9 @@ export function ApplyCreditForm({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-2xl text-sm text-slate-500">
-          Applying credit posts nothing to the ledger: the credit and the invoices are both in Accounts Receivable. It
-          only records which invoices the credit settled, and from what date.
+          {currency
+            ? `The credit and the invoices are both in Accounts Receivable, in ${currency}. Only a difference between the rate the credit was booked at and the invoices' rates is posted, as an exchange gain or loss on the date applied.`
+            : "Applying credit posts nothing to the ledger: the credit and the invoices are both in Accounts Receivable. It only records which invoices the credit settled, and from what date."}
         </p>
         <button type="submit" disabled={!canApply || pending} className={btn.primary}>
           {pending ? "Applying…" : `Apply ${total.gt(0) ? formatMoney(total) : "credit"}`}

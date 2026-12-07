@@ -8,8 +8,8 @@ import { invoiceFormData } from "../../form-data";
 export const metadata = { title: "New recurring invoice" };
 
 export default async function NewRecurringPage({ searchParams }: PageProps<"/invoices/recurring/new">) {
-  const { db, companyId, inventory } = await ledgerContext();
-  const data = await invoiceFormData(db, companyId, inventory);
+  const ctx = await ledgerContext();
+  const data = await invoiceFormData(ctx);
   const requested = Number((await searchParams).customer);
   const customerId = data.customers.some((c) => c.id === requested) ? requested : null;
   const today = todayIso();

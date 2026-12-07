@@ -1,11 +1,12 @@
 import { Suspense, type ReactNode } from "react";
 import { Nav } from "@/components/nav";
 import { UserMenu } from "@/components/user-menu";
-import { navFeatures } from "@/lib/context";
+import { navState } from "@/lib/context";
 
-/** The links depend on the company's enabled modules, so they stream in. */
+/** The links depend on the company's enabled modules and currencies, so they stream in. */
 async function CompanyNav() {
-  return <Nav features={await navFeatures()} />;
+  const { features, multiCurrency } = await navState();
+  return <Nav features={features} multiCurrency={multiCurrency} />;
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {

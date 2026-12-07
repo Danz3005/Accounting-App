@@ -5,13 +5,16 @@ import {
   accounts,
   companies,
   bills,
+  creditNoteAllocations,
   creditNotes,
   customerPayments,
   customerRefunds,
+  fxRevaluations,
   supplierPayments,
   invoices,
   journalEntries,
   journalLines,
+  paymentAllocations,
   stockAdjustments,
   stockReceipts,
   users,
@@ -33,6 +36,9 @@ const lineInput = z.object({
   debit: z.string().nullish(),
   credit: z.string().nullish(),
   memo: z.string().trim().max(500).nullish(),
+  /** Foreign-currency lines only: the currency and the amount in it (see journal_lines). */
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).nullish(),
+  foreignAmount: z.string().nullish(),
 });
 
 const entryInput = z.object({
@@ -51,6 +57,8 @@ export interface NormalizedLine {
   debit: string;
   credit: string;
   memo: string | null;
+  currency: string | null;
+  foreignAmount: string | null;
 }
 
 export interface NormalizedEntry {
@@ -91,7 +99,17 @@ export function normalizeEntry(input: EntryInput, opts: { requireBalanced: boole
       if (d.gt(0) && c.gt(0)) lineErrors[i] = "A line can have a debit or a credit, not both";
       else if (d.isZero() && c.isZero()) lineErrors[i] = "Enter a debit or a credit amount";
     }
-    return { lineNo: i + 1, accountId: l.accountId, debit, credit, memo: l.memo || null };
+    // A foreign amount typed without a currency takes its account's currency when saved (fillLineCurrencies).
+    const currency = l.currency || null;
+    let foreignAmount: string | null = null;
+    if (currency || String(l.foreignAmount ?? "").trim() !== "") {
+      try {
+        foreignAmount = parseAmount(l.foreignAmount);
+      } catch {
+        lineErrors[i] ??= `Enter the amount in ${currency ?? "the account's currency"} as a number with up to 4 decimals`;
+      }
+    }
+    return { lineNo: i + 1, accountId: l.accountId, debit, credit, memo: l.memo || null, currency, foreignAmount };
   });
 
   if (Object.keys(lineErrors).length > 0) {
@@ -195,8 +213,70 @@ async function insertLines(tx: Tx, entryId: number, lines: NormalizedLine[]) {
       debit: l.debit,
       credit: l.credit,
       memo: l.memo,
+      currency: l.currency,
+      foreignAmount: l.foreignAmount,
     })),
   );
+}
+
+/**
+ * Lines typed by hand carry a foreign amount but no currency: it is the
+ * currency of the line's account. A foreign amount on a base-currency
+ * account is dropped (a stale field after the account was changed).
+ */
+async function fillLineCurrencies(tx: Tx, companyId: number, lines: NormalizedLine[]) {
+  const pending = lines.filter((l) => !l.currency && l.foreignAmount !== null);
+  if (pending.length === 0) return;
+  const rows = await tx
+    .select({ id: accounts.id, currency: accounts.currency })
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), inArray(accounts.id, pending.map((l) => l.accountId))));
+  for (const l of pending) {
+    const currency = rows.find((a) => a.id === l.accountId)?.currency ?? null;
+    if (currency) l.currency = currency;
+    else l.foreignAmount = null;
+  }
+}
+
+/**
+ * Foreign amounts on lines.
+ * - A line on an account kept in a foreign currency (a foreign bank account)
+ *   carries the amount in that currency.
+ * - Any other line with a currency is the receivable or payable line of a
+ *   foreign document, so only documents (`fx`) may write one.
+ * - A zero foreign amount is a base-only adjustment (revaluation, exchange
+ *   difference): documents only.
+ */
+async function assertLineCurrencies(
+  tx: Tx,
+  company: { id: number; receivableAccountId: number | null; payableAccountId: number | null },
+  lines: Array<{ accountId: number; currency: string | null; foreignAmount: string | null }>,
+  opts: { fx?: boolean },
+) {
+  const ids = [...new Set(lines.map((l) => l.accountId))];
+  if (ids.length === 0) return;
+  const rows = await tx
+    .select({ id: accounts.id, code: accounts.code, name: accounts.name, currency: accounts.currency })
+    .from(accounts)
+    .where(and(eq(accounts.companyId, company.id), inArray(accounts.id, ids)));
+  const byId = new Map(rows.map((a) => [a.id, a]));
+  for (const l of lines) {
+    const a = byId.get(l.accountId);
+    if (!a) continue;
+    if (a.currency) {
+      if (l.currency !== a.currency) {
+        throw new LedgerError("VALIDATION", `${a.code} ${a.name} is kept in ${a.currency}: enter the amount in ${a.currency} on its line.`);
+      }
+      if (!opts.fx && !money(l.foreignAmount ?? 0).gt(0)) {
+        throw new LedgerError("VALIDATION", `Enter the amount in ${a.currency} on the ${a.code} ${a.name} line.`);
+      }
+    } else if (l.currency) {
+      const openItems = a.id === company.receivableAccountId || a.id === company.payableAccountId;
+      if (!opts.fx || !openItems) {
+        throw new LedgerError("VALIDATION", `${a.code} ${a.name} is kept in the base currency: its line can't carry an amount in ${l.currency}.`);
+      }
+    }
+  }
 }
 
 /**
@@ -204,7 +284,12 @@ async function insertLines(tx: Tx, entryId: number, lines: NormalizedLine[]) {
  * what is stored, assigns the next gapless entry number, and records it.
  * The database triggers check the same rules again on the status change.
  */
-async function postWithinTx(tx: Tx, companyId: number, entryId: number, opts: { allowControl?: boolean } = {}) {
+async function postWithinTx(
+  tx: Tx,
+  companyId: number,
+  entryId: number,
+  opts: { allowControl?: boolean; fx?: boolean } = {},
+) {
   const company = await lockCompany(tx, companyId);
   const entry = await lockEntry(tx, companyId, entryId);
   if (entry.status !== "draft") throw new LedgerError("IMMUTABLE", "This entry is already posted.");
@@ -231,6 +316,7 @@ async function postWithinTx(tx: Tx, companyId: number, entryId: number, opts: { 
       lines.map((l) => l.accountId),
     );
   }
+  await assertLineCurrencies(tx, company, lines, opts);
 
   // The company lock taken above also blocks closing a period until we commit.
   const period = await findPeriodForDate(tx, companyId, entry.entryDate);
@@ -328,6 +414,35 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
       ),
     );
   if (refund) return `refund RFD-${pad(refund.n)}`;
+  // The exchange difference posted when credit was applied belongs to the payment or credit note it came from.
+  const [paymentFx] = await db
+    .select({ n: customerPayments.paymentNumber })
+    .from(paymentAllocations)
+    .innerJoin(customerPayments, eq(customerPayments.id, paymentAllocations.paymentId))
+    .where(and(eq(customerPayments.companyId, companyId), eq(paymentAllocations.fxEntryId, entryId)))
+    .limit(1);
+  if (paymentFx) return `payment PAY-${pad(paymentFx.n)} (credit applied to an invoice)`;
+  const [creditNoteFx] = await db
+    .select({ n: creditNotes.creditNoteNumber })
+    .from(creditNoteAllocations)
+    .innerJoin(creditNotes, eq(creditNotes.id, creditNoteAllocations.creditNoteId))
+    .where(and(eq(creditNotes.companyId, companyId), eq(creditNoteAllocations.fxEntryId, entryId)))
+    .limit(1);
+  if (creditNoteFx) return `credit note CN-${pad(creditNoteFx.n)} (credit applied to an invoice)`;
+  const [revaluation] = await db
+    .select({ n: fxRevaluations.revaluationNumber })
+    .from(fxRevaluations)
+    .where(
+      and(
+        eq(fxRevaluations.companyId, companyId),
+        or(
+          eq(fxRevaluations.openItemsEntryId, entryId),
+          eq(fxRevaluations.unwindEntryId, entryId),
+          eq(fxRevaluations.bankEntryId, entryId),
+        ),
+      ),
+    );
+  if (revaluation) return `revaluation REV-${pad(revaluation.n)}`;
   return null;
 }
 
@@ -340,8 +455,12 @@ export async function createEntry(
   db: Executor,
   companyId: number,
   input: EntryInput,
-  /** allowControl: only for documents that own a control account (inventory). */
-  opts: { post?: boolean; allowControl?: boolean } = {},
+  /**
+   * allowControl: only for documents that own a control account (inventory).
+   * fx: only for documents, which may put foreign amounts on the receivable
+   * and payable lines and post base-only adjustments to foreign accounts.
+   */
+  opts: { post?: boolean; allowControl?: boolean; fx?: boolean } = {},
 ): Promise<EntryDetail> {
   const data = normalizeEntry(input, { requireBalanced: Boolean(opts.post) });
   const id = await runTx(db, async (tx) => {
@@ -369,6 +488,7 @@ export async function createEntry(
         createdBy: currentActor()?.userId ?? null,
       })
       .$returningId();
+    await fillLineCurrencies(tx, companyId, data.lines);
     await insertLines(tx, id, data.lines);
     await writeAudit(tx, {
       companyId,
@@ -377,7 +497,7 @@ export async function createEntry(
       action: "create",
       details: { date: data.date, total: data.totalDebit, lines: data.lines.length },
     });
-    if (opts.post) await postWithinTx(tx, companyId, id, { allowControl: opts.allowControl });
+    if (opts.post) await postWithinTx(tx, companyId, id, { allowControl: opts.allowControl, fx: opts.fx });
     return id;
   });
   return getEntry(db, companyId, id);
@@ -413,6 +533,7 @@ export async function updateDraft(
       .update(journalEntries)
       .set({ entryDate: data.date, description: data.description, reference: data.reference })
       .where(eq(journalEntries.id, entryId));
+    await fillLineCurrencies(tx, companyId, data.lines);
     await insertLines(tx, entryId, data.lines);
     await writeAudit(tx, {
       companyId,
@@ -510,6 +631,8 @@ export async function reverseEntry(
         debit: l.credit,
         credit: l.debit,
         memo: l.memo,
+        currency: l.currency,
+        foreignAmount: l.foreignAmount,
       })),
     );
     await writeAudit(tx, {
@@ -519,7 +642,8 @@ export async function reverseEntry(
       action: "create_reversal",
       details: { reversalOf: entryId, originalNumber: original.entryNumber },
     });
-    await postWithinTx(tx, companyId, id, { allowControl: opts.fromDocument });
+    // A mirror image of a posted entry keeps its foreign amounts, whatever they are.
+    await postWithinTx(tx, companyId, id, { allowControl: opts.fromDocument, fx: true });
     return id;
   });
   return getEntry(db, companyId, reversalId);
@@ -554,6 +678,11 @@ export interface EntryDetail {
     debit: string;
     credit: string;
     memo: string | null;
+    /** Foreign-currency lines: the currency and the amount in it. */
+    currency: string | null;
+    foreignAmount: string | null;
+    /** The currency the account is kept in (a foreign bank account), if not the base currency. */
+    accountCurrency: string | null;
   }>;
 }
 
@@ -574,6 +703,9 @@ export async function getEntry(db: Executor, companyId: number, entryId: number)
       debit: journalLines.debit,
       credit: journalLines.credit,
       memo: journalLines.memo,
+      currency: journalLines.currency,
+      foreignAmount: journalLines.foreignAmount,
+      accountCurrency: accounts.currency,
     })
     .from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))

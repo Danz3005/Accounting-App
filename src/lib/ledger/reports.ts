@@ -120,6 +120,9 @@ export interface LedgerLine {
   memo: string | null;
   debit: string;
   credit: string;
+  /** Foreign-currency lines: the currency and the amount in it (debit and credit stay in base currency). */
+  currency: string | null;
+  foreignAmount: string | null;
   /** Running balance in the account's normal direction. */
   balance: string;
 }
@@ -175,6 +178,8 @@ export async function generalLedger(
       memo: journalLines.memo,
       debit: journalLines.debit,
       credit: journalLines.credit,
+      currency: journalLines.currency,
+      foreignAmount: journalLines.foreignAmount,
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
@@ -220,6 +225,8 @@ export async function listJournalLines(db: Executor, companyId: number, opts: { 
       debit: journalLines.debit,
       credit: journalLines.credit,
       memo: journalLines.memo,
+      currency: journalLines.currency,
+      foreignAmount: journalLines.foreignAmount,
     })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))

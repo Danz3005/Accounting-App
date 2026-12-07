@@ -8,8 +8,8 @@ import { receiptFormData } from "../../form-data";
 export const metadata = { title: "Receive stock" };
 
 export default async function NewReceiptPage({ searchParams }: PageProps<"/inventory/receipts/new">) {
-  const { db, companyId } = await inventoryContext();
-  const data = await receiptFormData(db, companyId);
+  const ctx = await inventoryContext();
+  const data = await receiptFormData(ctx);
   const requested = Number((await searchParams).supplier);
   const supplierId = data.suppliers.some((s) => s.id === requested) ? requested : null;
   const missing =

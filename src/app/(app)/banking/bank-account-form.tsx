@@ -3,9 +3,11 @@
 import { useActionState } from "react";
 import type { ActionState } from "@/app/actions/state";
 import { FormError } from "@/components/action-form";
+import { CurrencyField, type CurrencyChoice } from "@/components/currency-field";
 import { btn, input, label } from "@/components/ui";
 
-type AccountOption = { id: number; code: string; name: string };
+/** `hasEntries`: an account that already has entries can only be a base-currency bank account. */
+type AccountOption = { id: number; code: string; name: string; hasEntries?: boolean };
 
 /** New or edited bank account. The ledger account is chosen once and then fixed. */
 export function BankAccountForm({
@@ -14,6 +16,8 @@ export function BankAccountForm({
   fixedAccount,
   values,
   submitLabel,
+  currencies,
+  currency,
 }: {
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   /** Ledger accounts to choose from (new only). */
@@ -22,6 +26,10 @@ export function BankAccountForm({
   fixedAccount?: string;
   values?: { kind: string; bankName: string; numberTail: string };
   submitLabel: string;
+  /** Given for companies that use a foreign currency. */
+  currencies?: CurrencyChoice;
+  /** The currency of an existing bank account (null = base). */
+  currency?: string | null;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
@@ -42,6 +50,7 @@ export function BankAccountForm({
                 {accounts?.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code} · {a.name}
+                    {currencies?.foreign.length && a.hasEntries ? " (has entries: base currency only)" : ""}
                   </option>
                 ))}
               </select>
@@ -50,6 +59,13 @@ export function BankAccountForm({
               </p>
             </>
           )}
+        </div>
+        <div className="sm:col-span-2">
+          <CurrencyField
+            choice={currencies}
+            defaultValue={currency}
+            help="The currency the bank keeps this account in. Statements and reconciliations are then in that currency. A foreign currency needs a ledger account without entries, and can't change afterwards."
+          />
         </div>
         <div>
           <label className={label} htmlFor="bank-kind">Type</label>
