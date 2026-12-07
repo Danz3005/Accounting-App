@@ -1,8 +1,15 @@
 {
+<<<<<<< HEAD
   "id": "14549ffd-9010-4d6b-b11c-a8e881c9e5c3",
   "prevId": "d2de28d9-54ee-441f-91e1-08e0ae2cac95",
   "version": "5",
   "dialect": "mysql",
+=======
+  "version": "5",
+  "dialect": "mysql",
+  "id": "dea7aedd-6d26-489c-9a6f-52a540ca4d5d",
+  "prevId": "69421e14-4b51-455d-ab19-23b2a0516474",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -80,6 +87,7 @@
           "notNull": false,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -87,6 +95,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "description": {
           "name": "description",
           "type": "varchar(500)",
@@ -125,6 +135,7 @@
         "accounts_company_id_companies_id_fk": {
           "name": "accounts_company_id_companies_id_fk",
           "tableFrom": "accounts",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -134,10 +145,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "accounts_parent_fk": {
           "name": "accounts_parent_fk",
           "tableFrom": "accounts",
+<<<<<<< HEAD
           "columnsFrom": [
             "parent_id"
           ],
@@ -147,6 +170,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -256,6 +290,7 @@
         "audit_log_company_id_companies_id_fk": {
           "name": "audit_log_company_id_companies_id_fk",
           "tableFrom": "audit_log",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -265,10 +300,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "audit_log_actor_user_id_users_id_fk": {
           "name": "audit_log_actor_user_id_users_id_fk",
           "tableFrom": "audit_log",
+<<<<<<< HEAD
           "columnsFrom": [
             "actor_user_id"
           ],
@@ -278,6 +325,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -381,6 +439,7 @@
         "bank_accounts_company_id_companies_id_fk": {
           "name": "bank_accounts_company_id_companies_id_fk",
           "tableFrom": "bank_accounts",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -390,10 +449,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_accounts_account_id_accounts_id_fk": {
           "name": "bank_accounts_account_id_accounts_id_fk",
           "tableFrom": "bank_accounts",
+<<<<<<< HEAD
           "columnsFrom": [
             "account_id"
           ],
@@ -403,6 +474,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -468,6 +550,7 @@
         "bank_reconciliation_lines_company_id_companies_id_fk": {
           "name": "bank_reconciliation_lines_company_id_companies_id_fk",
           "tableFrom": "bank_reconciliation_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -477,10 +560,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_rec_lines_rec_fk": {
           "name": "bank_rec_lines_rec_fk",
           "tableFrom": "bank_reconciliation_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "reconciliation_id"
           ],
@@ -490,10 +585,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bank_reconciliations",
+          "columnsFrom": [
+            "reconciliation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_rec_lines_line_fk": {
           "name": "bank_rec_lines_line_fk",
           "tableFrom": "bank_reconciliation_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_line_id"
           ],
@@ -503,6 +610,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_lines",
+          "columnsFrom": [
+            "journal_line_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -622,6 +740,7 @@
         "bank_reconciliations_company_id_companies_id_fk": {
           "name": "bank_reconciliations_company_id_companies_id_fk",
           "tableFrom": "bank_reconciliations",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -631,10 +750,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_reconciliations_created_by_users_id_fk": {
           "name": "bank_reconciliations_created_by_users_id_fk",
           "tableFrom": "bank_reconciliations",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -644,10 +775,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_reconciliations_completed_by_users_id_fk": {
           "name": "bank_reconciliations_completed_by_users_id_fk",
           "tableFrom": "bank_reconciliations",
+<<<<<<< HEAD
           "columnsFrom": [
             "completed_by"
           ],
@@ -657,10 +800,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "completed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_recs_account_fk": {
           "name": "bank_recs_account_fk",
           "tableFrom": "bank_reconciliations",
+<<<<<<< HEAD
           "columnsFrom": [
             "bank_account_id"
           ],
@@ -670,6 +825,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "bank_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -764,6 +930,7 @@
         "bank_statement_imports_company_id_companies_id_fk": {
           "name": "bank_statement_imports_company_id_companies_id_fk",
           "tableFrom": "bank_statement_imports",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -773,10 +940,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_statement_imports_imported_by_users_id_fk": {
           "name": "bank_statement_imports_imported_by_users_id_fk",
           "tableFrom": "bank_statement_imports",
+<<<<<<< HEAD
           "columnsFrom": [
             "imported_by"
           ],
@@ -786,10 +965,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "imported_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_imports_account_fk": {
           "name": "bank_imports_account_fk",
           "tableFrom": "bank_statement_imports",
+<<<<<<< HEAD
           "columnsFrom": [
             "bank_account_id"
           ],
@@ -799,6 +990,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "bank_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -947,6 +1149,7 @@
         "bank_statement_lines_company_id_companies_id_fk": {
           "name": "bank_statement_lines_company_id_companies_id_fk",
           "tableFrom": "bank_statement_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -956,10 +1159,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_lines_account_fk": {
           "name": "bank_lines_account_fk",
           "tableFrom": "bank_statement_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "bank_account_id"
           ],
@@ -969,10 +1184,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "bank_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_lines_import_fk": {
           "name": "bank_lines_import_fk",
           "tableFrom": "bank_statement_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "import_id"
           ],
@@ -982,10 +1209,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bank_statement_imports",
+          "columnsFrom": [
+            "import_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bank_lines_journal_line_fk": {
           "name": "bank_lines_journal_line_fk",
           "tableFrom": "bank_statement_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_line_id"
           ],
@@ -995,6 +1234,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_lines",
+          "columnsFrom": [
+            "journal_line_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1108,6 +1358,7 @@
         "bill_lines_bill_id_bills_id_fk": {
           "name": "bill_lines_bill_id_bills_id_fk",
           "tableFrom": "bill_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "bill_id"
           ],
@@ -1117,10 +1368,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bills",
+          "columnsFrom": [
+            "bill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bill_lines_account_id_accounts_id_fk": {
           "name": "bill_lines_account_id_accounts_id_fk",
           "tableFrom": "bill_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "account_id"
           ],
@@ -1130,6 +1393,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1239,6 +1513,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -1261,6 +1536,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "receipt_id": {
           "name": "receipt_id",
           "type": "bigint unsigned",
@@ -1363,6 +1640,7 @@
         "bills_company_id_companies_id_fk": {
           "name": "bills_company_id_companies_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -1372,10 +1650,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_supplier_id_suppliers_id_fk": {
           "name": "bills_supplier_id_suppliers_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "supplier_id"
           ],
@@ -1385,10 +1675,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_receipt_id_stock_receipts_id_fk": {
           "name": "bills_receipt_id_stock_receipts_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "receipt_id"
           ],
@@ -1398,10 +1700,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_journal_entry_id_journal_entries_id_fk": {
           "name": "bills_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -1411,10 +1725,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_void_entry_id_journal_entries_id_fk": {
           "name": "bills_void_entry_id_journal_entries_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -1424,10 +1750,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_created_by_users_id_fk": {
           "name": "bills_created_by_users_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -1437,10 +1775,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "bills_posted_by_users_id_fk": {
           "name": "bills_posted_by_users_id_fk",
           "tableFrom": "bills",
+<<<<<<< HEAD
           "columnsFrom": [
             "posted_by"
           ],
@@ -1450,6 +1800,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "posted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1637,6 +1998,7 @@
           "autoincrement": false,
           "default": 1
         },
+<<<<<<< HEAD
         "fx_gain_loss_account_id": {
           "name": "fx_gain_loss_account_id",
           "type": "bigint unsigned",
@@ -1659,6 +2021,8 @@
           "autoincrement": false,
           "default": 1
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",
@@ -1673,6 +2037,7 @@
         "companies_receivable_account_id_accounts_id_fk": {
           "name": "companies_receivable_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "receivable_account_id"
           ],
@@ -1682,10 +2047,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "receivable_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_sales_tax_account_id_accounts_id_fk": {
           "name": "companies_sales_tax_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "sales_tax_account_id"
           ],
@@ -1695,10 +2072,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "sales_tax_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_inventory_account_id_accounts_id_fk": {
           "name": "companies_inventory_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "inventory_account_id"
           ],
@@ -1708,10 +2097,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "inventory_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_cogs_account_id_accounts_id_fk": {
           "name": "companies_cogs_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "cogs_account_id"
           ],
@@ -1721,10 +2122,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "cogs_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_adjustment_account_id_accounts_id_fk": {
           "name": "companies_adjustment_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "adjustment_account_id"
           ],
@@ -1734,10 +2147,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "adjustment_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_payable_account_id_accounts_id_fk": {
           "name": "companies_payable_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "payable_account_id"
           ],
@@ -1747,10 +2172,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "payable_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_default_deposit_account_id_accounts_id_fk": {
           "name": "companies_default_deposit_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "default_deposit_account_id"
           ],
@@ -1760,10 +2197,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "default_deposit_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "companies_default_payment_account_id_accounts_id_fk": {
           "name": "companies_default_payment_account_id_accounts_id_fk",
           "tableFrom": "companies",
+<<<<<<< HEAD
           "columnsFrom": [
             "default_payment_account_id"
           ],
@@ -1799,6 +2248,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "default_payment_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1812,6 +2272,7 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+<<<<<<< HEAD
     "company_currencies": {
       "name": "company_currencies",
       "columns": {
@@ -1866,6 +2327,8 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     "company_features": {
       "name": "company_features",
       "columns": {
@@ -1904,6 +2367,7 @@
         "company_features_company_id_companies_id_fk": {
           "name": "company_features_company_id_companies_id_fk",
           "tableFrom": "company_features",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -1913,10 +2377,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "company_features_enabled_by_users_id_fk": {
           "name": "company_features_enabled_by_users_id_fk",
           "tableFrom": "company_features",
+<<<<<<< HEAD
           "columnsFrom": [
             "enabled_by"
           ],
@@ -1926,6 +2402,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "enabled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1987,6 +2474,7 @@
         "company_members_company_id_companies_id_fk": {
           "name": "company_members_company_id_companies_id_fk",
           "tableFrom": "company_members",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -1996,10 +2484,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "company_members_user_id_users_id_fk": {
           "name": "company_members_user_id_users_id_fk",
           "tableFrom": "company_members",
+<<<<<<< HEAD
           "columnsFrom": [
             "user_id"
           ],
@@ -2009,6 +2509,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -2055,6 +2566,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "base_amount": {
           "name": "base_amount",
           "type": "decimal(19,4)",
@@ -2078,6 +2590,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "applied_date": {
           "name": "applied_date",
           "type": "date",
@@ -2113,6 +2627,7 @@
         "credit_note_allocations_credit_note_id_credit_notes_id_fk": {
           "name": "credit_note_allocations_credit_note_id_credit_notes_id_fk",
           "tableFrom": "credit_note_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_note_id"
           ],
@@ -2122,10 +2637,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_note_allocations_invoice_id_invoices_id_fk": {
           "name": "credit_note_allocations_invoice_id_invoices_id_fk",
           "tableFrom": "credit_note_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -2148,10 +2675,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_note_allocations_created_by_users_id_fk": {
           "name": "credit_note_allocations_created_by_users_id_fk",
           "tableFrom": "credit_note_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -2161,6 +2700,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -2285,6 +2835,7 @@
         "credit_note_lines_credit_note_id_credit_notes_id_fk": {
           "name": "credit_note_lines_credit_note_id_credit_notes_id_fk",
           "tableFrom": "credit_note_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_note_id"
           ],
@@ -2294,10 +2845,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_note_lines_revenue_account_id_accounts_id_fk": {
           "name": "credit_note_lines_revenue_account_id_accounts_id_fk",
           "tableFrom": "credit_note_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "revenue_account_id"
           ],
@@ -2307,10 +2870,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "revenue_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_note_lines_item_id_items_id_fk": {
           "name": "credit_note_lines_item_id_items_id_fk",
           "tableFrom": "credit_note_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -2320,6 +2895,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -2436,6 +3022,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -2458,6 +3045,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -2560,6 +3149,7 @@
         "credit_notes_company_id_companies_id_fk": {
           "name": "credit_notes_company_id_companies_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -2569,10 +3159,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_customer_id_customers_id_fk": {
           "name": "credit_notes_customer_id_customers_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "customer_id"
           ],
@@ -2582,10 +3184,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_invoice_id_invoices_id_fk": {
           "name": "credit_notes_invoice_id_invoices_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -2595,10 +3209,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_location_id_locations_id_fk": {
           "name": "credit_notes_location_id_locations_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -2608,10 +3234,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_journal_entry_id_journal_entries_id_fk": {
           "name": "credit_notes_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -2621,10 +3259,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_void_entry_id_journal_entries_id_fk": {
           "name": "credit_notes_void_entry_id_journal_entries_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -2634,10 +3284,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_created_by_users_id_fk": {
           "name": "credit_notes_created_by_users_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -2647,10 +3309,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_issued_by_users_id_fk": {
           "name": "credit_notes_issued_by_users_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "issued_by"
           ],
@@ -2660,10 +3334,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "issued_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "credit_notes_voided_by_users_id_fk": {
           "name": "credit_notes_voided_by_users_id_fk",
           "tableFrom": "credit_notes",
+<<<<<<< HEAD
           "columnsFrom": [
             "voided_by"
           ],
@@ -2673,6 +3359,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -2778,6 +3475,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -2801,6 +3499,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -2866,6 +3566,7 @@
         "customer_payments_company_id_companies_id_fk": {
           "name": "customer_payments_company_id_companies_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -2875,10 +3576,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_customer_id_customers_id_fk": {
           "name": "customer_payments_customer_id_customers_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "customer_id"
           ],
@@ -2888,10 +3601,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_deposit_account_id_accounts_id_fk": {
           "name": "customer_payments_deposit_account_id_accounts_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "deposit_account_id"
           ],
@@ -2901,10 +3626,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "deposit_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_journal_entry_id_journal_entries_id_fk": {
           "name": "customer_payments_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -2914,10 +3651,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_void_entry_id_journal_entries_id_fk": {
           "name": "customer_payments_void_entry_id_journal_entries_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -2927,10 +3676,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_created_by_users_id_fk": {
           "name": "customer_payments_created_by_users_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -2940,10 +3701,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_payments_voided_by_users_id_fk": {
           "name": "customer_payments_voided_by_users_id_fk",
           "tableFrom": "customer_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "voided_by"
           ],
@@ -2953,6 +3726,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -3058,6 +3842,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -3089,6 +3874,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "payment_id": {
           "name": "payment_id",
           "type": "bigint unsigned",
@@ -3182,6 +3969,7 @@
         "customer_refunds_company_id_companies_id_fk": {
           "name": "customer_refunds_company_id_companies_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -3191,10 +3979,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_customer_id_customers_id_fk": {
           "name": "customer_refunds_customer_id_customers_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "customer_id"
           ],
@@ -3204,10 +4004,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_paid_from_account_id_accounts_id_fk": {
           "name": "customer_refunds_paid_from_account_id_accounts_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "paid_from_account_id"
           ],
@@ -3217,10 +4029,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "paid_from_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_payment_id_customer_payments_id_fk": {
           "name": "customer_refunds_payment_id_customer_payments_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "payment_id"
           ],
@@ -3230,10 +4054,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customer_payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_credit_note_id_credit_notes_id_fk": {
           "name": "customer_refunds_credit_note_id_credit_notes_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_note_id"
           ],
@@ -3243,10 +4079,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_journal_entry_id_journal_entries_id_fk": {
           "name": "customer_refunds_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -3256,10 +4104,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_void_entry_id_journal_entries_id_fk": {
           "name": "customer_refunds_void_entry_id_journal_entries_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -3269,10 +4129,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_created_by_users_id_fk": {
           "name": "customer_refunds_created_by_users_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -3282,10 +4154,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "customer_refunds_voided_by_users_id_fk": {
           "name": "customer_refunds_voided_by_users_id_fk",
           "tableFrom": "customer_refunds",
+<<<<<<< HEAD
           "columnsFrom": [
             "voided_by"
           ],
@@ -3295,6 +4179,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -3373,6 +4268,7 @@
           "notNull": false,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -3380,6 +4276,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -3411,6 +4309,7 @@
         "customers_company_id_companies_id_fk": {
           "name": "customers_company_id_companies_id_fk",
           "tableFrom": "customers",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -3420,6 +4319,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -3542,6 +4452,7 @@
         "document_emails_company_id_companies_id_fk": {
           "name": "document_emails_company_id_companies_id_fk",
           "tableFrom": "document_emails",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -3551,10 +4462,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "document_emails_invoice_id_invoices_id_fk": {
           "name": "document_emails_invoice_id_invoices_id_fk",
           "tableFrom": "document_emails",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -3564,10 +4487,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "document_emails_credit_note_id_credit_notes_id_fk": {
           "name": "document_emails_credit_note_id_credit_notes_id_fk",
           "tableFrom": "document_emails",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_note_id"
           ],
@@ -3577,10 +4512,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "document_emails_sent_by_users_id_fk": {
           "name": "document_emails_sent_by_users_id_fk",
           "tableFrom": "document_emails",
+<<<<<<< HEAD
           "columnsFrom": [
             "sent_by"
           ],
@@ -3590,6 +4537,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "sent_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -3608,8 +4566,13 @@
         }
       }
     },
+<<<<<<< HEAD
     "exchange_rates": {
       "name": "exchange_rates",
+=======
+    "files": {
+      "name": "files",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
       "columns": {
         "id": {
           "name": "id",
@@ -3625,29 +4588,59 @@
           "notNull": true,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
+=======
+        "file_name": {
+          "name": "file_name",
+          "type": "varchar(255)",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "rate_date": {
           "name": "rate_date",
           "type": "date",
+=======
+        "storage_key": {
+          "name": "storage_key",
+          "type": "varchar(300)",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "rate": {
           "name": "rate",
           "type": "decimal(18,8)",
+=======
+        "file_size": {
+          "name": "file_size",
+          "type": "int unsigned",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "created_by": {
           "name": "created_by",
+=======
+        "mime_type": {
+          "name": "mime_type",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "uploaded_by": {
+          "name": "uploaded_by",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "type": "bigint unsigned",
           "primaryKey": false,
           "notNull": false,
@@ -3662,6 +4655,7 @@
           "default": "CURRENT_TIMESTAMP(3)"
         }
       },
+<<<<<<< HEAD
       "indexes": {
         "exchange_rates_uq": {
           "name": "exchange_rates_uq",
@@ -3719,11 +4713,46 @@
       "compositePrimaryKeys": {
         "exchange_rates_id": {
           "name": "exchange_rates_id",
+=======
+      "indexes": {},
+      "foreignKeys": {
+        "files_company_id_companies_id_fk": {
+          "name": "files_company_id_companies_id_fk",
+          "tableFrom": "files",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "files_uploaded_by_users_id_fk": {
+          "name": "files_uploaded_by_users_id_fk",
+          "tableFrom": "files",
+          "tableTo": "users",
+          "columnsFrom": [
+            "uploaded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "files_id": {
+          "name": "files_id",
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "columns": [
             "id"
           ]
         }
       },
+<<<<<<< HEAD
       "uniqueConstraints": {},
       "checkConstraint": {
         "exchange_rates_rate_chk": {
@@ -3731,6 +4760,17 @@
           "value": "`exchange_rates`.`rate` > 0"
         }
       }
+=======
+      "uniqueConstraints": {
+        "files_storage_key_unique": {
+          "name": "files_storage_key_unique",
+          "columns": [
+            "storage_key"
+          ]
+        }
+      },
+      "checkConstraint": {}
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     },
     "fiscal_periods": {
       "name": "fiscal_periods",
@@ -3808,6 +4848,7 @@
         "fiscal_periods_company_id_companies_id_fk": {
           "name": "fiscal_periods_company_id_companies_id_fk",
           "tableFrom": "fiscal_periods",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -3817,6 +4858,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -3835,6 +4887,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "fx_revaluation_lines": {
       "name": "fx_revaluation_lines",
       "columns": {
@@ -4193,6 +5246,8 @@
         }
       }
     },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     "invoice_lines": {
       "name": "invoice_lines",
       "columns": {
@@ -4291,6 +5346,7 @@
         "invoice_lines_invoice_id_invoices_id_fk": {
           "name": "invoice_lines_invoice_id_invoices_id_fk",
           "tableFrom": "invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -4300,10 +5356,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoice_lines_revenue_account_id_accounts_id_fk": {
           "name": "invoice_lines_revenue_account_id_accounts_id_fk",
           "tableFrom": "invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "revenue_account_id"
           ],
@@ -4313,10 +5381,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "revenue_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoice_lines_item_id_items_id_fk": {
           "name": "invoice_lines_item_id_items_id_fk",
           "tableFrom": "invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -4326,6 +5406,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -4442,6 +5533,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -4464,6 +5556,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -4574,6 +5668,7 @@
         "invoices_company_id_companies_id_fk": {
           "name": "invoices_company_id_companies_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -4583,10 +5678,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_customer_id_customers_id_fk": {
           "name": "invoices_customer_id_customers_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "customer_id"
           ],
@@ -4596,10 +5703,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_location_id_locations_id_fk": {
           "name": "invoices_location_id_locations_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -4609,10 +5728,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_journal_entry_id_journal_entries_id_fk": {
           "name": "invoices_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -4622,10 +5753,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_void_entry_id_journal_entries_id_fk": {
           "name": "invoices_void_entry_id_journal_entries_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -4635,10 +5778,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_created_by_users_id_fk": {
           "name": "invoices_created_by_users_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -4648,10 +5803,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_issued_by_users_id_fk": {
           "name": "invoices_issued_by_users_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "issued_by"
           ],
@@ -4661,10 +5828,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "issued_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "invoices_recurring_invoice_id_recurring_invoices_id_fk": {
           "name": "invoices_recurring_invoice_id_recurring_invoices_id_fk",
           "tableFrom": "invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "recurring_invoice_id"
           ],
@@ -4674,6 +5853,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "recurring_invoices",
+          "columnsFrom": [
+            "recurring_invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -4739,6 +5929,7 @@
         "item_stock_item_id_items_id_fk": {
           "name": "item_stock_item_id_items_id_fk",
           "tableFrom": "item_stock",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -4748,10 +5939,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "item_stock_location_id_locations_id_fk": {
           "name": "item_stock_location_id_locations_id_fk",
           "tableFrom": "item_stock",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -4761,6 +5964,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -4919,6 +6133,7 @@
         "items_company_id_companies_id_fk": {
           "name": "items_company_id_companies_id_fk",
           "tableFrom": "items",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -4928,10 +6143,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "items_revenue_account_id_accounts_id_fk": {
           "name": "items_revenue_account_id_accounts_id_fk",
           "tableFrom": "items",
+<<<<<<< HEAD
           "columnsFrom": [
             "revenue_account_id"
           ],
@@ -4941,6 +6168,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "revenue_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5086,6 +6324,7 @@
         "journal_entries_company_id_companies_id_fk": {
           "name": "journal_entries_company_id_companies_id_fk",
           "tableFrom": "journal_entries",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -5095,10 +6334,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "journal_entries_created_by_users_id_fk": {
           "name": "journal_entries_created_by_users_id_fk",
           "tableFrom": "journal_entries",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -5108,10 +6359,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "journal_entries_posted_by_users_id_fk": {
           "name": "journal_entries_posted_by_users_id_fk",
           "tableFrom": "journal_entries",
+<<<<<<< HEAD
           "columnsFrom": [
             "posted_by"
           ],
@@ -5121,10 +6384,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "posted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "journal_entries_reversal_fk": {
           "name": "journal_entries_reversal_fk",
           "tableFrom": "journal_entries",
+<<<<<<< HEAD
           "columnsFrom": [
             "reversal_of_id"
           ],
@@ -5134,6 +6409,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "reversal_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5199,6 +6485,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -5213,6 +6500,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "memo": {
           "name": "memo",
           "type": "varchar(500)",
@@ -5242,6 +6531,7 @@
         "journal_lines_entry_id_journal_entries_id_fk": {
           "name": "journal_lines_entry_id_journal_entries_id_fk",
           "tableFrom": "journal_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "entry_id"
           ],
@@ -5251,10 +6541,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "journal_lines_account_id_accounts_id_fk": {
           "name": "journal_lines_account_id_accounts_id_fk",
           "tableFrom": "journal_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "account_id"
           ],
@@ -5264,6 +6566,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5279,10 +6592,13 @@
         "journal_lines_one_side_chk": {
           "name": "journal_lines_one_side_chk",
           "value": "(`journal_lines`.`debit` > 0 AND `journal_lines`.`credit` = 0) OR (`journal_lines`.`credit` > 0 AND `journal_lines`.`debit` = 0)"
+<<<<<<< HEAD
         },
         "journal_lines_foreign_chk": {
           "name": "journal_lines_foreign_chk",
           "value": "(`journal_lines`.`currency` IS NULL AND `journal_lines`.`foreign_amount` IS NULL) OR (`journal_lines`.`currency` IS NOT NULL AND COALESCE(`journal_lines`.`foreign_amount`, -1) >= 0)"
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       }
     },
@@ -5348,6 +6664,7 @@
         "locations_company_id_companies_id_fk": {
           "name": "locations_company_id_companies_id_fk",
           "tableFrom": "locations",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -5357,6 +6674,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5402,6 +6730,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "base_amount": {
           "name": "base_amount",
           "type": "decimal(19,4)",
@@ -5425,6 +6754,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "applied_date": {
           "name": "applied_date",
           "type": "date",
@@ -5460,6 +6791,7 @@
         "payment_allocations_payment_id_customer_payments_id_fk": {
           "name": "payment_allocations_payment_id_customer_payments_id_fk",
           "tableFrom": "payment_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "payment_id"
           ],
@@ -5469,10 +6801,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customer_payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "payment_allocations_invoice_id_invoices_id_fk": {
           "name": "payment_allocations_invoice_id_invoices_id_fk",
           "tableFrom": "payment_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -5495,10 +6839,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "payment_allocations_created_by_users_id_fk": {
           "name": "payment_allocations_created_by_users_id_fk",
           "tableFrom": "payment_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -5508,6 +6864,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5608,6 +6975,7 @@
         "recurring_invoice_lines_revenue_account_id_accounts_id_fk": {
           "name": "recurring_invoice_lines_revenue_account_id_accounts_id_fk",
           "tableFrom": "recurring_invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "revenue_account_id"
           ],
@@ -5617,10 +6985,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "revenue_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "recurring_invoice_lines_item_id_items_id_fk": {
           "name": "recurring_invoice_lines_item_id_items_id_fk",
           "tableFrom": "recurring_invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -5630,10 +7010,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "recurring_invoice_lines_schedule_fk": {
           "name": "recurring_invoice_lines_schedule_fk",
           "tableFrom": "recurring_invoice_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "recurring_invoice_id"
           ],
@@ -5643,6 +7035,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+=======
+          "tableTo": "recurring_invoices",
+          "columnsFrom": [
+            "recurring_invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5820,6 +7223,7 @@
         "recurring_invoices_company_id_companies_id_fk": {
           "name": "recurring_invoices_company_id_companies_id_fk",
           "tableFrom": "recurring_invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -5829,10 +7233,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "recurring_invoices_customer_id_customers_id_fk": {
           "name": "recurring_invoices_customer_id_customers_id_fk",
           "tableFrom": "recurring_invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "customer_id"
           ],
@@ -5842,10 +7258,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "recurring_invoices_location_id_locations_id_fk": {
           "name": "recurring_invoices_location_id_locations_id_fk",
           "tableFrom": "recurring_invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -5855,10 +7283,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "recurring_invoices_created_by_users_id_fk": {
           "name": "recurring_invoices_created_by_users_id_fk",
           "tableFrom": "recurring_invoices",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -5868,6 +7308,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -5947,6 +7398,7 @@
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
+<<<<<<< HEAD
           "columnsFrom": [
             "user_id"
           ],
@@ -5956,6 +7408,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -6044,6 +7507,7 @@
         "stock_adjustment_lines_adjustment_id_stock_adjustments_id_fk": {
           "name": "stock_adjustment_lines_adjustment_id_stock_adjustments_id_fk",
           "tableFrom": "stock_adjustment_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "adjustment_id"
           ],
@@ -6053,10 +7517,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_adjustments",
+          "columnsFrom": [
+            "adjustment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_adjustment_lines_item_id_items_id_fk": {
           "name": "stock_adjustment_lines_item_id_items_id_fk",
           "tableFrom": "stock_adjustment_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -6066,6 +7542,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -6189,6 +7676,7 @@
         "stock_adjustments_company_id_companies_id_fk": {
           "name": "stock_adjustments_company_id_companies_id_fk",
           "tableFrom": "stock_adjustments",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -6198,10 +7686,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_adjustments_location_id_locations_id_fk": {
           "name": "stock_adjustments_location_id_locations_id_fk",
           "tableFrom": "stock_adjustments",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -6211,10 +7711,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_adjustments_offset_account_id_accounts_id_fk": {
           "name": "stock_adjustments_offset_account_id_accounts_id_fk",
           "tableFrom": "stock_adjustments",
+<<<<<<< HEAD
           "columnsFrom": [
             "offset_account_id"
           ],
@@ -6224,10 +7736,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "offset_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_adjustments_journal_entry_id_journal_entries_id_fk": {
           "name": "stock_adjustments_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "stock_adjustments",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -6237,10 +7761,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_adjustments_created_by_users_id_fk": {
           "name": "stock_adjustments_created_by_users_id_fk",
           "tableFrom": "stock_adjustments",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -6250,6 +7786,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -6424,6 +7971,7 @@
         "stock_moves_company_id_companies_id_fk": {
           "name": "stock_moves_company_id_companies_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -6433,10 +7981,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_item_id_items_id_fk": {
           "name": "stock_moves_item_id_items_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -6446,10 +8006,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_location_id_locations_id_fk": {
           "name": "stock_moves_location_id_locations_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -6459,10 +8031,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_receipt_id_stock_receipts_id_fk": {
           "name": "stock_moves_receipt_id_stock_receipts_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "receipt_id"
           ],
@@ -6472,10 +8056,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_invoice_id_invoices_id_fk": {
           "name": "stock_moves_invoice_id_invoices_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "invoice_id"
           ],
@@ -6485,10 +8081,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_adjustment_id_stock_adjustments_id_fk": {
           "name": "stock_moves_adjustment_id_stock_adjustments_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "adjustment_id"
           ],
@@ -6498,10 +8106,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_adjustments",
+          "columnsFrom": [
+            "adjustment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_transfer_id_stock_transfers_id_fk": {
           "name": "stock_moves_transfer_id_stock_transfers_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "transfer_id"
           ],
@@ -6511,10 +8131,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_transfers",
+          "columnsFrom": [
+            "transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_credit_note_id_credit_notes_id_fk": {
           "name": "stock_moves_credit_note_id_credit_notes_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_note_id"
           ],
@@ -6524,10 +8156,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_journal_entry_id_journal_entries_id_fk": {
           "name": "stock_moves_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -6537,10 +8181,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_moves_created_by_users_id_fk": {
           "name": "stock_moves_created_by_users_id_fk",
           "tableFrom": "stock_moves",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -6550,6 +8206,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -6620,6 +8287,7 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
+<<<<<<< HEAD
         },
         "base_amount": {
           "name": "base_amount",
@@ -6628,6 +8296,8 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "indexes": {
@@ -6644,6 +8314,7 @@
         "stock_receipt_lines_receipt_id_stock_receipts_id_fk": {
           "name": "stock_receipt_lines_receipt_id_stock_receipts_id_fk",
           "tableFrom": "stock_receipt_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "receipt_id"
           ],
@@ -6653,10 +8324,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipt_lines_item_id_items_id_fk": {
           "name": "stock_receipt_lines_item_id_items_id_fk",
           "tableFrom": "stock_receipt_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -6666,6 +8349,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -6766,6 +8460,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -6788,6 +8483,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -6869,6 +8566,7 @@
         "stock_receipts_company_id_companies_id_fk": {
           "name": "stock_receipts_company_id_companies_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -6878,10 +8576,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_supplier_id_suppliers_id_fk": {
           "name": "stock_receipts_supplier_id_suppliers_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "supplier_id"
           ],
@@ -6891,10 +8601,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_location_id_locations_id_fk": {
           "name": "stock_receipts_location_id_locations_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "location_id"
           ],
@@ -6904,10 +8626,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_credit_account_id_accounts_id_fk": {
           "name": "stock_receipts_credit_account_id_accounts_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "credit_account_id"
           ],
@@ -6917,10 +8651,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "credit_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_journal_entry_id_journal_entries_id_fk": {
           "name": "stock_receipts_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -6930,10 +8676,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_void_entry_id_journal_entries_id_fk": {
           "name": "stock_receipts_void_entry_id_journal_entries_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -6943,10 +8701,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_created_by_users_id_fk": {
           "name": "stock_receipts_created_by_users_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -6956,10 +8726,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_receipts_posted_by_users_id_fk": {
           "name": "stock_receipts_posted_by_users_id_fk",
           "tableFrom": "stock_receipts",
+<<<<<<< HEAD
           "columnsFrom": [
             "posted_by"
           ],
@@ -6969,6 +8751,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "posted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7044,6 +8837,7 @@
         "stock_transfer_lines_transfer_id_stock_transfers_id_fk": {
           "name": "stock_transfer_lines_transfer_id_stock_transfers_id_fk",
           "tableFrom": "stock_transfer_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "transfer_id"
           ],
@@ -7053,10 +8847,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "stock_transfers",
+          "columnsFrom": [
+            "transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_transfer_lines_item_id_items_id_fk": {
           "name": "stock_transfer_lines_item_id_items_id_fk",
           "tableFrom": "stock_transfer_lines",
+<<<<<<< HEAD
           "columnsFrom": [
             "item_id"
           ],
@@ -7066,6 +8872,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7166,6 +8983,7 @@
         "stock_transfers_company_id_companies_id_fk": {
           "name": "stock_transfers_company_id_companies_id_fk",
           "tableFrom": "stock_transfers",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -7175,10 +8993,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_transfers_from_location_id_locations_id_fk": {
           "name": "stock_transfers_from_location_id_locations_id_fk",
           "tableFrom": "stock_transfers",
+<<<<<<< HEAD
           "columnsFrom": [
             "from_location_id"
           ],
@@ -7188,10 +9018,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "from_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_transfers_to_location_id_locations_id_fk": {
           "name": "stock_transfers_to_location_id_locations_id_fk",
           "tableFrom": "stock_transfers",
+<<<<<<< HEAD
           "columnsFrom": [
             "to_location_id"
           ],
@@ -7201,10 +9043,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "locations",
+          "columnsFrom": [
+            "to_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "stock_transfers_created_by_users_id_fk": {
           "name": "stock_transfers_created_by_users_id_fk",
           "tableFrom": "stock_transfers",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -7214,6 +9068,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7263,6 +9128,7 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
+<<<<<<< HEAD
         },
         "base_amount": {
           "name": "base_amount",
@@ -7271,6 +9137,8 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "indexes": {
@@ -7294,6 +9162,7 @@
         "supplier_payment_allocations_payment_id_supplier_payments_id_fk": {
           "name": "supplier_payment_allocations_payment_id_supplier_payments_id_fk",
           "tableFrom": "supplier_payment_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "payment_id"
           ],
@@ -7303,10 +9172,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "supplier_payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payment_allocations_bill_id_bills_id_fk": {
           "name": "supplier_payment_allocations_bill_id_bills_id_fk",
           "tableFrom": "supplier_payment_allocations",
+<<<<<<< HEAD
           "columnsFrom": [
             "bill_id"
           ],
@@ -7316,6 +9197,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "bills",
+          "columnsFrom": [
+            "bill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7417,6 +9309,7 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -7440,6 +9333,8 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -7505,6 +9400,7 @@
         "supplier_payments_company_id_companies_id_fk": {
           "name": "supplier_payments_company_id_companies_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -7514,10 +9410,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_supplier_id_suppliers_id_fk": {
           "name": "supplier_payments_supplier_id_suppliers_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "supplier_id"
           ],
@@ -7527,10 +9435,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_paid_from_account_id_accounts_id_fk": {
           "name": "supplier_payments_paid_from_account_id_accounts_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "paid_from_account_id"
           ],
@@ -7540,10 +9460,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "paid_from_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_journal_entry_id_journal_entries_id_fk": {
           "name": "supplier_payments_journal_entry_id_journal_entries_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "journal_entry_id"
           ],
@@ -7553,10 +9485,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_void_entry_id_journal_entries_id_fk": {
           "name": "supplier_payments_void_entry_id_journal_entries_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "void_entry_id"
           ],
@@ -7566,10 +9510,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_created_by_users_id_fk": {
           "name": "supplier_payments_created_by_users_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "created_by"
           ],
@@ -7579,10 +9535,22 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         },
         "supplier_payments_voided_by_users_id_fk": {
           "name": "supplier_payments_voided_by_users_id_fk",
           "tableFrom": "supplier_payments",
+<<<<<<< HEAD
           "columnsFrom": [
             "voided_by"
           ],
@@ -7592,6 +9560,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7666,6 +9645,7 @@
           "notNull": false,
           "autoincrement": false
         },
+<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -7673,6 +9653,8 @@
           "notNull": false,
           "autoincrement": false
         },
+=======
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "payment_terms_days": {
           "name": "payment_terms_days",
           "type": "smallint unsigned",
@@ -7712,6 +9694,7 @@
         "suppliers_company_id_companies_id_fk": {
           "name": "suppliers_company_id_companies_id_fk",
           "tableFrom": "suppliers",
+<<<<<<< HEAD
           "columnsFrom": [
             "company_id"
           ],
@@ -7721,6 +9704,17 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
+=======
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -7819,9 +9813,15 @@
   },
   "views": {},
   "_meta": {
+<<<<<<< HEAD
     "columns": {},
     "schemas": {},
     "tables": {}
+=======
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+>>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
   },
   "internal": {
     "tables": {},

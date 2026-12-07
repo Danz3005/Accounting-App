@@ -1587,6 +1587,20 @@ export const bankStatementLines = mysqlTable(
   ],
 );
 
+// example/experiment: describing the table
+export const files = mysqlTable("files", {
+  id: pk(),
+  companyId: idRef("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "restrict" }),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  fileSize: int("file_size", { unsigned: true }).notNull(),
+  mimeType: varchar("mime_type", { length: 100 }).notNull(),
+  uploadedBy: idRef("uploaded_by").references(() => users.id, { onDelete: "restrict" }),
+  createdAt: createdAt(),
+  storageKey: varchar("storage_key", { length: 300 }).notNull().unique(),
+})
+
 export type BankAccount = typeof bankAccounts.$inferSelect;
 export type BankReconciliation = typeof bankReconciliations.$inferSelect;
 export type BankStatementImport = typeof bankStatementImports.$inferSelect;
