@@ -1,11 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-<<<<<<< HEAD
   "id": "d2de28d9-54ee-441f-91e1-08e0ae2cac95",
-=======
-  "id": "69421e14-4b51-455d-ab19-23b2a0516474",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
   "prevId": "79abcdf0-9e7e-4c3c-ab9d-40e312ae1765",
   "tables": {
     "accounts": {
@@ -84,7 +80,6 @@
           "notNull": false,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -92,8 +87,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "description": {
           "name": "description",
           "type": "varchar(500)",
@@ -1246,7 +1239,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -1269,8 +1261,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "receipt_id": {
           "name": "receipt_id",
           "type": "bigint unsigned",
@@ -1647,7 +1637,6 @@
           "autoincrement": false,
           "default": 1
         },
-<<<<<<< HEAD
         "fx_gain_loss_account_id": {
           "name": "fx_gain_loss_account_id",
           "type": "bigint unsigned",
@@ -1670,8 +1659,6 @@
           "autoincrement": false,
           "default": 1
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",
@@ -1786,7 +1773,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-<<<<<<< HEAD
         },
         "companies_fx_gain_loss_account_id_accounts_id_fk": {
           "name": "companies_fx_gain_loss_account_id_accounts_id_fk",
@@ -1813,8 +1799,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "compositePrimaryKeys": {
@@ -1828,7 +1812,6 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-<<<<<<< HEAD
     "company_currencies": {
       "name": "company_currencies",
       "columns": {
@@ -1883,8 +1866,6 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     "company_features": {
       "name": "company_features",
       "columns": {
@@ -2074,7 +2055,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "base_amount": {
           "name": "base_amount",
           "type": "decimal(19,4)",
@@ -2098,8 +2078,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "applied_date": {
           "name": "applied_date",
           "type": "date",
@@ -2158,7 +2136,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-<<<<<<< HEAD
         "credit_note_allocations_fx_entry_id_journal_entries_id_fk": {
           "name": "credit_note_allocations_fx_entry_id_journal_entries_id_fk",
           "tableFrom": "credit_note_allocations",
@@ -2172,8 +2149,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "credit_note_allocations_created_by_users_id_fk": {
           "name": "credit_note_allocations_created_by_users_id_fk",
           "tableFrom": "credit_note_allocations",
@@ -2461,7 +2436,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -2484,8 +2458,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -2806,7 +2778,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -2830,8 +2801,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -3089,7 +3058,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -3121,8 +3089,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "payment_id": {
           "name": "payment_id",
           "type": "bigint unsigned",
@@ -3407,7 +3373,6 @@
           "notNull": false,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -3415,8 +3380,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -3645,13 +3608,8 @@
         }
       }
     },
-<<<<<<< HEAD
     "exchange_rates": {
       "name": "exchange_rates",
-=======
-    "files": {
-      "name": "files",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
       "columns": {
         "id": {
           "name": "id",
@@ -3667,52 +3625,29 @@
           "notNull": true,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
-=======
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "rate_date": {
           "name": "rate_date",
           "type": "date",
-=======
-        "file_size": {
-          "name": "file_size",
-          "type": "int unsigned",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "rate": {
           "name": "rate",
           "type": "decimal(18,8)",
-=======
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "created_by": {
           "name": "created_by",
-=======
-        "uploaded_by": {
-          "name": "uploaded_by",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "type": "bigint unsigned",
           "primaryKey": false,
           "notNull": false,
@@ -3727,7 +3662,6 @@
           "default": "CURRENT_TIMESTAMP(3)"
         }
       },
-<<<<<<< HEAD
       "indexes": {
         "exchange_rates_uq": {
           "name": "exchange_rates_uq",
@@ -3743,13 +3677,6 @@
         "exchange_rates_company_id_companies_id_fk": {
           "name": "exchange_rates_company_id_companies_id_fk",
           "tableFrom": "exchange_rates",
-=======
-      "indexes": {},
-      "foreignKeys": {
-        "files_company_id_companies_id_fk": {
-          "name": "files_company_id_companies_id_fk",
-          "tableFrom": "files",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "tableTo": "companies",
           "columnsFrom": [
             "company_id"
@@ -3760,28 +3687,18 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-<<<<<<< HEAD
         "exchange_rates_created_by_users_id_fk": {
           "name": "exchange_rates_created_by_users_id_fk",
           "tableFrom": "exchange_rates",
           "tableTo": "users",
           "columnsFrom": [
             "created_by"
-=======
-        "files_uploaded_by_users_id_fk": {
-          "name": "files_uploaded_by_users_id_fk",
-          "tableFrom": "files",
-          "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by"
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-<<<<<<< HEAD
         },
         "exchange_rates_currency_fk": {
           "name": "exchange_rates_currency_fk",
@@ -3802,29 +3719,18 @@
       "compositePrimaryKeys": {
         "exchange_rates_id": {
           "name": "exchange_rates_id",
-=======
-        }
-      },
-      "compositePrimaryKeys": {
-        "files_id": {
-          "name": "files_id",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
           "columns": [
             "id"
           ]
         }
       },
       "uniqueConstraints": {},
-<<<<<<< HEAD
       "checkConstraint": {
         "exchange_rates_rate_chk": {
           "name": "exchange_rates_rate_chk",
           "value": "`exchange_rates`.`rate` > 0"
         }
       }
-=======
-      "checkConstraint": {}
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     },
     "fiscal_periods": {
       "name": "fiscal_periods",
@@ -3929,7 +3835,6 @@
         }
       }
     },
-<<<<<<< HEAD
     "fx_revaluation_lines": {
       "name": "fx_revaluation_lines",
       "columns": {
@@ -4288,8 +4193,6 @@
         }
       }
     },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
     "invoice_lines": {
       "name": "invoice_lines",
       "columns": {
@@ -4539,7 +4442,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -4562,8 +4464,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -5299,7 +5199,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -5314,8 +5213,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "memo": {
           "name": "memo",
           "type": "varchar(500)",
@@ -5382,13 +5279,10 @@
         "journal_lines_one_side_chk": {
           "name": "journal_lines_one_side_chk",
           "value": "(`journal_lines`.`debit` > 0 AND `journal_lines`.`credit` = 0) OR (`journal_lines`.`credit` > 0 AND `journal_lines`.`debit` = 0)"
-<<<<<<< HEAD
         },
         "journal_lines_foreign_chk": {
           "name": "journal_lines_foreign_chk",
           "value": "(`journal_lines`.`currency` IS NULL AND `journal_lines`.`foreign_amount` IS NULL) OR (`journal_lines`.`currency` IS NOT NULL AND COALESCE(`journal_lines`.`foreign_amount`, -1) >= 0)"
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       }
     },
@@ -5508,7 +5402,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "base_amount": {
           "name": "base_amount",
           "type": "decimal(19,4)",
@@ -5532,8 +5425,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "applied_date": {
           "name": "applied_date",
           "type": "date",
@@ -5592,7 +5483,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-<<<<<<< HEAD
         "payment_allocations_fx_entry_id_journal_entries_id_fk": {
           "name": "payment_allocations_fx_entry_id_journal_entries_id_fk",
           "tableFrom": "payment_allocations",
@@ -5606,8 +5496,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "payment_allocations_created_by_users_id_fk": {
           "name": "payment_allocations_created_by_users_id_fk",
           "tableFrom": "payment_allocations",
@@ -6732,7 +6620,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
-<<<<<<< HEAD
         },
         "base_amount": {
           "name": "base_amount",
@@ -6741,8 +6628,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "indexes": {
@@ -6881,7 +6766,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -6904,8 +6788,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -7381,7 +7263,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
-<<<<<<< HEAD
         },
         "base_amount": {
           "name": "base_amount",
@@ -7390,8 +7271,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         }
       },
       "indexes": {
@@ -7538,7 +7417,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -7562,8 +7440,6 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "journal_entry_id": {
           "name": "journal_entry_id",
           "type": "bigint unsigned",
@@ -7790,7 +7666,6 @@
           "notNull": false,
           "autoincrement": false
         },
-<<<<<<< HEAD
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -7798,8 +7673,6 @@
           "notNull": false,
           "autoincrement": false
         },
-=======
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
         "payment_terms_days": {
           "name": "payment_terms_days",
           "type": "smallint unsigned",

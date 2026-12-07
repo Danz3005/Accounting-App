@@ -117,25 +117,22 @@
     {
       "idx": 16,
       "version": "5",
-<<<<<<< HEAD
       "when": 1796612361804,
       "tag": "0016_currencies",
-=======
-      "when": 1796623297997,
-      "tag": "0016_file_storage",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
       "breakpoints": true
     },
     {
       "idx": 17,
       "version": "5",
-<<<<<<< HEAD
       "when": 1796613635482,
       "tag": "0017_currency_triggers",
-=======
-      "when": 1796626242380,
-      "tag": "0017_files_storage_key",
->>>>>>> 5ca56bd (drizzle snapshot, added file backend, database for file storage)
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796636731551,
+      "tag": "0018_file_storage",
       "breakpoints": true
     }
   ]
