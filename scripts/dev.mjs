@@ -121,13 +121,33 @@ function startServices() {
   }
 }
 
+/** The migration list drizzle reads. A damaged copy fails with a JSON error that says nothing useful. */
+function checkMigrationFiles() {
+  const journal = path.join("drizzle", "meta", "_journal.json");
+  const restore = [
+    "The copy of the migrations in this folder is damaged or incomplete.",
+    "  See what changed with `git status` and `git diff -- drizzle`.",
+    "  Restore the files with `git checkout -- drizzle`, or clone the repository again.",
+  ];
+  let entries;
+  try {
+    entries = JSON.parse(readFileSync(journal, "utf8")).entries;
+  } catch (err) {
+    fail(`${journal} can't be read: ${err.message}`, restore);
+  }
+  if (!Array.isArray(entries)) fail(`${journal} has no list of migrations.`, restore);
+  const missing = entries.filter((entry) => !existsSync(path.join("drizzle", `${entry.tag}.sql`)));
+  if (missing.length > 0) fail(`Migration files are missing: ${missing.map((entry) => entry.tag).join(", ")}.`, restore);
+}
+
 function migrate() {
   step("Applying database migrations");
+  checkMigrationFiles();
   const tsx = path.join("node_modules", "tsx", "dist", "cli.mjs");
   const ok = spawnSync(process.execPath, [tsx, "--env-file=.env", "scripts/migrate.ts"], { stdio: "inherit" });
   if (ok.status !== 0) {
-    fail("The migrations did not apply.", [
-      '"Access denied": the passwords in .env are not the ones the database was created with.',
+    fail("The migrations did not apply. The error is printed above.", [
+      'If it says "Access denied": the passwords in .env are not the ones the database was created with.',
       "  Use the original .env, or delete the database with `docker compose down -v` and run `npm run dev` again.",
     ]);
   }
