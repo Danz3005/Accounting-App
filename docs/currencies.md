@@ -1,8 +1,8 @@
 # Multiple currencies
 
-Foreign currencies, the rate table, exchange gains and losses, foreign bank accounts and revaluation.
+Foreign-currency customers, suppliers and bank accounts, exchange gains and losses, and month-end revaluation. The books themselves always stay in the base currency.
 
-**Code:** `src/lib/currency`
+**Code:** `src/lib/currency`, triggers in `drizzle/0017_currency_triggers.sql`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 

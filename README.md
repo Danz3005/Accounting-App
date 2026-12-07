@@ -1,6 +1,6 @@
 # Ledger: double-entry accounting
 
-Accounting software with a strict double-entry ledger: invoicing, purchases, banking, reports and optional inventory, all posting to one set of books that always balances.
+Accounting software with a strict double-entry ledger: invoicing, purchases, banking, multiple currencies, reports and optional inventory, all posting to one set of books that always balances.
 
 **Stack:** Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
@@ -52,7 +52,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 |---|---|
 | `npm run dev` | Set up whatever is missing, start the app, open the browser. |
 | `npm test` | Run the tests (Vitest). They use their own database, `accounting_test`, rebuilt on every run, so your data is safe. |
-| `npm run typecheck` | Check TypeScript types. |
+| `npm run typecheck` | Check TypeScript types (regenerates the route types first, so it is right after pulling new pages). |
 | `npm run lint` | Run ESLint. |
 
 ### Database
@@ -60,7 +60,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | Command | What it does |
 |---|---|
 | `npm run db:reset` | **Deletes everything** in your development database and rebuilds it empty. Asks you to type the database name first. |
-| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore. Register and set up a company with inventory switched on first. |
+| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore, including a reconciled bank statement and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. |
 | `npm run db:generate` | Creates a migration from your changes to `src/db/schema.ts`. |
 | `npm run db:migrate` | Applies new migrations (`npm run dev` already does this). |
 | `npm run db:up` / `npm run db:down` | Start / stop the Docker services. Stopping keeps your data. |
@@ -98,7 +98,7 @@ How each part of the app works, for users and developers.
 | [Invoicing and getting paid](docs/invoicing.md) | Customers, invoices, payments, customer credit, credit notes, recurring invoices, email and PDF. |
 | [Purchases](docs/purchasing.md) | Suppliers, bills and supplier payments. |
 | [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. |
-| [Multiple currencies](docs/currencies.md) | Foreign currencies, the rate table, exchange gains and losses, foreign bank accounts and revaluation. |
+| [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
 | [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, audit log, CSV export. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |

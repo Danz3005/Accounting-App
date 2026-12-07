@@ -30,6 +30,7 @@ src/lib/                the business logic ("service layer"): all rules live her
   invoicing/              customers, invoices, payments, credit notes, credit, recurring, PDF, email, aging
   purchasing/             suppliers, bills, supplier payments, aging
   banking/                bank accounts, statement import, matching, quick entry, reconciliation
+  currency/               currencies, rate table, conversion, settlement (realised differences), revaluation
   inventory/              optional module: locations, receipts, adjustments, transfers, costing, reports
   catalog/                products & services
   auth/                   users, passwords, sessions, memberships
