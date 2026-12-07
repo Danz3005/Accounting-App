@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ledgerContext } from "@/lib/context";
-import { getReconciliation, listStatementLines, reconciliationReport, type OutstandingLine } from "@/lib/banking";
+import { getBankAccount, getReconciliation, listStatementLines, reconciliationReport, type OutstandingLine } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import { reopenReconciliationAction } from "@/app/actions/banking";
@@ -17,6 +17,9 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
   const bankAccountId = parseId(p.id);
   const rec = await orNotFound(getReconciliation(db, companyId, parseId(p.recId)));
   if (rec.bankAccountId !== bankAccountId) notFound();
+  // A foreign bank account is reconciled in its own currency, like its statement.
+  const bank = await orNotFound(getBankAccount(db, companyId, bankAccountId));
+  const inCurrencyNote = bank.currency ? ` · all amounts in ${bank.currency}` : "";
   const back = { href: `/banking/${bankAccountId}`, label: rec.accountName };
   const title = `Reconciliation to ${formatDate(rec.statementDate)}`;
 
@@ -31,7 +34,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
               {title} <Badge tone="amber">In progress</Badge>
             </span>
           }
-          subtitle={`${rec.accountCode} ${rec.accountName} · tick every entry the statement shows`}
+          subtitle={`${rec.accountCode} ${rec.accountName} · tick every entry the statement shows${inCurrencyNote}`}
         />
         <Workspace
           bankAccountId={bankAccountId}
@@ -71,7 +74,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
             {title} <Badge tone="green">Completed</Badge>
           </span>
         }
-        subtitle={`${rec.accountCode} ${rec.accountName}${rec.completedBy ? ` · finished by ${rec.completedBy}` : ""}${
+        subtitle={`${rec.accountCode} ${rec.accountName}${inCurrencyNote}${rec.completedBy ? ` · finished by ${rec.completedBy}` : ""}${
           rec.completedAt ? ` on ${formatDate(rec.completedAt.toISOString().slice(0, 10))}` : ""
         }${rec.notes ? ` · ${rec.notes}` : ""}`}
         actions={

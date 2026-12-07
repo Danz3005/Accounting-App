@@ -104,6 +104,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
               General ledger
               <span className="ml-2 text-xs font-normal text-slate-500">
                 normal balance: {gl.account.normal}; posted entries only
+                {account.currency && `; kept in ${account.currency}, shown here at its value in the base currency`}
               </span>
             </div>
             <table className="w-full">
@@ -147,12 +148,17 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                         {l.description}
                         {l.memo && <span className="block text-xs text-slate-500">{l.memo}</span>}
                       </td>
-                      <td className={tdRight}>
-                        <Amount value={l.debit} blankZero />
-                      </td>
-                      <td className={tdRight}>
-                        <Amount value={l.credit} blankZero />
-                      </td>
+                      {(["debit", "credit"] as const).map((side) => (
+                        <td key={side} className={tdRight}>
+                          <Amount value={l[side]} blankZero />
+                          {/* A foreign line also shows the amount in its own currency. */}
+                          {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
+                            <div className="text-xs text-slate-500">
+                              <Amount value={l.foreignAmount} currency={l.currency} />
+                            </div>
+                          )}
+                        </td>
+                      ))}
                       <td className={tdRight}>
                         <Amount value={l.balance} />
                       </td>

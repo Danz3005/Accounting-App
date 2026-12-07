@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { customerCredits, getCustomer, openInvoices, parseCreditSource, creditSourceKey } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney, money, sum } from "@/lib/money";
+import { inCurrency, money, sum } from "@/lib/money";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { ApplyCreditForm } from "./apply-credit-form";
 
@@ -28,7 +28,7 @@ export default async function ApplyCreditPage({ params, searchParams }: PageProp
       <PageHeader
         back={{ href: `/customers/${id}`, label: customer.name }}
         title="Apply credit"
-        subtitle={`${customer.name} · ${formatMoney(total)} of unused credit`}
+        subtitle={`${customer.name} · ${inCurrency(total, customer.currency)} of unused credit`}
       />
       {credits.length === 0 ? (
         <Card>
@@ -60,6 +60,7 @@ export default async function ApplyCreditPage({ params, searchParams }: PageProp
             balance: i.balance,
           }))}
           today={todayIso()}
+          currency={customer.currency}
         />
       )}
     </>

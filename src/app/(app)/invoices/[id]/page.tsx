@@ -13,7 +13,8 @@ import {
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney, money } from "@/lib/money";
+import { formatRate, toBase } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
 import { ActionButton } from "@/components/action-form";
 import { EmailForm } from "@/components/email-form";
@@ -79,6 +80,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const hasPaid = money(inv.amountPaid).gt(0);
   const overdue = inv.status === "issued" && owing && inv.dueDate < today;
   const showTax = inv.lines.some((l) => !money(l.taxRate).isZero());
+  // The invoice is in its customer's currency; the books (and the cost of goods) are in the base currency.
+  const code = inv.currency ?? company.baseCurrency;
+  const subtotalBase = inv.currency && inv.exchangeRate ? toBase(inv.subtotal, inv.exchangeRate) : money(inv.subtotal);
 
   return (
     <>
@@ -91,7 +95,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               <InvoiceStatusBadge status={inv.status} overdue={overdue} total={inv.total} balance={inv.balanceDue} />
             </span>
           }
-          subtitle={`${inv.customer.name} · ${company.baseCurrency} ${formatMoney(inv.total)}`}
+          subtitle={`${inv.customer.name} · ${code} ${formatMoney(inv.total)}`}
           actions={
             <>
               <PrintButton />
@@ -107,7 +111,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               )}
               {issued && owing && money(creditAvailable).gt(0) && (
                 <Link href={`/customers/${inv.customer.id}/apply-credit`} className={btn.secondary}>
-                  Apply credit ({formatMoney(creditAvailable)})
+                  Apply credit ({inCurrency(creditAvailable, inv.currency)})
                 </Link>
               )}
               {inv.status === "issued" && owing && (
@@ -195,9 +199,10 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                 <span>
                   <span className="text-slate-500">Gross margin</span>{" "}
                   <span className="tabular-nums">
-                    {formatMoney(money(inv.subtotal).minus(inv.costOfGoods))}
-                    {money(inv.subtotal).gt(0) &&
-                      ` (${money(inv.subtotal).minus(inv.costOfGoods).div(inv.subtotal).times(100).toFixed(1)}%)`}
+                    {formatMoney(subtotalBase.minus(inv.costOfGoods))}
+                    {subtotalBase.gt(0) &&
+                      ` (${subtotalBase.minus(inv.costOfGoods).div(subtotalBase).times(100).toFixed(1)}%)`}
+                    {inv.currency && ` in ${company.baseCurrency}`}
                   </span>
                 </span>
               </>
@@ -250,7 +255,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               </>
             )}
             <dt className="text-slate-500">Currency</dt>
-            <dd className="text-right font-medium">{company.baseCurrency}</dd>
+            <dd className="text-right font-medium">{code}</dd>
           </dl>
         </div>
 
@@ -301,9 +306,28 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
               <dt>{hasPaid ? "Total" : "Total due"}</dt>
               <dd className="tabular-nums">
-                {company.baseCurrency} {formatMoney(inv.total)}
+                {code} {formatMoney(inv.total)}
               </dd>
             </div>
+            {inv.currency && (
+              <div className="flex justify-between text-xs text-slate-500 print:hidden">
+                {inv.status === "draft" ? (
+                  <>
+                    <dt>Exchange rate</dt>
+                    <dd className="tabular-nums">
+                      {inv.exchangeRate ? formatRate(inv.exchangeRate) : "rate table's, when issued"}
+                    </dd>
+                  </>
+                ) : (
+                  <>
+                    <dt>
+                      In {company.baseCurrency} at {inv.exchangeRate ? formatRate(inv.exchangeRate) : "–"}
+                    </dt>
+                    <dd className="tabular-nums">{formatMoney(inv.baseTotal)}</dd>
+                  </>
+                )}
+              </div>
+            )}
             {hasPaid && (
               <>
                 <div className="flex justify-between">
@@ -313,7 +337,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
                   <dt>Balance due</dt>
                   <dd className="tabular-nums">
-                    {company.baseCurrency} {formatMoney(inv.balanceDue)}
+                    {code} {formatMoney(inv.balanceDue)}
                   </dd>
                 </div>
               </>
@@ -406,7 +430,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             </p>
           ) : hasPaid ? (
             <p className="mt-1 text-sm text-slate-500">
-              {formatMoney(inv.amountPaid)} has been paid on this invoice. To cancel it, void its payments first, or
+              {inCurrency(inv.amountPaid, inv.currency)} has been paid on this invoice. To cancel it, void its payments first, or
               issue a credit note for what is still owed.
             </p>
           ) : (

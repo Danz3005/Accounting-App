@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { getMembership } from "@/lib/auth/members";
 import { getCurrentUser, requireUser } from "@/lib/auth/session";
+import { listForeignCurrencies } from "@/lib/currency/currencies";
 import { listFeatures } from "@/lib/features";
 
 /**
@@ -17,7 +18,10 @@ export async function ledgerContext() {
   const db = getDb();
   const membership = await getMembership(db, user.id);
   if (!membership) redirect("/welcome");
-  const features = await listFeatures(db, membership.company.id);
+  const [features, foreignCurrencies] = await Promise.all([
+    listFeatures(db, membership.company.id),
+    listForeignCurrencies(db, membership.company.id),
+  ]);
   return {
     db,
     user,
@@ -26,6 +30,9 @@ export async function ledgerContext() {
     role: membership.role,
     features,
     inventory: features.includes("inventory"),
+    /** Foreign currencies the company uses; empty for a single-currency company (nothing extra is shown). */
+    foreignCurrencies,
+    multiCurrency: foreignCurrencies.length > 0,
   };
 }
 
@@ -36,12 +43,20 @@ export async function inventoryContext() {
   return ctx;
 }
 
-/** Enabled features for the navigation; empty when signed out or without a company (never redirects). */
-export async function navFeatures() {
+/**
+ * What the navigation shows: the enabled features, and whether the company
+ * uses a foreign currency. Empty when signed out or without a company (never redirects).
+ */
+export async function navState() {
   await connection();
   const user = await getCurrentUser();
-  if (!user) return [];
+  if (!user) return { features: [], multiCurrency: false };
   const db = getDb();
   const membership = await getMembership(db, user.id);
-  return membership ? listFeatures(db, membership.company.id) : [];
+  if (!membership) return { features: [], multiCurrency: false };
+  const [features, foreign] = await Promise.all([
+    listFeatures(db, membership.company.id),
+    listForeignCurrencies(db, membership.company.id),
+  ]);
+  return { features, multiCurrency: foreign.length > 0 };
 }

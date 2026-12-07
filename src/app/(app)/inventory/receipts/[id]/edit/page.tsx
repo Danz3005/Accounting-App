@@ -10,15 +10,16 @@ import { receiptFormData } from "../../../form-data";
 export const metadata = { title: "Edit receipt" };
 
 export default async function EditReceiptPage({ params }: PageProps<"/inventory/receipts/[id]/edit">) {
-  const { db, companyId } = await inventoryContext();
+  const ctx = await inventoryContext();
+  const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const receipt = await orNotFound(getReceipt(db, companyId, id));
   if (receipt.status !== "draft") redirect(`/inventory/receipts/${id}`);
-  const data = await receiptFormData(db, companyId);
+  const data = await receiptFormData(ctx);
   // Keep the receipt's own supplier selectable even if it was deactivated since.
   const suppliers = data.suppliers.some((s) => s.id === receipt.supplierId)
     ? data.suppliers
-    : [...data.suppliers, { id: receipt.supplierId, name: receipt.supplierName }];
+    : [...data.suppliers, { id: receipt.supplierId, name: receipt.supplierName, currency: receipt.currency }];
 
   return (
     <>
@@ -35,6 +36,7 @@ export default async function EditReceiptPage({ params }: PageProps<"/inventory/
           reference: receipt.reference ?? "",
           notes: receipt.notes ?? "",
           creditAccountId: receipt.creditAccountId,
+          exchangeRate: receipt.exchangeRate,
           lines: receipt.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCost: l.unitCost })),
         }}
       />

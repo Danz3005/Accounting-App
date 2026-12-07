@@ -113,6 +113,20 @@
       "when": 1796609608423,
       "tag": "0015_banking_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1796612361804,
+      "tag": "0016_currencies",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796613635482,
+      "tag": "0017_currency_triggers",
+      "breakpoints": true
     }
   ]
 }

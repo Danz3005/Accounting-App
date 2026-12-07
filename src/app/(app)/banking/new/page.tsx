@@ -8,7 +8,7 @@ import { BankAccountForm } from "../bank-account-form";
 export const metadata = { title: "Add bank account" };
 
 export default async function NewBankAccountPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
   const accounts = await availableLedgerAccounts(db, companyId);
   return (
     <>
@@ -27,7 +27,12 @@ export default async function NewBankAccountPage() {
           </EmptyState>
         </Card>
       ) : (
-        <BankAccountForm action={createBankAccountAction} accounts={accounts} submitLabel="Add bank account" />
+        <BankAccountForm
+          action={createBankAccountAction}
+          accounts={accounts.map((a) => ({ id: a.id, code: a.code, name: a.name, hasEntries: Boolean(a.hasEntries) }))}
+          submitLabel="Add bank account"
+          currencies={{ base: company.baseCurrency, foreign: foreignCurrencies }}
+        />
       )}
     </>
   );

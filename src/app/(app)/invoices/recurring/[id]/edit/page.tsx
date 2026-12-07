@@ -9,13 +9,14 @@ import { invoiceFormData } from "../../../form-data";
 export const metadata = { title: "Edit recurring invoice" };
 
 export default async function EditRecurringPage({ params }: PageProps<"/invoices/recurring/[id]/edit">) {
-  const { db, companyId, inventory } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const s = await orNotFound(getRecurring(db, companyId, id));
-  const data = await invoiceFormData(db, companyId, inventory);
+  const data = await invoiceFormData(ctx);
   const customers = data.customers.some((c) => c.id === s.customer.id)
     ? data.customers
-    : [...data.customers, { id: s.customer.id, name: `${s.customer.name} (inactive)` }];
+    : [...data.customers, { id: s.customer.id, name: `${s.customer.name} (inactive)`, currency: s.customer.currency }];
 
   return (
     <>

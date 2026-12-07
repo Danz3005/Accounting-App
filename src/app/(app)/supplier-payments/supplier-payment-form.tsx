@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { recordSupplierPaymentAction } from "@/app/actions/purchasing";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
-import { formatMoney, money } from "@/lib/money";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
 import { BankRowNotice } from "@/components/bank-row-notice";
+import { BankSideFields, bankSideOk, type FxData } from "@/components/rate-field";
 import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
 export interface OpenBill {
@@ -20,7 +21,8 @@ export interface OpenBill {
 }
 
 type Option = { id: number; name: string };
-type AccountOption = { id: number; code: string; name: string };
+/** `currency`: null or absent = a base-currency account. */
+type AccountOption = { id: number; code: string; name: string; currency?: string | null };
 
 const METHODS = [
   ["bank_transfer", "Bank transfer"],
@@ -42,6 +44,8 @@ export function SupplierPaymentForm({
   preselectBillId,
   defaultDate,
   fromBank = null,
+  currency = null,
+  fx,
 }: {
   suppliers: Option[];
   supplierId: number | null;
@@ -52,11 +56,24 @@ export function SupplierPaymentForm({
   defaultDate: string;
   /** The bank statement row this payment is recorded from, if any. */
   fromBank?: { statementLineId: number; date: string; amount: string; description: string } | null;
+  /** The chosen supplier's currency (null = base): bills and the payment are in it. */
+  currency?: string | null;
+  /** Given for companies that use a foreign currency. */
+  fx?: FxData;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(recordSupplierPaymentAction, null);
   const [date, setDate] = useState(defaultDate);
-  const [deposit, setDeposit] = useState(defaultPaidFromAccountId ? String(defaultPaidFromAccountId) : "");
+  // A supplier is paid from an account in their currency or the base currency.
+  const allowedAccounts = paidFromAccounts.filter((a) => !a.currency || a.currency === currency);
+  const [deposit, setDeposit] = useState(
+    defaultPaidFromAccountId && allowedAccounts.some((a) => a.id === defaultPaidFromAccountId) ? String(defaultPaidFromAccountId) : "",
+  );
+  const paidFrom = allowedAccounts.find((a) => String(a.id) === deposit);
+  const accountCurrency = paidFrom ? (paidFrom.currency ?? null) : undefined;
+  const [rateText, setRateText] = useState("");
+  // From a bank row on a base-currency account, the row's amount is what left in base currency.
+  const [baseText, setBaseText] = useState(fromBank && currency && paidFrom && !paidFrom.currency ? fromBank.amount : "");
   const [method, setMethod] = useState("bank_transfer");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
@@ -74,7 +91,9 @@ export function SupplierPaymentForm({
   });
   const total = rows.reduce((s, r) => (r.amt && !r.bad ? s.plus(r.amt) : s), money(0));
   const problems = rows.some((r) => r.bad || r.over);
-  const canPost = supplierId !== null && deposit !== "" && date !== "" && total.gt(0) && !problems;
+  const fxOk = bankSideOk(fx, currency, accountCurrency, date, rateText, baseText);
+  const canPost = supplierId !== null && deposit !== "" && date !== "" && total.gt(0) && !problems && fxOk;
+  const cur = (v: Parameters<typeof inCurrency>[0]) => inCurrency(v, currency);
   const totalOwed = bills.reduce((s, i) => s.plus(i.balance), money(0));
 
   const sent = rows.filter((r) => r.text !== "");
@@ -86,6 +105,8 @@ export function SupplierPaymentForm({
     reference,
     notes,
     amount: total.toFixed(2),
+    exchangeRate: currency && accountCurrency === currency ? rateText : null,
+    baseAmount: currency && accountCurrency === null ? baseText : null,
     allocations: sent.map((r) => ({ billId: r.inv.id, amount: r.text })),
   });
   const serverErrors: Record<number, string> = {};
@@ -143,12 +164,18 @@ export function SupplierPaymentForm({
           <label className={label} htmlFor="pay-deposit">Paid from</label>
           <select id="pay-deposit" required value={deposit} onChange={(e) => setDeposit(e.target.value)} className={input}>
             <option value="">Select account…</option>
-            {paidFromAccounts.map((a) => (
+            {allowedAccounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.code} · {a.name}
+                {fx ? ` (${a.currency ?? fx.base})` : ""}
               </option>
             ))}
           </select>
+          {currency && fx && (
+            <p className="mt-1 text-xs text-slate-500">
+              An account in {currency} or in {fx.base}.
+            </p>
+          )}
         </div>
         <div className="sm:col-span-2">
           <label className={label} htmlFor="pay-method">Method</label>
@@ -160,6 +187,20 @@ export function SupplierPaymentForm({
             ))}
           </select>
         </div>
+        <BankSideFields
+          id="pay-fx"
+          className="sm:col-span-2"
+          fx={fx}
+          currency={currency}
+          accountCurrency={accountCurrency}
+          date={date}
+          amount={total}
+          rateText={rateText}
+          onRate={setRateText}
+          baseText={baseText}
+          onBase={setBaseText}
+          verb="left"
+        />
       </div>
 
       {supplierId !== null && (
@@ -172,7 +213,7 @@ export function SupplierPaymentForm({
                 className={btn.ghost}
                 onClick={() => setApplied(Object.fromEntries(bills.map((i) => [i.id, cents(i.balance)])))}
               >
-                Pay all ({formatMoney(totalOwed)})
+                Pay all ({cur(totalOwed)})
               </button>
             )}
           </div>
@@ -184,14 +225,14 @@ export function SupplierPaymentForm({
                 <tr>
                   <th className={th}>Bill</th>
                   <th className={th}>Due</th>
-                  <th className={thRight}>Total</th>
+                  <th className={thRight}>Total{currency ? ` (${currency})` : ""}</th>
                   <th className={thRight}>Balance</th>
                   <th className={`${thRight} w-44`}>Payment</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map(({ inv, bad, over }) => {
-                  const err = serverErrors[inv.id] ?? (over ? `Only ${formatMoney(inv.balance)} is due` : null);
+                  const err = serverErrors[inv.id] ?? (over ? `Only ${cur(inv.balance)} is due` : null);
                   return (
                     <tr key={inv.id} className="align-top">
                       <td className={td}>
@@ -256,9 +297,10 @@ export function SupplierPaymentForm({
         <p className="max-w-2xl text-sm text-slate-500">
           The amount paid is the total applied to bills. Recording it posts Dr Accounts Payable / Cr the account paid
           from. Payments cannot be edited; void one to correct it.
+          {currency && " A difference between this payment's rate and the bills' rates is posted as an exchange gain or loss."}
         </p>
         <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Recording…" : `Record payment${total.gt(0) ? ` of ${formatMoney(total)}` : ""}`}
+          {pending ? "Recording…" : `Record payment${total.gt(0) ? ` of ${cur(total)}` : ""}`}
         </button>
       </div>
     </form>

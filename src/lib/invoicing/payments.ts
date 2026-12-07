@@ -23,7 +23,14 @@ import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
 import { formatInvoiceNumber, parseQuantityLike } from "./calc";
-import { creditNoteUnusedSql, invoiceSettledSql, paymentUnusedSql } from "./settled";
+import { allocateBase, bankSide, exchangeLine } from "@/lib/currency/settlement";
+import {
+  creditNoteUnusedBaseSql,
+  invoiceSettledBaseSql,
+  invoiceSettledSql,
+  paymentUnusedBaseSql,
+  paymentUnusedSql,
+} from "./settled";
 
 export function formatRefundNumber(n: number | null | undefined): string {
   return `RFD-${String(n ?? 0).padStart(4, "0")}`;
@@ -58,6 +65,10 @@ const paymentInput = z.object({
   reference: z.string().trim().max(100).nullish(),
   notes: z.string().trim().max(2000).nullish(),
   amount: z.union([z.string(), z.number()]),
+  /** Foreign-currency customers. Into an account in their currency: the rate (blank = the rate table's). */
+  exchangeRate: z.union([z.string(), z.number()]).nullish(),
+  /** Into a base-currency account: the base amount that arrived (blank = at the rate table's rate). */
+  baseAmount: z.union([z.string(), z.number()]).nullish(),
   allocations: z
     .array(z.object({ invoiceId: z.coerce.number().int().positive(), amount: z.union([z.string(), z.number()]).nullish() }))
     .max(200, "A payment can be applied to at most 200 invoices"),
@@ -125,9 +136,23 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
     if (d.depositAccountId === company.receivableAccountId) {
       throw new LedgerError("ACCOUNT_INVALID", "Payments can't be deposited to Accounts Receivable. Choose a cash or bank account.");
     }
-    await assertDepositAccount(tx, companyId, d.depositAccountId);
+    const depositAccount = await assertDepositAccount(tx, companyId, d.depositAccountId);
 
     const rows = await lockOpenInvoices(tx, companyId, customer.id, d.paymentDate, allocs, lineErrors);
+    // What the money was worth in base currency, what the invoices were
+    // booked at, and the realised exchange difference between the two.
+    const bank = await bankSide(tx, companyId, {
+      currency: customer.currency,
+      account: depositAccount,
+      date: d.paymentDate,
+      amount,
+      typedRate: d.exchangeRate,
+      typedBaseAmount: d.baseAmount,
+    });
+    const split = allocateBase(
+      { total: amount, baseTotal: bank.baseAmount, left: amount, leftBase: bank.baseAmount },
+      allocs.map((a) => ({ amount: a.amount, target: rows.find((r) => r.id === a.invoiceId)! })),
+    );
 
     const paymentNumber = company.nextPaymentNumber;
     const label = formatPaymentNumber(paymentNumber);
@@ -141,17 +166,25 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
         description: `Payment ${label}: ${customer.name}`.slice(0, 500),
         reference: (d.reference ? `${label} / ${d.reference}` : label).slice(0, 100),
         lines: [
-          { accountId: d.depositAccountId, debit: toDbAmount(amount), memo: `${customer.name}`.slice(0, 500) },
+          {
+            accountId: d.depositAccountId,
+            debit: toDbAmount(bank.baseAmount),
+            memo: `${customer.name}`.slice(0, 500),
+            ...bank.bankLine,
+          },
           {
             accountId: company.receivableAccountId,
-            credit: toDbAmount(amount),
+            // The invoices at their booked value, plus any credit at the payment's own rate.
+            credit: toDbAmount(split.targetBase.plus(split.sourceLeftBase)),
             memo: [...invoiceLabels, ...(unapplied.gt(0) ? [`credit ${formatMoney(unapplied)}`] : [])]
               .join(", ")
               .slice(0, 500),
+            ...(customer.currency ? { currency: customer.currency, foreignAmount: toDbAmount(amount) } : {}),
           },
+          ...exchangeLine(company, split.difference, `Exchange difference ${label}`),
         ],
       },
-      { post: true },
+      { post: true, fx: true },
     );
     const actor = currentActor()?.userId ?? null;
     const [{ id }] = await tx
@@ -166,16 +199,21 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
         reference: d.reference || null,
         notes: d.notes || null,
         amount: toDbAmount(amount),
+        currency: customer.currency,
+        exchangeRate: bank.rate,
+        baseAmount: toDbAmount(bank.baseAmount),
         journalEntryId: entry.id,
         createdBy: actor,
       })
       .$returningId();
     if (allocs.length) {
       await tx.insert(paymentAllocations).values(
-        allocs.map((a) => ({
+        allocs.map((a, i) => ({
           paymentId: id,
           invoiceId: a.invoiceId,
           amount: toDbAmount(a.amount),
+          baseAmount: toDbAmount(split.parts[i].targetBase),
+          sourceBaseAmount: toDbAmount(split.parts[i].sourceBase),
           appliedDate: d.paymentDate,
           createdBy: actor,
         })),
@@ -196,6 +234,14 @@ export async function recordPayment(db: Executor, companyId: number, input: Paym
         invoices: invoiceLabels,
         unapplied: toDbAmount(unapplied),
         journalEntryId: entry.id,
+        ...(customer.currency
+          ? {
+              currency: customer.currency,
+              rate: bank.rate,
+              baseAmount: toDbAmount(bank.baseAmount),
+              exchangeDifference: toDbAmount(split.difference),
+            }
+          : {}),
       },
     });
     return id;
@@ -225,12 +271,13 @@ export async function lockOpenInvoices(
       invoiceNumber: invoices.invoiceNumber,
       issueDate: invoices.issueDate,
       total: invoices.total,
+      baseTotal: invoices.baseTotal,
     })
     .from(invoices)
     .where(and(eq(invoices.companyId, companyId), inArray(invoices.id, allocs.map((a) => a.invoiceId))))
     .for("update");
   const settled = await tx
-    .select({ id: invoices.id, paid: paidSql })
+    .select({ id: invoices.id, paid: paidSql, paidBase: invoiceSettledBaseSql })
     .from(invoices)
     .where(inArray(invoices.id, rows.map((r) => r.id)));
   for (const a of allocs) {
@@ -247,7 +294,15 @@ export async function lockOpenInvoices(
   if (Object.keys(lineErrors).length) {
     throw new LedgerError("OVERPAYMENT", "Some invoices can't take these amounts.", { lineErrors });
   }
-  return rows;
+  // With what is still open of each invoice, in its currency and at its booked base value.
+  return rows.map((r) => {
+    const s = settled.find((p) => p.id === r.id);
+    return {
+      ...r,
+      left: money(r.total).minus(s?.paid ?? 0),
+      leftBase: money(r.baseTotal).minus(s?.paidBase ?? 0),
+    };
+  });
 }
 
 /** Voids a payment: posts the reversal and frees the invoices it paid. */
@@ -280,6 +335,19 @@ export async function voidPayment(db: Executor, companyId: number, paymentId: nu
       description: `Void of payment ${label}`,
       fromDocument: true,
     });
+    // Credit applied later at another rate posted its own exchange difference: undo those too.
+    const applied = await tx
+      .select({ fxEntryId: paymentAllocations.fxEntryId })
+      .from(paymentAllocations)
+      .where(eq(paymentAllocations.paymentId, paymentId));
+    for (const fxEntryId of new Set(applied.map((a) => a.fxEntryId))) {
+      if (!fxEntryId) continue;
+      await reverseEntry(tx, companyId, fxEntryId, {
+        date: opts.date,
+        description: `Void of payment ${label}: exchange difference`,
+        fromDocument: true,
+      });
+    }
     await tx
       .update(customerPayments)
       .set({ status: "void", voidEntryId: reversal.id, voidedAt: new Date(), voidedBy: currentActor()?.userId ?? null })
@@ -318,6 +386,10 @@ export async function getPayment(db: Executor, companyId: number, paymentId: num
       issueDate: invoices.issueDate,
       invoiceTotal: invoices.total,
       amount: paymentAllocations.amount,
+      /** The invoice's booked value this settled, and what the payment's share was worth. */
+      baseAmount: paymentAllocations.baseAmount,
+      sourceBaseAmount: paymentAllocations.sourceBaseAmount,
+      fxEntryId: paymentAllocations.fxEntryId,
       appliedDate: paymentAllocations.appliedDate,
     })
     .from(paymentAllocations)
@@ -393,6 +465,9 @@ export async function listPayments(
       method: customerPayments.method,
       reference: customerPayments.reference,
       amount: customerPayments.amount,
+      currency: customerPayments.currency,
+      exchangeRate: customerPayments.exchangeRate,
+      baseAmount: customerPayments.baseAmount,
       unused: paymentUnusedSql,
       customerId: customerPayments.customerId,
       customerName: customers.name,
@@ -418,6 +493,8 @@ export async function openInvoices(db: Executor, companyId: number, customerId: 
       issueDate: invoices.issueDate,
       dueDate: invoices.dueDate,
       total: invoices.total,
+      currency: invoices.currency,
+      exchangeRate: invoices.exchangeRate,
       paid: paidSql,
     })
     .from(invoices)
@@ -469,7 +546,8 @@ export async function findPaymentForEntry(db: Executor, companyId: number, entry
 /**
  * Receivable balance in the ledger vs what the documents say: unpaid
  * invoices minus the customer credit not yet used (unapplied payments and
- * credit notes).
+ * credit notes). In base currency: foreign documents count at the value they
+ * were booked at.
  */
 export async function receivablesCheck(db: Executor, companyId: number) {
   const [company] = await db
@@ -477,15 +555,15 @@ export async function receivablesCheck(db: Executor, companyId: number) {
     .from(companies)
     .where(eq(companies.id, companyId));
   const [owed] = await db
-    .select({ total: sql<string>`COALESCE(SUM(${invoices.total} - ${paidSql}), 0)` })
+    .select({ total: sql<string>`COALESCE(SUM(${invoices.baseTotal} - ${invoiceSettledBaseSql}), 0)` })
     .from(invoices)
     .where(and(eq(invoices.companyId, companyId), eq(invoices.status, "issued")));
   const [payCredit] = await db
-    .select({ total: sql<string>`COALESCE(SUM(${paymentUnusedSql}), 0)` })
+    .select({ total: sql<string>`COALESCE(SUM(${paymentUnusedBaseSql}), 0)` })
     .from(customerPayments)
     .where(and(eq(customerPayments.companyId, companyId), eq(customerPayments.status, "posted")));
   const [noteCredit] = await db
-    .select({ total: sql<string>`COALESCE(SUM(${creditNoteUnusedSql}), 0)` })
+    .select({ total: sql<string>`COALESCE(SUM(${creditNoteUnusedBaseSql}), 0)` })
     .from(creditNotes)
     .where(and(eq(creditNotes.companyId, companyId), eq(creditNotes.status, "issued")));
   let ledger = money(0);

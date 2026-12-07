@@ -427,6 +427,7 @@ export async function listRecurring(db: Executor, companyId: number, opts: { cus
     .select({
       schedule: recurringInvoices,
       customerName: customers.name,
+      currency: customers.currency,
       invoicesCreated: sql<string>`(SELECT COUNT(*) FROM invoices i WHERE i.recurring_invoice_id = ${recurringInvoices.id})`,
     })
     .from(recurringInvoices)
@@ -445,6 +446,8 @@ export async function listRecurring(db: Executor, companyId: number, opts: { cus
   return rows.map((r) => ({
     ...r.schedule,
     customerName: r.customerName,
+    /** The customer's currency: every invoice of the schedule is in it (null = base). */
+    currency: r.currency,
     invoicesCreated: Number(r.invoicesCreated),
     describe: describeFrequency(r.schedule.frequency, r.schedule.intervalCount),
     total: toDbAmount(scheduleTotal(lines.filter((l) => l.recurringInvoiceId === r.schedule.id)).total),
@@ -462,7 +465,10 @@ export async function getRecurring(db: Executor, companyId: number, id: number) 
     .from(recurringInvoices)
     .where(and(eq(recurringInvoices.companyId, companyId), eq(recurringInvoices.id, id)));
   if (!s) throw new LedgerError("NOT_FOUND", `Recurring invoice ${id} not found.`);
-  const [customer] = await db.select({ id: customers.id, name: customers.name }).from(customers).where(eq(customers.id, s.customerId));
+  const [customer] = await db
+    .select({ id: customers.id, name: customers.name, currency: customers.currency })
+    .from(customers)
+    .where(eq(customers.id, s.customerId));
   const lines = await db
     .select({
       line: recurringInvoiceLines,

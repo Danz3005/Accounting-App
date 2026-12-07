@@ -141,12 +141,27 @@ export function ReceiptStatusBadge({ status }: { status: "draft" | "posted" | "v
 }
 
 
-/** Right-aligned, tabular amount. Negative amounts are shown in parentheses. */
-export function Amount({ value, blankZero = false, className = "" }: { value: string; blankZero?: boolean; className?: string }) {
+/**
+ * Right-aligned, tabular amount. Negative amounts are shown in parentheses.
+ * `currency` puts the code in front for foreign amounts ("EUR 1,000.00");
+ * leave it out (or null) for the base currency.
+ */
+export function Amount({
+  value,
+  blankZero = false,
+  className = "",
+  currency,
+}: {
+  value: string;
+  blankZero?: boolean;
+  className?: string;
+  currency?: string | null;
+}) {
   const text = formatMoney(value, { blankZero });
   const negative = text.startsWith("-");
   return (
     <span className={`tabular-nums ${negative ? "text-red-700" : ""} ${className}`}>
+      {currency && text !== "" && <span className="mr-1 text-xs font-normal text-slate-500">{currency}</span>}
       {negative ? `(${text.slice(1)})` : text}
     </span>
   );

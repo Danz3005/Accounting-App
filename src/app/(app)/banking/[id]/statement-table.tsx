@@ -9,7 +9,7 @@ import {
   unmatchLineAction,
 } from "@/app/actions/banking";
 import { formatDate } from "@/lib/dates";
-import { formatMoney, money } from "@/lib/money";
+import { inCurrency, money } from "@/lib/money";
 import { ActionButton, FormError } from "@/components/action-form";
 import { Amount, Badge, btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
@@ -39,7 +39,18 @@ export type QuickAccount = { id: number; code: string; name: string; group: stri
 const entryLabel = (c: Candidate) => `#${c.entryNumber} · ${formatDate(c.entryDate)} · ${c.description}`;
 
 /** Imported statement rows with what each needs: a match, an entry, a payment, or nothing. */
-export function StatementTable({ rows, accounts }: { rows: StatementRowView[]; accounts: QuickAccount[] }) {
+export function StatementTable({
+  rows,
+  accounts,
+  currency = null,
+  baseCurrency,
+}: {
+  rows: StatementRowView[];
+  accounts: QuickAccount[];
+  /** The currency the bank account is kept in (null = base): every row is in it. */
+  currency?: string | null;
+  baseCurrency: string;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <table className="w-full">
@@ -47,8 +58,8 @@ export function StatementTable({ rows, accounts }: { rows: StatementRowView[]; a
         <tr>
           <th className={th}>Date</th>
           <th className={th}>Bank description</th>
-          <th className={thRight}>Money in</th>
-          <th className={thRight}>Money out</th>
+          <th className={thRight}>Money in{currency ? ` (${currency})` : ""}</th>
+          <th className={thRight}>Money out{currency ? ` (${currency})` : ""}</th>
           <th className={th}>In the books</th>
           <th className={th} />
         </tr>
@@ -137,7 +148,7 @@ export function StatementTable({ rows, accounts }: { rows: StatementRowView[]; a
               {waiting && open === r.id && (
                 <tr className="bg-slate-50">
                   <td colSpan={6} className="px-4 pb-4 pt-1">
-                    <ResolvePanel row={r} accounts={accounts} />
+                    <ResolvePanel row={r} accounts={accounts} currency={currency} baseCurrency={baseCurrency} />
                   </td>
                 </tr>
               )}
@@ -149,7 +160,18 @@ export function StatementTable({ rows, accounts }: { rows: StatementRowView[]; a
   );
 }
 
-function ResolvePanel({ row, accounts }: { row: StatementRowView; accounts: QuickAccount[] }) {
+function ResolvePanel({
+  row,
+  accounts,
+  currency,
+  baseCurrency,
+}: {
+  row: StatementRowView;
+  accounts: QuickAccount[];
+  currency: string | null;
+  baseCurrency: string;
+}) {
+  const formatMoney = (v: Parameters<typeof inCurrency>[0]) => inCurrency(v, currency);
   const amount = money(row.amount);
   const moneyIn = amount.gt(0);
   const [matchState, matchAction, matching] = useActionState(matchLineAction.bind(null, row.id, null), null);
@@ -215,6 +237,8 @@ function ResolvePanel({ row, accounts }: { row: StatementRowView; accounts: Quic
         <p className="text-xs text-slate-500">
           For bank fees, interest, drawings or a transfer to another bank account. Posts{" "}
           {moneyIn ? "Dr this bank account / Cr the account chosen" : "Dr the account chosen / Cr this bank account"}.
+          {currency &&
+            ` Posted in ${baseCurrency} at the rate table's ${currency} rate on the row's date. A transfer to an account in another currency is a journal entry with both amounts.`}
         </p>
       </form>
 

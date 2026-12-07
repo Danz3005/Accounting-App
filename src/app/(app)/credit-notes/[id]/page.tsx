@@ -4,7 +4,8 @@ import { emailDefaults, emailsForDocument, getCreditNote } from "@/lib/invoicing
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney, money } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteCreditNoteDraftAction, issueCreditNoteAction, voidCreditNoteAction } from "@/app/actions/credits";
 import { ActionButton } from "@/components/action-form";
 import { EmailForm } from "@/components/email-form";
@@ -43,7 +44,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
             <CreditNoteStatusBadge status={cn.status} unused={cn.unused} />
           </span>
         }
-        subtitle={`${cn.customer.name} · ${company.baseCurrency} ${formatMoney(cn.total)}`}
+        subtitle={`${cn.customer.name} · ${cn.currency ?? company.baseCurrency} ${formatMoney(cn.total)}`}
         actions={
           <>
             {cn.status !== "draft" && (
@@ -128,7 +129,10 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           {cn.returnedValue && (
             <span>
               <span className="text-slate-500">Stock returned at cost</span>{" "}
-              <span className="tabular-nums">{formatMoney(cn.returnedValue)}</span>
+              <span className="tabular-nums">
+                {cn.currency ? `${company.baseCurrency} ` : ""}
+                {formatMoney(cn.returnedValue)}
+              </span>
             </span>
           )}
         </div>
@@ -212,7 +216,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                   </td>
                 )}
                 <td className="py-2.5 pl-3 text-right tabular-nums">
-                  <Amount value={l.amount} />
+                  <Amount currency={cn.currency} value={l.amount} />
                 </td>
               </tr>
             ))}
@@ -231,9 +235,28 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
             <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
               <dt>Total credit</dt>
               <dd className="tabular-nums">
-                {company.baseCurrency} {formatMoney(cn.total)}
+                {cn.currency ?? company.baseCurrency} {formatMoney(cn.total)}
               </dd>
             </div>
+            {cn.currency && (
+              <div className="flex justify-between text-xs text-slate-500 print:hidden">
+                {cn.status === "draft" ? (
+                  <>
+                    <dt>Exchange rate</dt>
+                    <dd className="tabular-nums">
+                      {cn.exchangeRate ? formatRate(cn.exchangeRate) : "rate table's, when issued"}
+                    </dd>
+                  </>
+                ) : (
+                  <>
+                    <dt>
+                      In {company.baseCurrency} at {cn.exchangeRate ? formatRate(cn.exchangeRate) : "–"}
+                    </dt>
+                    <dd className="tabular-nums">{formatMoney(cn.baseTotal)}</dd>
+                  </>
+                )}
+              </div>
+            )}
           </dl>
         </div>
         {cn.notes && (
@@ -266,7 +289,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(a.appliedDate)}</td>
                   <td className={tdRight}>
-                    <Amount value={a.amount} />
+                    <Amount currency={cn.currency} value={a.amount} />
                   </td>
                 </tr>
               ))}
@@ -285,7 +308,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                   <td className={tdRight}>
-                    <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={cn.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}
@@ -304,7 +327,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                     Unused credit
                   </td>
                   <td className={`${tdRight} font-semibold`}>
-                    <Amount value={cn.unused} />
+                    <Amount currency={cn.currency} value={cn.unused} />
                   </td>
                 </tr>
               </tfoot>
@@ -326,7 +349,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (
             <p className="mt-1 text-sm text-slate-500">
-              {formatMoney(cn.refunded)} of this credit was refunded. To cancel the credit note, void its refunds first.
+              {inCurrency(cn.refunded, cn.currency)} of this credit was refunded. To cancel the credit note, void its refunds first.
             </p>
           ) : (
             <>

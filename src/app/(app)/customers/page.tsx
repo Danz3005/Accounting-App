@@ -6,7 +6,7 @@ import { Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, th } from "@/
 export const metadata = { title: "Customers" };
 
 export default async function CustomersPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company, multiCurrency } = await ledgerContext();
   const customers = await listCustomers(db, companyId);
   return (
     <>
@@ -36,6 +36,7 @@ export default async function CustomersPage() {
                 <th className={th}>Name</th>
                 <th className={th}>Email</th>
                 <th className={th}>Phone</th>
+                {multiCurrency && <th className={th}>Currency</th>}
                 <th className={th}>Status</th>
               </tr>
             </thead>
@@ -49,6 +50,7 @@ export default async function CustomersPage() {
                   </td>
                   <td className={`${td} text-slate-500`}>{c.email}</td>
                   <td className={`${td} text-slate-500`}>{c.phone}</td>
+                  {multiCurrency && <td className={td}>{c.currency ?? company.baseCurrency}</td>}
                   <td className={td}>{c.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
                 </tr>
               ))}

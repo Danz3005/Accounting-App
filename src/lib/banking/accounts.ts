@@ -7,9 +7,11 @@ import {
   bankReconciliations,
   bankStatementImports,
   companies,
+  journalLines,
   BANK_ACCOUNT_KINDS,
   type BankAccountKind,
 } from "@/db/schema";
+import { resolveCurrency } from "@/lib/currency/currencies";
 import { writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
@@ -20,6 +22,12 @@ import { csvMappingSchema, type CsvMapping } from "./mapping";
 // against statements and count as cash in the cash flow statement. A bank
 // account is only a label on a ledger account; the money is still posted to
 // that account like any other.
+//
+// A bank account may be kept in a foreign currency (accounts.currency, set
+// when the bank account is created and fixed once it has entries). Its lines
+// then carry the amount in that currency next to the base amount, and
+// everything here that is compared with the bank (balances, statement rows,
+// reconciliations) uses the amount in the account's own currency.
 
 export const BANK_ACCOUNT_KIND_LABELS: Record<BankAccountKind, string> = {
   bank: "Bank account",
@@ -35,21 +43,51 @@ const bankAccountInput = z.object({
     .trim()
     .regex(/^\d{0,4}$/, "Enter up to the last 4 digits of the account number")
     .nullish(),
+  /** A foreign currency the account is kept in; blank or the base currency = base. Only when created. */
+  currency: z.string().trim().max(3).nullish(),
 });
 export type BankAccountInput = z.input<typeof bankAccountInput>;
 
-const bankAccountUpdate = bankAccountInput.omit({ accountId: true }).extend({ isActive: z.boolean().optional() });
+const bankAccountUpdate = bankAccountInput.omit({ accountId: true, currency: true }).extend({ isActive: z.boolean().optional() });
 export type BankAccountUpdate = z.input<typeof bankAccountUpdate>;
 
-/** Posted balance of a ledger account (debits minus credits), optionally up to a date. */
+/**
+ * A line's amount in its account's own currency, for lines `l` of a bank
+ * account: the foreign amount on a foreign account (signed like debit -
+ * credit), the base amount otherwise.
+ */
+const ownAmount = sql.raw(
+  "(CASE WHEN l.currency IS NULL THEN l.debit - l.credit WHEN l.debit > 0 THEN l.foreign_amount ELSE -l.foreign_amount END)",
+);
+
+/**
+ * Posted balance of a bank's ledger account in the account's own currency
+ * (what the bank statement shows), optionally up to a date.
+ */
 export const ledgerBalanceSql = (accountId: unknown, asOf?: unknown) =>
   asOf === undefined
-    ? sql<string>`(SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM journal_lines l
+    ? sql<string>`(SELECT COALESCE(SUM(${ownAmount}), 0) FROM journal_lines l
         JOIN journal_entries e ON e.id = l.entry_id
        WHERE l.account_id = ${accountId} AND e.status = 'posted')`
-    : sql<string>`(SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM journal_lines l
+    : sql<string>`(SELECT COALESCE(SUM(${ownAmount}), 0) FROM journal_lines l
         JOIN journal_entries e ON e.id = l.entry_id
        WHERE l.account_id = ${accountId} AND e.status = 'posted' AND e.entry_date <= ${asOf})`;
+
+/** The same balance in base currency: what the ledger and the balance sheet carry. */
+export const baseBalanceSql = (accountId: unknown) =>
+  sql<string>`(SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM journal_lines l
+        JOIN journal_entries e ON e.id = l.entry_id
+       WHERE l.account_id = ${accountId} AND e.status = 'posted')`;
+
+// For queries on journal_lines itself (joined, so columns keep their table prefix):
+/** Money in and out of a bank line, in the account's own currency. */
+export const ownDebitSql = sql<string>`(CASE WHEN ${journalLines.currency} IS NULL THEN ${journalLines.debit} WHEN ${journalLines.debit} > 0 THEN ${journalLines.foreignAmount} ELSE 0 END)`;
+export const ownCreditSql = sql<string>`(CASE WHEN ${journalLines.currency} IS NULL THEN ${journalLines.credit} WHEN ${journalLines.credit} > 0 THEN ${journalLines.foreignAmount} ELSE 0 END)`;
+/**
+ * False for a revaluation line: it changes the base value of a foreign bank
+ * account without moving any money, so it never appears on a statement.
+ */
+export const onStatementSql = sql`(${journalLines.currency} IS NULL OR ${journalLines.foreignAmount} > 0)`;
 
 const selection = {
   id: bankAccounts.id,
@@ -62,6 +100,8 @@ const selection = {
   code: accounts.code,
   name: accounts.name,
   accountActive: accounts.isActive,
+  /** The currency the account is kept in; null = the base currency. */
+  currency: accounts.currency,
 };
 
 function withMapping<T extends { csvMapping: unknown }>(row: T): Omit<T, "csvMapping"> & { csvMapping: CsvMapping | null } {
@@ -102,6 +142,7 @@ export async function listBankAccounts(db: Executor, companyId: number, opts: { 
     .select({
       ...selection,
       balance: ledgerBalanceSql(bankAccounts.accountId),
+      baseBalance: baseBalanceSql(bankAccounts.accountId),
       lastReconciledDate: sql<string | null>`(SELECT DATE_FORMAT(MAX(r.statement_date), '%Y-%m-%d') FROM bank_reconciliations r
          WHERE r.bank_account_id = ${bankAccounts.id} AND r.status = 'completed')`,
       lastReconciledBalance: sql<string | null>`(SELECT r.closing_balance FROM bank_reconciliations r
@@ -114,6 +155,7 @@ export async function listBankAccounts(db: Executor, companyId: number, opts: { 
       uncleared: sql<number>`(SELECT COUNT(*) FROM journal_lines l
          JOIN journal_entries e ON e.id = l.entry_id
         WHERE l.account_id = ${bankAccounts.accountId} AND e.status = 'posted'
+          AND (l.currency IS NULL OR l.foreign_amount > 0)
           AND NOT EXISTS (SELECT 1 FROM bank_reconciliation_lines c
                             JOIN bank_reconciliations r ON r.id = c.reconciliation_id
                            WHERE c.journal_line_id = l.id AND r.status = 'completed'))`,
@@ -124,6 +166,7 @@ export async function listBankAccounts(db: Executor, companyId: number, opts: { 
     .orderBy(asc(accounts.code));
   return rows.map((r) => ({
     ...withMapping(r),
+    baseBalance: r.baseBalance,
     openReconciliationId: r.openReconciliationId === null ? null : Number(r.openReconciliationId),
     toReview: Number(r.toReview),
     uncleared: Number(r.uncleared),
@@ -161,7 +204,13 @@ export async function availableLedgerAccounts(db: Executor, companyId: number) {
   const taken = await cashAccountIds(db, companyId);
   const exclude = [...taken, ...(company?.receivable ? [company.receivable] : [])];
   return db
-    .select({ id: accounts.id, code: accounts.code, name: accounts.name })
+    .select({
+      id: accounts.id,
+      code: accounts.code,
+      name: accounts.name,
+      /** A foreign currency can only be chosen for an account without entries. */
+      hasEntries: sql<number>`EXISTS (SELECT 1 FROM journal_lines l WHERE l.account_id = accounts.id)`,
+    })
     .from(accounts)
     .where(
       and(
@@ -201,6 +250,22 @@ export async function createBankAccount(db: Executor, companyId: number, input: 
   const id = await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
     const account = await assertLedgerAccount(tx, companyId, data.accountId, company.receivableAccountId);
+    const currency = (await resolveCurrency(tx, companyId, data.currency)) ?? account.currency;
+    if (currency !== account.currency) {
+      // Every line of a foreign account carries its foreign amount, so the account must start empty.
+      const [used] = await tx
+        .select({ id: journalLines.id })
+        .from(journalLines)
+        .where(eq(journalLines.accountId, account.id))
+        .limit(1);
+      if (used) {
+        throw new LedgerError(
+          "VALIDATION",
+          `${account.code} ${account.name} already has entries in ${company.baseCurrency}. Create a new ledger account for the ${currency} bank account.`,
+        );
+      }
+      await tx.update(accounts).set({ currency }).where(eq(accounts.id, account.id));
+    }
     const [{ id }] = await tx
       .insert(bankAccounts)
       .values({
@@ -216,7 +281,7 @@ export async function createBankAccount(db: Executor, companyId: number, input: 
       entityType: "bank_account",
       entityId: id,
       action: "create",
-      details: { account: `${account.code} ${account.name}`, kind: data.kind },
+      details: { account: `${account.code} ${account.name}`, kind: data.kind, ...(currency ? { currency } : {}) },
     });
     return id;
   });

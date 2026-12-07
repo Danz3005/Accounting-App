@@ -3,6 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getInvoiceSettings } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
+import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { getPurchaseSettings, listSuppliers, openBills } from "@/lib/purchasing";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -11,14 +12,16 @@ import { SupplierPaymentForm } from "../supplier-payment-form";
 export const metadata = { title: "Pay supplier" };
 
 export default async function NewSupplierPaymentPage({ searchParams }: PageProps<"/supplier-payments/new">) {
-  const { db, companyId } = await ledgerContext();
+  const ctx = await ledgerContext();
+  const { db, companyId } = ctx;
   const sp = await searchParams;
-  const [suppliers, accounts, settings, invoice, fromBank] = await Promise.all([
+  const [suppliers, accounts, settings, invoice, fromBank, fx] = await Promise.all([
     listSuppliers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getPurchaseSettings(db, companyId),
     getInvoiceSettings(db, companyId),
     bankPrefill(db, companyId, sp.statementLine, "out"),
+    fxFormData(db, ctx),
   ]);
   const requested = Number(sp.supplier);
   const supplier = suppliers.find((s) => s.id === requested) ?? null;
@@ -61,11 +64,13 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
             total: b.total,
             balance: b.balance,
           }))}
-          paidFromAccounts={paidFrom.map(({ id, code, name }) => ({ id, code, name }))}
+          paidFromAccounts={paidFrom.map(({ id, code, name, currency }) => ({ id, code, name, currency }))}
           defaultPaidFromAccountId={defaultPaidFrom}
           preselectBillId={Number(sp.bill) || null}
           defaultDate={fromBank?.date ?? todayIso()}
           fromBank={fromBank}
+          currency={supplier?.currency ?? null}
+          fx={fx}
         />
       )}
     </>

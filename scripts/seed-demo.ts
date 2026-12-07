@@ -12,11 +12,13 @@
  *
  * The later parts are added on their own when the company already has the
  * older demo data but not these: credit notes, a deposit applied later, a
- * refunded overpayment and recurring invoices; and banking (a reconciled
- * October, an imported November statement and a reconciliation in progress).
+ * refunded overpayment and recurring invoices; banking (a reconciled
+ * October, an imported November statement and a reconciliation in progress);
+ * and a foreign currency (a euro customer, supplier and bank account, with a
+ * month-end revaluation).
  *
  * It refuses to run twice for the same company (it looks for its customers,
- * its recurring schedule and its bank reconciliations). The company needs the inventory module on,
+ * its recurring schedule, its bank reconciliations and its euro customer). The company needs the inventory module on,
  * with its accounts set.
  */
 import Decimal from "decimal.js";
@@ -25,6 +27,7 @@ import { closeDb, getDb, type Executor } from "../src/db";
 import {
   accounts,
   bankReconciliations,
+  companies,
   companyMembers,
   customers,
   items,
@@ -46,6 +49,7 @@ import {
   updateReconciliation,
   type CsvMapping,
 } from "../src/lib/banking";
+import { addCurrency, postRevaluation, setRate } from "../src/lib/currency";
 import { toCsv } from "../src/lib/csv";
 import { money, sum } from "../src/lib/money";
 import { createItem } from "../src/lib/catalog/items";
@@ -62,6 +66,7 @@ import { createInvoice, issueInvoice, voidInvoice, type InvoiceLineInput } from 
 import { openInvoices, recordPayment, voidPayment, type PaymentInput } from "../src/lib/invoicing/payments";
 import { createDueInvoices, createRecurring, setRecurringPaused } from "../src/lib/invoicing/recurring";
 import { runAs } from "../src/lib/ledger/audit";
+import { createAccount } from "../src/lib/ledger/accounts";
 import { createEntry } from "../src/lib/ledger/entries";
 import { createBill } from "../src/lib/purchasing/bills";
 import { openBills, recordSupplierPayment } from "../src/lib/purchasing/supplier-payments";
@@ -191,13 +196,18 @@ async function main() {
       .from(bankReconciliations)
       .where(eq(bankReconciliations.companyId, companyId))
       .limit(1);
-    if (extras && banking) {
+    const [currencies] = await db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.companyId, companyId), eq(customers.name, FOREIGN_CUSTOMER)));
+    if (extras && banking && currencies) {
       console.log(`Company ${companyId} already has the demo data (found ${CUSTOMERS[0].name}). Nothing to do.`);
       return;
     }
     await runAs(actor, async () => {
       if (!extras) await seedCreditsAndRecurring(db, companyId);
       if (!banking) await seedBanking(db, companyId);
+      if (!currencies) await seedCurrencies(db, companyId);
     });
     console.log(`The missing demo data was added to company ${companyId} for ${email}.`);
     return;
@@ -207,11 +217,144 @@ async function main() {
     await seed(db, companyId);
     await seedCreditsAndRecurring(db, companyId);
     await seedBanking(db, companyId);
+    await seedCurrencies(db, companyId);
   });
   console.log(`Demo data added to company ${companyId} for ${email}.`);
 }
 
 const MAINTENANCE_CONTRACT = "Monthly maintenance contract";
+const FOREIGN_CUSTOMER = "Café Lumière";
+
+/**
+ * A foreign currency (the euro, or the pound for a euro company): monthly
+ * rates, a customer invoiced in it (one invoice paid at a better rate, one
+ * still open), a supplier billed in it (part paid at a worse rate), a bank
+ * account kept in it, and the November month-end revaluation. All of it is
+ * dated from October on and stays off the main bank account, so the
+ * reconciliations already in the demo are not disturbed.
+ */
+async function seedCurrencies(db: Executor, companyId: number) {
+  const [company] = await db.select({ base: companies.baseCurrency }).from(companies).where(eq(companies.id, companyId));
+  const FX = company.base === "EUR" ? "GBP" : "EUR";
+  const acctRows = await db.select().from(accounts).where(eq(accounts.companyId, companyId));
+  const acct = (code: string) => {
+    const a = acctRows.find((r) => r.code === code);
+    if (!a) throw new Error(`Account ${code} is missing from the chart.`);
+    return a.id;
+  };
+  const SERVICE = acct("4020");
+  const SUPPLIES = acct("5400");
+
+  await addCurrency(db, companyId, FX);
+  for (const [date, rate] of [
+    ["2026-09-01", "1.0800"],
+    ["2026-10-01", "1.0950"],
+    ["2026-11-01", "1.1100"],
+    ["2026-11-30", "1.1250"],
+  ]) {
+    await setRate(db, companyId, { currency: FX, date, rate });
+  }
+
+  // A bank account kept in the currency, on its own ledger account.
+  let code = 1030;
+  while (acctRows.some((r) => r.code === String(code))) code += 1;
+  const fxLedger = await createAccount(db, companyId, {
+    code: String(code),
+    name: `${FX} Bank Account`,
+    type: "asset",
+    parentId: acctRows.find((r) => r.code === "1000" && !r.isPostable)?.id ?? null,
+  });
+  await createBankAccount(db, companyId, {
+    accountId: fxLedger.id,
+    kind: "bank",
+    bankName: "Banque Rive Gauche",
+    numberTail: "7730",
+    currency: FX,
+  });
+
+  const customer = await createCustomer(db, companyId, {
+    name: FOREIGN_CUSTOMER,
+    email: "compta@cafelumiere.example",
+    phone: "+33 1 55 50 01 09",
+    address: "14 rue des Halles\n75001 Paris\nFrance",
+    currency: FX,
+  });
+  const supplier = await createSupplier(db, companyId, {
+    name: "Torino Macchine S.r.l.",
+    email: "ordini@torinomacchine.example",
+    phone: "+39 011 555 0204",
+    address: "Via Nizza 210\n10126 Torino\nItaly",
+    taxId: "IT-08841200017",
+    currency: FX,
+  });
+
+  // October: consulting invoiced at 1.0950, paid in November at 1.1100 into the foreign account (a gain).
+  const first = await createInvoice(
+    db,
+    companyId,
+    {
+      customerId: customer.id,
+      issueDate: "2026-10-12",
+      dueDate: "2026-11-11",
+      reference: "PO LUM-0412",
+      lines: [
+        { description: "Bar layout and workflow consulting", quantity: "16", unitPrice: "110.00", revenueAccountId: SERVICE },
+        { description: "Barista training, on site", quantity: "8", unitPrice: "80.00", revenueAccountId: SERVICE },
+      ],
+    },
+    { issue: true },
+  );
+  await recordPayment(db, companyId, {
+    customerId: customer.id,
+    paymentDate: "2026-11-10",
+    depositAccountId: fxLedger.id,
+    method: "bank_transfer",
+    reference: "VIR LUMIERE 1110",
+    amount: "2400.00",
+    allocations: [{ invoiceId: first.id, amount: "2400.00" }],
+  });
+
+  // November: spare parts billed at 1.1100, part paid at a typed 1.1200 (a loss); the rest is still owed.
+  const bill = await createBill(
+    db,
+    companyId,
+    {
+      supplierId: supplier.id,
+      billDate: "2026-11-05",
+      dueDate: "2026-12-05",
+      supplierReference: "FT-2026-1187",
+      lines: [{ description: "Group head gaskets and service kits", accountId: SUPPLIES, quantity: "1", unitPrice: "1500.00" }],
+    },
+    { post: true },
+  );
+  await recordSupplierPayment(db, companyId, {
+    supplierId: supplier.id,
+    paymentDate: "2026-11-24",
+    paidFromAccountId: fxLedger.id,
+    method: "bank_transfer",
+    reference: "SEPA TORINO 1124",
+    amount: "900.00",
+    exchangeRate: "1.12",
+    allocations: [{ billId: bill.id, amount: "900.00" }],
+  });
+
+  // A second invoice, unpaid at the month end.
+  await createInvoice(
+    db,
+    companyId,
+    {
+      customerId: customer.id,
+      issueDate: "2026-11-18",
+      dueDate: "2026-12-18",
+      reference: "PO LUM-0447",
+      lines: [{ description: "Menu development workshop", quantity: "2", unitPrice: "900.00", revenueAccountId: SERVICE }],
+    },
+    { issue: true },
+  );
+
+  // Month end at 1.1250: the open invoice, the rest of the bill and the bank balance are revalued.
+  await postRevaluation(db, companyId, { date: "2026-11-30" });
+}
 
 /**
  * Credit notes (a discount and a return to stock), a deposit applied to a

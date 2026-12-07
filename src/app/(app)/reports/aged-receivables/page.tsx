@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { AGING_BUCKET_LABELS, AGING_BUCKETS, agedReceivables } from "@/lib/invoicing";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
-import { money } from "@/lib/money";
+import { formatMoney, money } from "@/lib/money";
 import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Aged receivables" };
@@ -98,6 +98,7 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                         <span className="ml-2 text-xs">
                           due {formatDate(i.dueDate)}
                           {i.daysPastDue > 0 && ` · ${i.daysPastDue} day${i.daysPastDue === 1 ? "" : "s"} late`}
+                          {i.currency && i.foreignBalance && ` · ${i.currency} ${formatMoney(i.foreignBalance)}`}
                         </span>
                       </td>
                       {AGING_BUCKETS.map((b) => (
@@ -112,6 +113,17 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
               </tbody>
             ))}
             <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
+              {!money(ar.revaluation).isZero() && (
+                <tr className="font-normal">
+                  <td className={td} colSpan={AGING_BUCKETS.length + 1 + 1}>
+                    Revaluation of foreign receivables on this date 
+                    <span className="text-xs text-slate-500">(unrealised, undone the next day)</span>
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={ar.revaluation} />
+                  </td>
+                </tr>
+              )}
               <tr>
                 <td className={td}>Total</td>
                 {AGING_BUCKETS.map((b) => (

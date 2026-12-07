@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Bank accounts" };
 
 export default async function BankingPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, company } = await ledgerContext();
   const accounts = await listBankAccounts(db, companyId);
 
   return (
@@ -61,12 +61,19 @@ export default async function BankingPage() {
                   </td>
                   <td className={`${td} text-slate-500`}>{BANK_ACCOUNT_KIND_LABELS[a.kind]}</td>
                   <td className={tdRight}>
-                    <Amount value={a.balance} />
+                    <Amount value={a.balance} currency={a.currency} />
+                    {a.currency && (
+                      <div className="text-xs text-slate-500">
+                        {company.baseCurrency} <Amount value={a.baseBalance} />
+                      </div>
+                    )}
                   </td>
                   <td className={`${td} whitespace-nowrap`}>
                     {a.lastReconciledDate ? formatDate(a.lastReconciledDate) : <span className="text-slate-400">Never</span>}
                   </td>
-                  <td className={tdRight}>{a.lastReconciledBalance !== null && <Amount value={a.lastReconciledBalance} />}</td>
+                  <td className={tdRight}>
+                    {a.lastReconciledBalance !== null && <Amount value={a.lastReconciledBalance} currency={a.currency} />}
+                  </td>
                   <td className={tdRight}>
                     {a.toReview > 0 ? <Badge tone="amber">{a.toReview}</Badge> : <span className="text-slate-400">0</span>}
                   </td>

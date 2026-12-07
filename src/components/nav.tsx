@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import type { Feature } from "@/db/schema";
 
-type NavLink = { href: string; label: string; feature?: Feature };
+type NavLink = { href: string; label: string; feature?: Feature; multiCurrency?: boolean };
 
 const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
   {
@@ -47,6 +47,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/journal", label: "Journal" },
       { href: "/accounts", label: "Chart of Accounts" },
       { href: "/periods", label: "Fiscal Periods" },
+      { href: "/revaluation", label: "Revaluation", multiCurrency: true },
     ],
   },
   {
@@ -71,22 +72,31 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
 ];
 
 /**
- * Links for the company's enabled features. The active link depends on the
+ * Links for the company's enabled features (Revaluation only once it uses a
+ * foreign currency). The active link depends on the
  * URL, so it streams in; the shell shows plain links.
  */
-export function Nav({ features = [] }: { features?: Feature[] }) {
+export function Nav({ features = [], multiCurrency = false }: { features?: Feature[]; multiCurrency?: boolean }) {
   return (
-    <Suspense fallback={<NavLinks pathname={null} features={features} />}>
-      <ActiveNav features={features} />
+    <Suspense fallback={<NavLinks pathname={null} features={features} multiCurrency={multiCurrency} />}>
+      <ActiveNav features={features} multiCurrency={multiCurrency} />
     </Suspense>
   );
 }
 
-function ActiveNav({ features }: { features: Feature[] }) {
-  return <NavLinks pathname={usePathname()} features={features} />;
+function ActiveNav({ features, multiCurrency }: { features: Feature[]; multiCurrency: boolean }) {
+  return <NavLinks pathname={usePathname()} features={features} multiCurrency={multiCurrency} />;
 }
 
-function NavLinks({ pathname, features }: { pathname: string | null; features: Feature[] }) {
+function NavLinks({
+  pathname,
+  features,
+  multiCurrency,
+}: {
+  pathname: string | null;
+  features: Feature[];
+  multiCurrency: boolean;
+}) {
   const matches = (href: string) =>
     pathname !== null &&
     (href === "/"
@@ -107,7 +117,7 @@ function NavLinks({ pathname, features }: { pathname: string | null; features: F
             <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-slate-500">{g.title}</p>
           )}
           {g.links
-            .filter((l) => !l.feature || features.includes(l.feature))
+            .filter((l) => (!l.feature || features.includes(l.feature)) && (!l.multiCurrency || multiCurrency))
             .map((l) => (
               <Link
                 key={l.href}

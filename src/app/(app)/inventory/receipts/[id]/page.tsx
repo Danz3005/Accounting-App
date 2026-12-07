@@ -3,7 +3,8 @@ import { inventoryContext } from "@/lib/context";
 import { formatQty, getReceipt } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatRate } from "@/lib/currency/convert";
+import { formatMoney, inCurrency } from "@/lib/money";
 import { findBillForReceipt } from "@/lib/purchasing";
 import { deleteReceiptDraftAction, postReceiptAction } from "@/app/actions/inventory";
 import { ActionButton } from "@/components/action-form";
@@ -13,10 +14,12 @@ import { VoidReceiptForm } from "./receipt-actions";
 export const metadata = { title: "Stock receipt" };
 
 export default async function ReceiptPage({ params }: PageProps<"/inventory/receipts/[id]">) {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, company } = await inventoryContext();
   const id = parseId((await params).id);
   const r = await orNotFound(getReceipt(db, companyId, id));
   const bill = await findBillForReceipt(db, companyId, id);
+  // A posted foreign receipt also shows what each line added to stock, in base currency.
+  const showBase = Boolean(r.currency) && r.status !== "draft";
 
   return (
     <>
@@ -28,7 +31,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
             <ReceiptStatusBadge status={r.status} />
           </span>
         }
-        subtitle={`${r.supplierName} · ${formatMoney(r.total)}`}
+        subtitle={`${r.supplierName} · ${inCurrency(r.total, r.currency)}`}
         actions={
           r.status === "draft" && (
             <>
@@ -119,8 +122,9 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
             <tr>
               <th className={th}>Item</th>
               <th className={thRight}>Quantity</th>
-              <th className={thRight}>Unit cost</th>
-              <th className={thRight}>Amount</th>
+              <th className={thRight}>Unit cost{r.currency ? ` (${r.currency})` : ""}</th>
+              <th className={thRight}>Amount{r.currency ? ` (${r.currency})` : ""}</th>
+              {showBase && <th className={thRight}>Stock value ({company.baseCurrency})</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -141,6 +145,11 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
                 <td className={tdRight}>
                   <Amount value={l.amount} />
                 </td>
+                {showBase && (
+                  <td className={tdRight}>
+                    <Amount value={l.baseAmount} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -150,9 +159,25 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
                 Total
               </td>
               <td className={`${tdRight} font-semibold`}>
-                <Amount value={r.total} />
+                <Amount currency={r.currency} value={r.total} />
               </td>
+              {showBase && (
+                <td className={`${tdRight} font-semibold`}>
+                  <Amount value={r.baseTotal} />
+                </td>
+              )}
             </tr>
+            {r.currency && (
+              <tr>
+                <td colSpan={showBase ? 5 : 4} className={`${tdRight} text-xs text-slate-500`}>
+                  {showBase
+                    ? `Booked at 1 ${r.currency} = ${formatRate(r.exchangeRate ?? "0")} ${company.baseCurrency}`
+                    : r.exchangeRate
+                      ? `Rate ${formatRate(r.exchangeRate)}`
+                      : "Takes the rate table's rate when posted"}
+                </td>
+              </tr>
+            )}
           </tfoot>
         </table>
       </Card>

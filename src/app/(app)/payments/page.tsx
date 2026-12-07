@@ -79,9 +79,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                   <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
                   <td className={`${td} text-slate-500`}>{p.reference}</td>
                   <td className={tdRight}>
-                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
-                  <td className={tdRight}>{p.status === "posted" && <Amount value={p.unused} blankZero />}</td>
+                  <td className={tdRight}>{p.status === "posted" && <Amount currency={p.currency} value={p.unused} blankZero />}</td>
                 </tr>
               ))}
             </tbody>
