@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import { companies, type Company } from "@/db/schema";
@@ -25,11 +25,5 @@ export async function createCompany(db: Executor, input: z.input<typeof companyI
 export async function getCompany(db: Executor, id: number): Promise<Company> {
   const [row] = await db.select().from(companies).where(eq(companies.id, id));
   if (!row) throw new LedgerError("NOT_FOUND", `Company ${id} not found.`);
-  return row;
-}
-
-/** The UI works with a single company for now: the first one created. */
-export async function getDefaultCompany(db: Executor): Promise<Company | undefined> {
-  const [row] = await db.select().from(companies).orderBy(asc(companies.id)).limit(1);
   return row;
 }

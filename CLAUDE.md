@@ -75,7 +75,10 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Don't cache the session (`use cache: private`): revoked sessions must stop working immediately.
 
 ## Commands
+- `npm run dev` (`scripts/dev.mjs`) is the one command for development: creates `.env`, installs packages, starts Docker, migrates, starts Next.js and opens the browser. It is plain Node with no `node_modules` imports (it runs before `npm install`) and never deletes data. `npm run dev:next` is only `next dev`.
+- The database starts empty: there is no seed. A developer registers and sets up a company in the app. Don't add automatic seeding to `npm run dev`.
 - `npm test` (Vitest, uses the `accounting_test` DB), `npm run typecheck`, `npm run lint`, `npm run build`
-- `npm run db:up | db:migrate | db:seed | db:generate`. `npm run db:up` also starts Mailpit (SMTP 127.0.0.1:1025, inbox at http://127.0.0.1:8025) for email in development. `npm run db:seed-e2e` seeds a demo user and company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
+- `npm run db:up | db:down | db:migrate | db:generate | db:reset`. `db:reset` (`scripts/reset-db.ts`, `resetDatabase` in `src/db/reset.ts`) drops and rebuilds the dev DB after a typed confirmation; tests use the same function on the test DB. `npm run db:up` also starts Mailpit (SMTP 127.0.0.1:1025, inbox at http://127.0.0.1:8025) for email in development. `npm run db:seed-demo -- <email>` adds demo activity to an existing user's company; `npm run db:seed-e2e` seeds a demo user and company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
+- Docs: `README.md` is setup and commands only; each area has a guide in `docs/` (update it when behaviour changes); `CONTRIBUTING.md` is the workflow for contributors.
 - Next.js 16 with Cache Components: pages read the DB via `ledgerContext()` (calls `connection()`), and each route folder has a `loading.tsx` Suspense boundary.
 - Forms with controlled fields submit through `submitWithoutReset(action)` (`src/components/action-form.tsx`), not `<form action>`, so React's post-action reset doesn't blank their selects.

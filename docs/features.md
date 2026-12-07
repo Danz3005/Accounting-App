@@ -1,0 +1,74 @@
+# Features
+
+Everything the app does today, and what is not built yet. Each area has a guide that explains how it works.
+
+[← Back to the README](../README.md) · [All guides](../README.md#guides)
+
+## Ledger core
+- [x] Chart of accounts: codes, five account types, header vs postable accounts, active/inactive. New companies get a starter chart.
+- [x] Journal entries: drafts can be edited or deleted; posting needs debits equal to credits and assigns gapless entry numbers; posted entries are corrected with a reversing entry.
+- [x] Fiscal years and periods. Posting into a closed period is blocked.
+- [x] Trial balance for any date, plus each account's ledger with a date filter.
+- [x] Dashboard: balances by account type, this year's income and net income, recent entries, drafts waiting, trial balance check.
+- [x] Audit log of every change and who made it, with a viewer for owners (Settings → Audit log).
+- [x] Database triggers that enforce the same rules again, even for raw SQL.
+- [x] Exact money: `DECIMAL(19,4)` in the database, never JS floating-point numbers.
+
+## Users and access
+- [x] Register and sign in: argon2id hashing, database sessions, lockout after 5 failed logins, no user enumeration.
+- [x] Registration can be closed (`REGISTRATION_OPEN=false`); command-line password reset.
+- [x] Company setup for new users; Members page with owner and member roles.
+- [x] Every page and server action re-checks the session and company membership.
+
+## Invoicing
+- [x] Customers: create, edit, deactivate.
+- [x] Invoices go draft → issued → void, with gapless numbers (INV-0001…) assigned at issue.
+- [x] Issuing posts Dr Accounts Receivable / Cr revenue per line / Cr sales tax.
+- [x] Per-line tax, totals rounded half up to cents, print/PDF view.
+- [x] Invoice list with status filters (incl. unpaid / paid), search, balance column, and outstanding and overdue totals.
+- [x] Customer payments (PAY-0001…): apply one payment across several invoices, partial payments; posts Dr bank / Cr Accounts Receivable; void to correct.
+- [x] Customer credit: deposits and overpayments stay as credit, to apply to invoices later or refund (RFD-0001…).
+- [x] Credit notes (CN-0001…) go draft → issued → void: credit part or all of an invoice, return goods to stock at the cost they left at, or give standalone credit.
+- [x] Recurring invoices: weekly, monthly, quarterly or yearly schedules that create draft invoices to review.
+- [x] Invoices and credit notes as PDF, emailed over SMTP with the PDF attached and a log of every send.
+- [x] Paid / Partially paid status, balance due and payment and credit history on invoices; open balance and credit on customers.
+- [x] Dashboard check that Accounts Receivable matches unpaid invoices less customer credit.
+- [x] Invoice settings: receivable, sales tax and default deposit accounts.
+
+## Purchases
+- [x] Suppliers for every company (no inventory needed), with payment terms, open balance and aging.
+- [x] Supplier bills go draft → posted → void, with gapless numbers (BILL-0001…) assigned when posted; posting does Dr expense or asset per line / Dr Taxes Payable (reclaimed tax) / Cr Accounts Payable.
+- [x] Stock receipts on Accounts Payable become posted bills automatically, sharing the receipt's journal entry.
+- [x] Supplier payments (BP-0001…): pay several bills at once, partial payments, no overpayment; posts Dr Accounts Payable / Cr bank; void to correct.
+- [x] Paid / Partially paid / Overdue on bills; dashboard check that Accounts Payable matches unpaid bills.
+- [x] Bills settings: payable account and default "pay from" account.
+
+## Reports
+- [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
+- [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
+- [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
+- [x] Aged payables for any date, the same buckets, reconciled to Accounts Payable.
+- [x] Cash flow statement (indirect method) for any date range, tied to the change in the cash and bank accounts.
+- [x] CSV export of every report and list (Export CSV button on each page).
+
+## Banking
+- [x] Bank and cash accounts, each linked to one ledger account.
+- [x] Bank statement import from CSV: column mapping remembered per account, preview, duplicates skipped.
+- [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
+- [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
+
+## Optional modules
+- [x] Modules switched on per company, at setup or in Settings → Features (owners only).
+- [x] Products & Services catalog for every company, with an item picker on invoice lines.
+
+## Inventory (when switched on)
+- [x] Multiple locations and a supplier list.
+- [x] Perpetual inventory at weighted-average cost.
+- [x] Stock receipts (draft, post, void), transfers between locations, adjustments, opening stock and stock counts.
+- [x] Invoices block overselling, post cost of goods sold, and show the gross margin.
+- [x] The Inventory account is locked to manual journal entries.
+- [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
+
+## Not built yet
+- [ ] Multiple currencies (base currency only).
+- [ ] Bank feeds and other import formats (OFX, QIF); CSV import of anything but bank statements.

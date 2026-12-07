@@ -5,7 +5,7 @@
  * as that user, so every ledger, stock and payment rule applies and the audit
  * log names them.
  *
- *   npm run db:seed-demo -- dann@mail.com
+ *   npm run db:seed-demo -- you@example.com
  *
  * Stock bought on account becomes supplier bills (paid by supplier payments
  * on the 20th), and the utilities arrive as monthly bills.

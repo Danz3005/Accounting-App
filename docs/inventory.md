@@ -4,16 +4,40 @@ Inventory is an **optional module**. A company turns it on only if it buys and s
 
 This page explains how the module works, for users and for developers. The short rules for working on the code are in `CLAUDE.md`.
 
+[← Back to the README](../README.md) · [All guides](../README.md#guides)
+
+- [In short](#in-short)
 - [The model](#the-model)
 - [Turning it on and off](#turning-it-on-and-off)
 - [Items and locations](#items-and-locations)
 - [Stock documents](#stock-documents)
 - [Selling stock on invoices](#selling-stock-on-invoices)
+- [Returns on credit notes](#returns-on-credit-notes)
 - [Weighted-average costing](#weighted-average-costing)
 - [Reports and reconciliation](#reports-and-reconciliation)
 - [How correctness is enforced](#how-correctness-is-enforced)
 - [Code map](#code-map)
 - [Limits for now](#limits-for-now)
+
+## In short
+
+- **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
+- **Catalog (everyone).** Products & Services saves items with a default price, tax rate and revenue account. Picking one on an invoice line fills the line in.
+- **Inventory (when on).**
+  - Items marked "Track stock" are counted per **location**, at **weighted-average cost**.
+  - **Documents:**
+    - **Stock receipts:** drafts, then posting does Dr Inventory / Cr Payables or cash. A receipt on Payables becomes a bill.
+    - **Transfers:** quantity only, no journal entry.
+    - **Adjustments:** loss, damage, found stock.
+    - **Opening stock:** against equity, or "already in the ledger".
+    - **Stock count:** enter counted quantities, and the differences are posted.
+  - Each document gets a gapless number (RCV-, TRF-, ADJ-) and needs an open fiscal period.
+- **Selling stock.** Invoices pick a ship-from location. Issuing blocks if there isn't enough stock there, and posts **Dr COGS / Cr Inventory** at average cost in the same entry as the sale. Voiding puts the stock back at the cost it left at.
+- **Reconciled ledger.**
+  - The Inventory account is a control account: manual journal entries can't post to it, and document entries can only be undone by voiding or adjusting the document.
+  - The **Inventory valuation** report (any as-of date) compares stock value with the GL balance, and the dashboard flags any difference.
+  - Stock moves are an immutable ledger. Database triggers (`drizzle/0006_inventory_triggers.sql`) keep stock caches in step and refuse negative stock.
+- **Simplifications for now:** inventory and COGS accounts are company-wide settings (not per item); a receipt can be voided only while its stock is untouched.
 
 ## The model
 

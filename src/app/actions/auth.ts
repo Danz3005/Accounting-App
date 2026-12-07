@@ -39,8 +39,8 @@ export async function registerAction(_: ActionState, form: FormData): Promise<Ac
       email: String(form.get("email") ?? ""),
       password,
     });
-    // The first account on a fresh installation takes ownership of books
-    // that were set up before sign-in existed (e.g. by the seed script).
+    // The first account on an installation takes ownership of any books that
+    // exist with no members (created outside the app, e.g. by a script).
     if ((await countUsers(db)) === 1) {
       await runAs({ userId: user.id, email: user.email }, () => claimUnownedCompanies(db, user.id));
     }
