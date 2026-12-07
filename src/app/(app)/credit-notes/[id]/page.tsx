@@ -31,7 +31,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
     : [[], null];
   const hasUnused = issued && money(cn.unused).gt(0);
   const postedRefunds = cn.refunds.filter((r) => r.status === "posted");
-  const showTax = cn.lines.some((l) => !money(l.taxRate).isZero());
+  const showTax = cn.lines.some((l) => l.taxCode !== null || !money(l.taxRate).isZero());
   const source = `credit-note:${cn.id}`;
 
   return (
@@ -212,7 +212,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
                 {showTax && (
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                    {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                 )}
                 <td className="py-2.5 pl-3 text-right tabular-nums">

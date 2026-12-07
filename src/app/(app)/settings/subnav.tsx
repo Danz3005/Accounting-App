@@ -5,6 +5,7 @@ export function SettingsTabs({ current, isOwner }: { current: string; isOwner: b
   const links = [
     { href: "/settings/features", label: "Features" },
     { href: "/settings/currencies", label: "Currencies" },
+    { href: "/settings/tax-codes", label: "Tax codes" },
     ...(isOwner ? [{ href: "/settings/audit-log", label: "Audit log" }] : []),
   ];
   return (

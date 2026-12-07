@@ -10,6 +10,7 @@ import { formatMoney, money } from "@/lib/money";
 import { ItemForm } from "@/components/item-form";
 import { Amount, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { revenueAccountOptions } from "../form-data";
+import { taxCodeOptions } from "../../settings/tax-codes/options";
 
 export const metadata = { title: "Item" };
 
@@ -28,8 +29,9 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
   const id = parseId((await params).id);
   const item = await orNotFound(getItem(db, companyId, id));
   const showStock = inventory && item.trackStock;
-  const [revenueAccounts, byLocation, moves] = await Promise.all([
+  const [revenueAccounts, taxCodes, byLocation, moves] = await Promise.all([
     revenueAccountOptions(db, companyId),
+    taxCodeOptions(db, companyId),
     showStock ? itemStockByLocation(db, companyId, id) : Promise.resolve([]),
     showStock ? itemMovements(db, companyId, id) : Promise.resolve([]),
   ]);
@@ -43,6 +45,7 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
         <ItemForm
           itemId={item.id}
           revenueAccounts={revenueAccounts}
+          taxCodes={taxCodes}
           inventory={inventory}
           hasStock={hasStock}
           initial={{
@@ -51,7 +54,9 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
             description: item.description ?? "",
             unit: item.unit,
             salePrice: money(item.salePrice).toFixed(Math.max(2, money(item.salePrice).decimalPlaces())),
-            taxRate: money(item.taxRate).isZero() ? "" : formatQty(item.taxRate),
+            // A rate saved without a tax code stays as its own choice until a code is picked.
+            taxRate: !item.taxCodeId && !money(item.taxRate).isZero() ? item.taxRate : "",
+            taxCodeId: item.taxCodeId ? String(item.taxCodeId) : money(item.taxRate).isZero() ? "" : "rate",
             revenueAccountId: item.revenueAccountId ? String(item.revenueAccountId) : "",
             trackStock: item.trackStock,
             reorderLevel: item.reorderLevel ? formatQty(item.reorderLevel) : "",

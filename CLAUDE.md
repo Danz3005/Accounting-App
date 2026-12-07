@@ -67,6 +67,14 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Foreign stock receipts must be on AP; lines keep `base_amount` and stock is valued in base.
 - Triggers in `drizzle/0017_currency_triggers.sql` duplicate these rules (and recreate the banking triggers of 0015 to compare in the bank account's currency).
 
+## Sales tax (`src/lib/tax`)
+- Tax codes (`tax_codes`, owners only) are per company: `code` unique, `rate` in percent. The rate is fixed once the code has `tax_transactions`; codes are made inactive, never deleted. Posting is unchanged: one tax account (`companies.sales_tax_account_id`), no account per code.
+- Lines (invoice, credit note, bill, recurring, and `items` as a default) carry a nullable `tax_code_id` next to their own `tax_rate`. A line with a code takes the code's rate when saved (`applyTaxCodes`); issuing or posting refuses a draft whose rate no longer matches (`assertTaxCodeRates`). Inactive codes are refused on invoices and bills, allowed on credit notes and on drafts a schedule creates.
+- `tax_transactions` are immutable rows (like `stock_moves`), one per tax code and rate per document, in base currency, inserted in the same transaction as the journal entry and before the document's status update (`recordDocumentTax`). Invoices and bills are positive, credit notes negative. Net + tax of a document's rows = its `base_total` exactly (`convertLines`). A void adds mirror rows on the reversing entry, dated the void date (`reverseDocumentTax`); never update or delete rows.
+- Stock receipts and their bills carry no tax and no tax rows.
+- The tax report (`report.ts`) reads `tax_transactions` and must tie to the tax account: opening + net tax + other entries = closing (`reconciles`). Other entries are lines on the tax account whose entry has no tax rows.
+- Triggers in `drizzle/0019_tax_triggers.sql` duplicate these rules (they run after the other document triggers; don't add `FOLLOWS`). `docs/tax.md` explains the area; update it when tax behaviour changes.
+
 ## Reports (`src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`)
 - Reports read posted entries only. The year-end close is computed, never posted: fiscal years are calendar years, and the balance sheet shows earlier years' profit (retained earnings) and this year's (current year earnings) as computed equity lines. Don't add closing entries.
 - Aged receivables and payables are rebuilt as of a date (later voids, payments and credit applied later don't count; allocations carry `applied_date`) and must reconcile to the AR / AP balance on that date. Receivables are net of unused customer credit. Company-wide they are in base currency at booked values; for one customer or supplier they are in that party's currency.

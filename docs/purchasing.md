@@ -8,7 +8,7 @@ Suppliers, supplier bills and supplier payments.
 
 - **Suppliers** hold contact details and payment terms (days, default 30). They are available to every company; inventory isn't needed.
 - **Bills** record what a supplier charges. Drafts can be edited and deleted and post nothing. **Posting** assigns the next gapless number (BILL-0001, ...) and posts **Dr each line's account / Dr Taxes Payable (the tax) / Cr Accounts Payable**, dated on the bill date in an open period.
-  - Tax on bills is **reclaimed**: it is debited to the sales tax account, so Taxes Payable shows the net owed.
+  - Tax on bills is **reclaimed**: it is debited to the sales tax account, so Taxes Payable shows the net owed. Each line picks a tax code or No tax; see [Sales tax](tax.md).
   - Line accounts are active, postable expense, asset or liability accounts. Control accounts (stock comes through receipts), income, equity, Accounts Payable, Accounts Receivable and the tax account are refused.
   - The supplier's own invoice number is stored as the reference; the same reference twice for one supplier is refused.
   - The due date defaults to the bill date plus the supplier's terms.

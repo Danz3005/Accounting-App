@@ -127,6 +127,20 @@
       "when": 1796613635482,
       "tag": "0017_currency_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796637776505,
+      "tag": "0018_tax_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796637821906,
+      "tag": "0019_tax_triggers",
+      "breakpoints": true
     }
   ]
 }

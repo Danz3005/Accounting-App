@@ -138,7 +138,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                   <td className={`${tdRight} tabular-nums`}>{plain(l.quantity)}</td>
                   <td className={`${tdRight} tabular-nums`}>{formatMoney(plain(l.unitPrice, 2))}</td>
                   <td className={`${tdRight} tabular-nums text-slate-500`}>
-                    {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                   <td className={tdRight}>
                     <Amount currency={s.customer.currency} value={l.amount} />

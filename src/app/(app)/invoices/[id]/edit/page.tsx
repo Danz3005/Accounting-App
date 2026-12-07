@@ -43,6 +43,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId,
             revenueAccountId: l.revenueAccountId,
           })),
         }}

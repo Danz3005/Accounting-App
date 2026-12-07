@@ -108,7 +108,9 @@ function itemFromForm(form: FormData): ItemInput {
     description: text(form, "description"),
     unit: text(form, "unit"),
     salePrice: text(form, "salePrice"),
-    taxRate: text(form, "taxRate"),
+    // "rate" keeps a rate saved without a tax code; a code or "No tax" replaces it.
+    taxRate: text(form, "taxCodeId") === "rate" ? text(form, "taxRate") : "",
+    taxCodeId: Number(form.get("taxCodeId")) || null,
     revenueAccountId: id(form, "revenueAccountId"),
     trackStock: form.get("trackStock") === "on",
     reorderLevel: text(form, "reorderLevel"),
@@ -125,7 +127,7 @@ export async function createItemAction(_: ActionState, form: FormData): Promise<
   try {
     itemId = (await asMember(({ db, companyId }) => createItem(db, companyId, input))).id;
   } catch (err) {
-    return { ...fail(err), values: itemValues(input) };
+    return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
   revalidateBooks();
   redirect(`/items/${itemId}`);
@@ -138,7 +140,7 @@ export async function updateItemAction(itemId: number, _: ActionState, form: For
       updateItem(db, companyId, itemId, { ...input, isActive: form.get("isActive") === "on" }),
     );
   } catch (err) {
-    return { ...fail(err), values: itemValues(input) };
+    return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
   revalidateBooks();
   return { ok: true };

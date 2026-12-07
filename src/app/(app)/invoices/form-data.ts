@@ -6,10 +6,11 @@ import { listAccounts } from "@/lib/ledger";
 import { getInvoiceSettings, listCustomers } from "@/lib/invoicing";
 import type { CatalogItemOption } from "@/components/invoice-form";
 import { activeLocationOptions, stockItemOptions } from "../inventory/form-data";
+import { taxCodeOptions } from "../settings/tax-codes/options";
 
 /**
  * What the invoice form needs: active customers, income accounts, catalog
- * items, whether issuing is set up, with inventory on the locations and
+ * items, tax codes, whether issuing is set up, with inventory on the locations and
  * stock levels, and for companies with foreign currencies the rate table.
  */
 export async function invoiceFormData(ctx: {
@@ -20,7 +21,7 @@ export async function invoiceFormData(ctx: {
   foreignCurrencies: string[];
 }) {
   const { db, companyId, inventory } = ctx;
-  const [customers, accounts, settings, catalog, stocked, locations, fx] = await Promise.all([
+  const [customers, accounts, settings, catalog, stocked, locations, fx, taxCodes] = await Promise.all([
     listCustomers(db, companyId, { activeOnly: true }),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
@@ -28,6 +29,7 @@ export async function invoiceFormData(ctx: {
     inventory ? stockItemOptions(db, companyId) : Promise.resolve([]),
     inventory ? activeLocationOptions(db, companyId) : Promise.resolve([]),
     fxFormData(db, ctx),
+    taxCodeOptions(db, companyId),
   ]);
   const stockById = new Map(stocked.map((s) => [s.id, s.stock]));
   const items: CatalogItemOption[] = catalog.map((i) => ({
@@ -38,6 +40,7 @@ export async function invoiceFormData(ctx: {
     unit: i.unit,
     salePrice: i.salePrice,
     taxRate: i.taxRate,
+    taxCodeId: i.taxCodeId,
     revenueAccountId: i.revenueAccountId,
     // Stock only matters (and is only checked) with inventory on.
     stock: inventory && i.trackStock ? (stockById.get(i.id) ?? {}) : null,
@@ -47,6 +50,7 @@ export async function invoiceFormData(ctx: {
     revenueAccounts: accounts.filter((a) => a.type === "income").map(({ id, code, name }) => ({ id, code, name })),
     canIssue: settings.receivableAccountId !== null,
     items,
+    taxCodes,
     locations,
     fx,
   };

@@ -41,6 +41,7 @@ export default async function EditBillPage({ params }: PageProps<"/bills/[id]/ed
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId,
           })),
         }}
       />
