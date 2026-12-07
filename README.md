@@ -52,7 +52,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 |---|---|
 | `npm run dev` | Set up whatever is missing, start the app, open the browser. |
 | `npm test` | Run the tests (Vitest). They use their own database, `accounting_test`, rebuilt on every run, so your data is safe. |
-| `npm run typecheck` | Check TypeScript types. |
+| `npm run typecheck` | Check TypeScript types (regenerates the route types first, so it is right after pulling new pages). |
 | `npm run lint` | Run ESLint. |
 
 ### Database
