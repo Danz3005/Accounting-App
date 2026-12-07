@@ -6,6 +6,7 @@ import { recordSupplierPaymentAction } from "@/app/actions/purchasing";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
+import { BankRowNotice } from "@/components/bank-row-notice";
 import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
 export interface OpenBill {
@@ -40,6 +41,7 @@ export function SupplierPaymentForm({
   defaultPaidFromAccountId,
   preselectBillId,
   defaultDate,
+  fromBank = null,
 }: {
   suppliers: Option[];
   supplierId: number | null;
@@ -48,6 +50,8 @@ export function SupplierPaymentForm({
   defaultPaidFromAccountId: number | null;
   preselectBillId: number | null;
   defaultDate: string;
+  /** The bank statement row this payment is recorded from, if any. */
+  fromBank?: { statementLineId: number; date: string; amount: string; description: string } | null;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(recordSupplierPaymentAction, null);
@@ -93,7 +97,9 @@ export function SupplierPaymentForm({
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
+      {fromBank && <input type="hidden" name="statementLine" value={fromBank.statementLineId} />}
       <FormError state={state} />
+      {fromBank && <BankRowNotice row={fromBank} verb="paid" />}
 
       <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-3">
@@ -101,9 +107,13 @@ export function SupplierPaymentForm({
           <select
             id="pay-supplier"
             value={supplierId ?? ""}
-            onChange={(e) =>
-              router.replace(e.target.value ? `/supplier-payments/new?supplier=${e.target.value}` : "/supplier-payments/new")
-            }
+            onChange={(e) => {
+              const query = new URLSearchParams({
+                ...(e.target.value ? { supplier: e.target.value } : {}),
+                ...(fromBank ? { statementLine: String(fromBank.statementLineId) } : {}),
+              }).toString();
+              router.replace(`/supplier-payments/new${query ? `?${query}` : ""}`);
+            }}
             className={input}
           >
             <option value="">Select supplier…</option>

@@ -1,6 +1,9 @@
 import type { Executor } from "@/db";
 import { listCustomers } from "@/lib/invoicing/customers";
 import { listItems } from "@/lib/catalog/items";
+import { getBankAccount } from "@/lib/banking/accounts";
+import { reconciliationReport } from "@/lib/banking/reconcile";
+import { listStatementLines } from "@/lib/banking/statement";
 import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
 import { isIsoDate, todayIso } from "@/lib/dates";
 import { money } from "@/lib/money";
@@ -15,6 +18,7 @@ import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import {
   ACCOUNT_TYPE_LABELS,
   balanceSheet,
+  cashFlow,
   generalLedger,
   listJournalLines,
   profitAndLoss,
@@ -150,6 +154,102 @@ const EXPORTS: Record<string, Exporter> = {
         ["Equity", "", "", "Total equity", csvMoney(bs.totalEquity)],
         ["", "", "", "Total liabilities and equity", csvMoney(bs.totalLiabilitiesAndEquity)],
       ],
+    };
+  },
+
+  "cash-flow": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const compare = params.get("compare") === "1";
+    const cf = await cashFlow(db, companyId, { from, to, compare });
+    const row = (section: string, code: string, text: string, r: { amount: string; compare: string | null }): CsvValue[] => [
+      section,
+      code,
+      text,
+      csvMoney(r.amount),
+      ...(compare ? [csvMoney(r.compare)] : []),
+    ];
+    const sectionOf = (s: typeof cf.operating): CsvValue[][] => [
+      ...s.lines.map((l) => row(s.title, l.code, l.label, l)),
+      row(s.title, "", `Net cash from ${s.title.toLowerCase()}`, { amount: s.total, compare: s.compareTotal }),
+    ];
+    return {
+      name: `cash-flow-${from}-to-${to}`,
+      headers: [
+        "Section",
+        "Code",
+        "Line",
+        `${from} to ${to}`,
+        ...(cf.compare ? [`${cf.compare.from} to ${cf.compare.to}`] : []),
+      ],
+      rows: [
+        row(cf.operating.title, "", "Net profit", cf.netProfit),
+        ...sectionOf(cf.operating),
+        ...sectionOf(cf.investing),
+        ...sectionOf(cf.financing),
+        row("", "", "Net change in cash", cf.netChange),
+        row("", "", "Cash at the start", cf.openingCash),
+        row("", "", "Cash at the end", cf.closingCash),
+      ],
+    };
+  },
+
+  // The reconciliation report of one statement: ?reconciliation=<id>.
+  "bank-reconciliation": async ({ db, companyId, params }) => {
+    const id = Number(params.get("reconciliation"));
+    if (!Number.isSafeInteger(id) || id <= 0) throw new ExportNotFound();
+    const r = await reconciliationReport(db, companyId, id);
+    const rec = r.reconciliation;
+    const line = (section: string, l: (typeof r.outstandingDeposits)[number]): CsvValue[] => [
+      section,
+      l.entryDate,
+      l.entryNumber,
+      l.description,
+      l.reference ?? "",
+      side(l.moneyIn),
+      side(l.moneyOut),
+    ];
+    const total = (text: string, value: string): CsvValue[] => ["", "", "", text, "", csvMoney(value), ""];
+    return {
+      name: `bank-reconciliation-${rec.accountCode}-${rec.statementDate}`,
+      headers: ["Section", "Date", "Entry", "Description", "Reference", "Money in", "Money out"],
+      rows: [
+        total(`Balance on the statement of ${rec.accountCode} ${rec.accountName}, ${rec.statementDate}`, r.statementBalance),
+        ...r.outstandingDeposits.map((l) => line("Deposits not yet on the statement", l)),
+        total("Add: deposits not yet on the statement", r.depositsTotal),
+        ...r.outstandingPayments.map((l) => line("Payments not yet on the statement", l)),
+        total("Less: payments not yet on the statement", r.paymentsTotal),
+        total("Balance the books should show", r.adjustedBalance),
+        total(`Balance in the books on ${rec.statementDate}`, r.ledgerBalance),
+      ],
+    };
+  },
+
+  // Imported statement rows of one bank account and what each is matched to: ?account=<bank account id>.
+  "bank-statement": async ({ db, companyId, params }) => {
+    const id = Number(params.get("account"));
+    if (!Number.isSafeInteger(id) || id <= 0) throw new ExportNotFound();
+    const bank = await getBankAccount(db, companyId, id);
+    const lines = await listStatementLines(db, companyId, id, { filter: "all", limit: 100_000 });
+    return {
+      name: `bank-statement-${bank.code}`,
+      headers: ["Date", "Description", "Reference", "Money in", "Money out", "Status", "Entry", "Entry date", "Entry description"],
+      rows: lines.map((l) => {
+        const amount = money(l.amount);
+        return [
+          l.date,
+          l.description,
+          l.reference ?? "",
+          amount.gt(0) ? csvMoney(l.amount) : "",
+          amount.lt(0) ? csvMoney(amount.neg()) : "",
+          l.match ? (l.match.locked ? "Reconciled" : l.match.voided ? "Matched entry voided" : "Matched") : l.ignored ? "Ignored" : "To review",
+          l.match?.entryNumber ?? "",
+          l.match?.entryDate ?? "",
+          l.match?.description ?? "",
+        ];
+      }),
     };
   },
 

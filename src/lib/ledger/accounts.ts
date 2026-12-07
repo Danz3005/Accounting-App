@@ -1,8 +1,16 @@
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
-import { ACCOUNT_TYPES, accounts, journalLines, type Account, type AccountType } from "@/db/schema";
+import {
+  ACCOUNT_TYPES,
+  CASH_FLOW_CATEGORIES,
+  accounts,
+  journalLines,
+  type Account,
+  type AccountType,
+} from "@/db/schema";
 import { writeAudit } from "./audit";
+import { defaultCashFlowCategory, hasCashFlowCategory } from "./cash-flow-category";
 import { LedgerError, translateDbError } from "./errors";
 
 /** Assets and expenses grow with debits; the rest grow with credits. */
@@ -29,6 +37,8 @@ const accountInput = z.object({
   type: z.enum(ACCOUNT_TYPES),
   parentId: z.number().int().positive().nullable().optional(),
   isPostable: z.boolean().default(true),
+  /** Balance sheet accounts only; left out, it is chosen from the type and name. */
+  cashFlowCategory: z.enum(CASH_FLOW_CATEGORIES).nullable().optional(),
   description: z.string().trim().max(500).nullable().optional(),
 });
 export type AccountInput = z.input<typeof accountInput>;
@@ -70,10 +80,19 @@ async function checkParent(db: Executor, companyId: number, type: AccountType, p
 export async function createAccount(db: Executor, companyId: number, input: AccountInput): Promise<Account> {
   const data = accountInput.parse(input);
   if (data.parentId) await checkParent(db, companyId, data.type, data.parentId);
+  const cashFlowCategory = hasCashFlowCategory(data.type)
+    ? (data.cashFlowCategory ?? defaultCashFlowCategory(data.type, data.name))
+    : null;
   try {
     const [{ id }] = await db
       .insert(accounts)
-      .values({ ...data, companyId, parentId: data.parentId ?? null, description: data.description || null })
+      .values({
+        ...data,
+        companyId,
+        parentId: data.parentId ?? null,
+        cashFlowCategory,
+        description: data.description || null,
+      })
       .$returningId();
     await writeAudit(db, { companyId, entityType: "account", entityId: id, action: "create", details: data });
     return getAccount(db, companyId, id);
@@ -86,11 +105,14 @@ const accountUpdate = z.object({
   name: z.string().trim().min(1, "Name is required").max(200).optional(),
   description: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
+  cashFlowCategory: z.enum(CASH_FLOW_CATEGORIES).optional(),
 });
 
 /**
- * Only descriptive fields and the active flag can change. Code, type and
- * postability are fixed once created, so history keeps its meaning.
+ * Only descriptive fields, the active flag and the cash flow category can
+ * change. Code, type and postability are fixed once created, so history
+ * keeps its meaning. (The category only decides where the cash flow
+ * statement shows the account; no posted figure changes.)
  */
 export async function updateAccount(
   db: Executor,
@@ -100,6 +122,9 @@ export async function updateAccount(
 ): Promise<Account> {
   const data = accountUpdate.parse(input);
   const before = await getAccount(db, companyId, id);
+  if (data.cashFlowCategory && !hasCashFlowCategory(before.type)) {
+    throw new LedgerError("VALIDATION", "Only asset, liability and equity accounts have a cash flow category.");
+  }
   await db
     .update(accounts)
     .set({ ...data, description: data.description === undefined ? undefined : data.description || null })
@@ -109,7 +134,10 @@ export async function updateAccount(
     entityType: "account",
     entityId: id,
     action: data.isActive === false && before.isActive ? "deactivate" : "update",
-    details: { before: { name: before.name, isActive: before.isActive }, after: data },
+    details: {
+      before: { name: before.name, isActive: before.isActive, cashFlowCategory: before.cashFlowCategory },
+      after: data,
+    },
   });
   return getAccount(db, companyId, id);
 }

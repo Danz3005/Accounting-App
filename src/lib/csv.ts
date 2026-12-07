@@ -36,3 +36,74 @@ export function csvQty(value: string | Decimal | null | undefined): string {
   if (value === null || value === undefined) return "";
   return new Decimal(value).toFixed();
 }
+
+// ---------------------------------------------------------------------------
+// Reading CSV (bank statements). Pure, so the browser preview and the server
+// import read a file the same way.
+// ---------------------------------------------------------------------------
+
+export type CsvDelimiter = "," | ";" | "\t";
+
+/** The separator that splits the first line into the most columns (quotes respected). */
+export function detectDelimiter(text: string): CsvDelimiter {
+  const counts: Record<CsvDelimiter, number> = { ",": 0, ";": 0, "\t": 0 };
+  let quoted = false;
+  for (const ch of text.replace(/^\uFEFF/, "")) {
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && (ch === "\n" || ch === "\r")) {
+      if (counts[","] + counts[";"] + counts["\t"] > 0) break; // skip leading blank lines
+    } else if (!quoted && (ch === "," || ch === ";" || ch === "\t")) counts[ch]++;
+  }
+  if (counts[";"] > counts[","] && counts[";"] >= counts["\t"]) return ";";
+  if (counts["\t"] > counts[","]) return "\t";
+  return ",";
+}
+
+/**
+ * Splits CSV text into rows of cells: RFC 4180 quoting ("" inside quotes,
+ * line breaks inside quotes), CRLF / LF / CR line ends, an optional
+ * byte-order mark. Cells are returned as written (not trimmed); blank lines
+ * come back as a row with one empty cell, so row numbers match the file.
+ */
+export function parseCsv(text: string, opts: { delimiter?: CsvDelimiter } = {}): string[][] {
+  const src = text.replace(/^\uFEFF/, "");
+  const delimiter = opts.delimiter ?? detectDelimiter(src);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  let i = 0;
+  const endRow = () => {
+    row.push(cell);
+    rows.push(row);
+    row = [];
+    cell = "";
+  };
+  while (i < src.length) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          cell += '"';
+          i += 2;
+          continue;
+        }
+        quoted = false;
+      } else cell += ch;
+      i++;
+      continue;
+    }
+    if (ch === '"' && cell === "") quoted = true;
+    else if (ch === delimiter) {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      endRow();
+    } else cell += ch;
+    i++;
+  }
+  // The last line, unless the file ended with a line break.
+  if (cell !== "" || row.length > 0) endRow();
+  return rows;
+}

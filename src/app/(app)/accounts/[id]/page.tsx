@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { ACCOUNT_TYPE_LABELS, generalLedger, getAccount, listAccounts } from "@/lib/ledger";
+import {
+  ACCOUNT_TYPE_LABELS,
+  CASH_FLOW_LABELS,
+  generalLedger,
+  getAccount,
+  hasCashFlowCategory,
+  listAccounts,
+} from "@/lib/ledger";
+import { listBankAccounts } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
@@ -17,6 +25,11 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
 
   const account = await orNotFound(getAccount(db, companyId, id));
   const gl = account.isPostable ? await generalLedger(db, companyId, id, { from, to }) : null;
+  const bankAccount = (await listBankAccounts(db, companyId)).find((b) => b.accountId === account.id) ?? null;
+  // Bank accounts are the cash itself; header accounts carry no balances.
+  const cashFlowCategory =
+    account.isPostable && !bankAccount && hasCashFlowCategory(account.type) ? account.cashFlowCategory : null;
+  const cashFlowNote = bankAccount ? "Cash" : cashFlowCategory ? `${CASH_FLOW_LABELS[cashFlowCategory]} cash flow` : null;
   const childAccounts = account.isPostable
     ? []
     : (await listAccounts(db, companyId)).filter((a) => a.parentId === account.id);
@@ -32,7 +45,9 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             {!account.isActive && <Badge tone="red">Inactive</Badge>}
           </span>
         }
-        subtitle={`${ACCOUNT_TYPE_LABELS[account.type]} account${account.description ? ` · ${account.description}` : ""}`}
+        subtitle={`${ACCOUNT_TYPE_LABELS[account.type]} account${cashFlowNote ? ` · ${cashFlowNote}` : ""}${
+          account.description ? ` · ${account.description}` : ""
+        }`}
         actions={
           <>
             {account.isPostable && (
@@ -43,6 +58,11 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                   ...(to ? { to } : {}),
                 })}`}
               />
+            )}
+            {bankAccount && (
+              <Link href={`/banking/${bankAccount.id}`} className={btn.secondary}>
+                Bank account
+              </Link>
             )}
             {account.isActive ? (
               <ActionButton
@@ -178,7 +198,12 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
 
       <Card className="mt-6 p-4">
         <h2 className="mb-3 text-sm font-semibold">Edit details</h2>
-        <EditAccountForm accountId={account.id} name={account.name} description={account.description ?? ""} />
+        <EditAccountForm
+          accountId={account.id}
+          name={account.name}
+          description={account.description ?? ""}
+          cashFlowCategory={cashFlowCategory}
+        />
       </Card>
     </>
   );

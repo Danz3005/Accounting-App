@@ -48,7 +48,14 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
 - [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
 - [x] Aged payables for any date, the same buckets, reconciled to Accounts Payable.
+- [x] Cash flow statement (indirect method) for any date range, tied to the change in the cash and bank accounts.
 - [x] CSV export of every report and list (Export CSV button on each page).
+
+### Banking
+- [x] Bank and cash accounts, each linked to one ledger account.
+- [x] Bank statement import from CSV: column mapping remembered per account, preview, duplicates skipped.
+- [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
+- [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
 
 ### Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only).
@@ -63,10 +70,8 @@ Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ### Not built yet
-- [ ] Cash flow statement.
-- [ ] Bank accounts and bank reconciliation.
 - [ ] Multiple currencies (base currency only).
-- [ ] CSV import.
+- [ ] Bank feeds and other import formats (OFX, QIF); CSV import of anything but bank statements.
 
 ## Getting started
 
@@ -92,6 +97,7 @@ Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` 
 | `npm run db:generate` | New migration from changes in `src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations to `DB_NAME` |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company (run it daily from cron; an optional date argument replaces today) |
+| `npm run db:seed-demo -- <email>` | About six months of demo activity for that user's company in the dev DB, including a reconciled bank statement and one in progress (inventory must be on) |
 | `npm run db:seed-e2e` | Demo user and company in the test DB, for the `web-e2e` dev server on port 3001 (credentials in `scripts/seed-e2e.ts`) |
 | `npm run user:reset-password` | Set a user's password from the terminal |
 | `npm run db:down` | Stop the database container (data is kept in the `ledger_dbdata` volume) |
@@ -120,6 +126,13 @@ Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` 
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
   - Each customer's page shows their own aging.
 - **Aged payables** works the same way for suppliers: rebuilt as of the date, checked against Accounts Payable, and shown per supplier on their page.
+- **Cash flow** (Reports → Cash Flow) explains the change in cash over any date range, by the indirect method.
+  - **Cash** is every account registered under Banking → Bank Accounts.
+  - **Operating:** net profit (the same figure as the P&L), then one line per operating account whose balance changed ("Increase in Accounts Receivable"). **Investing** and **Financing:** one line per account. Amounts in brackets reduce cash.
+  - Each asset, liability and equity account has a **cash flow category** (operating, investing or financing), set on the account's page. Defaults: equipment and other fixed assets are investing, loans and equity are financing, the rest operating. Accumulated Depreciation is operating, so depreciation is added back to profit.
+  - **It always ties:** the net change equals the change in the cash and bank accounts, and the page shows the check.
+  - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
+  - **Compare** adds the previous period, as on the P&L.
 - **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.
@@ -204,6 +217,31 @@ Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` 
 - **Settings** (Bills → Settings): the payable account and the default "pay from" account. The payable account can't change while bills are unpaid.
 - Database triggers (`drizzle/0011_purchasing_triggers.sql`) enforce the same rules, even for raw SQL.
 
+## Banking
+
+Banking checks the books against the bank. Nothing here changes the ledger by itself: reconciling posts nothing, and imported statement rows are the bank's side of the story, never ledger data.
+
+- **Bank accounts** (Banking → Bank Accounts) are cash and bank accounts, each linked to one ledger account: an active, postable asset that is not Accounts Receivable or a control account. New companies get 1010 Cash on Hand and 1020 Bank Account. The ledger account can't be changed; an account with history is deactivated, not removed.
+- **Import a statement** (Import statement on a bank account): choose the CSV from your online banking, say which column is which, check the preview, import.
+  - Comma, semicolon or tab separated; dates as DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD or DD MMM YYYY; one signed amount column or separate money in / money out columns; decimal point or comma. Currency symbols, thousands separators, bracketed negatives and CR / DR are read.
+  - The mapping is remembered for the account.
+  - **Duplicates are skipped:** a row with the same date, amount, description and reference as one already imported is left out, so overlapping files are fine. Two identical rows in one file both import.
+  - One row that can't be read stops the whole import. Up to 1 MB and 5,000 rows per file.
+- **Match the rows.** Each row is matched to one entry in the books of the same amount and direction on that account.
+  - **Suggestions:** an unmatched entry of the same amount dated from 7 days before to 3 days after the row. If several fit, the one whose number or reference the bank quotes wins; otherwise you choose. Accept them one by one or all at once; nothing is matched silently.
+  - **Not in the books yet?** *Add it to the books* posts a one-line entry on the row's date (Dr the account you pick / Cr bank for money out, the other way round for money in): bank fees, interest, drawings, or a transfer to another bank account. *Receive payment* and *Pay supplier* open the normal payment forms with the date, amount and account filled in, and match the row when you save, so receivables and payables only ever move through payments.
+  - A row can be **ignored** (the bank listed it twice, for example).
+  - One row matches one entry. A single deposit covering several payments is reconciled by ticking those entries by hand.
+- **Reconcile** (Reconcile on a bank account), one statement at a time.
+  - Enter the statement's end date and closing balance. The opening balance is the last reconciliation's closing balance (zero the first time); it isn't typed.
+  - Tick every entry the statement shows. *Tick matched to the statement* ticks the entries matched to imported rows; it also works with no import at all, ticking by hand.
+  - **Finish** is allowed only when opening balance + ticked money in − ticked money out equals the closing balance, to the cent. After that the reconciliation and its ticks are locked. An entry is cleared once, ever.
+  - Only the **latest** reconciliation of an account can be reopened, by an owner. One in progress can be discarded.
+  - **Voids:** a voided payment's reversing entry is its own line. If the original never cleared, the two cancel and are ticked together; if it already cleared, the reversal stays outstanding until the bank shows it.
+- **Reconciliation report** (a finished reconciliation, also as CSV): statement balance + deposits not yet on the statement − payments not yet on it = the balance in the books on that date. It is rebuilt as of the statement, so later reconciliations don't change an old report.
+- Journal entries show **Reconciled** on cleared bank lines, and the dashboard says when statement rows are waiting for review.
+- Database triggers (`drizzle/0015_banking_triggers.sql`) enforce the same rules, even for raw SQL.
+
 ## Products, services and inventory (optional)
 
 - **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
@@ -238,17 +276,18 @@ Email is optional. `.env.example` points SMTP at Mailpit, which `npm run db:up` 
 
 ```
 src/db/schema.ts          tables
-drizzle/                  migrations (0001, 0004, 0006, 0008, 0011, 0013 = triggers, hand-written)
-src/lib/ledger/           ledger service: accounts, periods, entries, reports, statements (P&L, balance sheet), audit log
+drizzle/                  migrations (0001, 0004, 0006, 0008, 0011, 0013, 0015 = triggers, hand-written)
+src/lib/ledger/           ledger service: accounts, periods, entries, reports, statements (P&L, balance sheet), cash flow, audit log
 src/lib/invoicing/        customers, invoices, payments, credit notes, credits (apply, refund), recurring, pdf, email, aging
+src/lib/banking/          bank accounts, statement import (mapping, duplicates), matching, quick entry, reconciliation
 src/lib/mail.ts           SMTP transport (nodemailer)
 src/lib/catalog/          products & services
 src/lib/inventory/        module switch, locations, suppliers, receipts, adjustments, transfers, reports
 src/lib/features.ts       per-company optional modules
 src/lib/auth/             users, passwords, sessions, memberships
-src/lib/money.ts          exact decimal helpers;  src/lib/csv.ts + exports.ts  CSV export (route: src/app/(app)/export/[report])
+src/lib/money.ts          exact decimal helpers;  src/lib/csv.ts + exports.ts  CSV reading and export (route: src/app/(app)/export/[report])
 docs/                     guides (inventory.md)
 src/app/(app)/            signed-in pages;  src/app/(auth)/  login + register
-src/app/actions/          server actions (ledger.ts, invoicing.ts, credits.ts, purchasing.ts, inventory.ts, auth.ts; member.ts = asMember)
+src/app/actions/          server actions (ledger.ts, invoicing.ts, credits.ts, purchasing.ts, banking.ts, inventory.ts, auth.ts; member.ts = asMember)
 tests/                    service tests + raw-SQL database guard tests
 ```

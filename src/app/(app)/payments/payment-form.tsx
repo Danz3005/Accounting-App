@@ -7,6 +7,7 @@ import { recordPaymentAction } from "@/app/actions/invoicing";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
+import { BankRowNotice } from "@/components/bank-row-notice";
 import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
 export interface OpenInvoice {
@@ -41,6 +42,7 @@ export function PaymentForm({
   preselectInvoiceId,
   defaultDate,
   existingCredit = "0",
+  fromBank = null,
 }: {
   customers: Option[];
   customerId: number | null;
@@ -51,6 +53,8 @@ export function PaymentForm({
   defaultDate: string;
   /** The customer's unused credit already on file. */
   existingCredit?: string;
+  /** The bank statement row this payment is recorded from, if any. */
+  fromBank?: { statementLineId: number; date: string; amount: string; description: string } | null;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(recordPaymentAction, null);
@@ -60,7 +64,7 @@ export function PaymentForm({
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   // Blank means "the total applied"; more than that is kept as customer credit.
-  const [received, setReceived] = useState("");
+  const [received, setReceived] = useState(fromBank?.amount ?? "");
   const [applied, setApplied] = useState<Record<number, string>>(() => {
     const pre = invoices.find((i) => i.id === preselectInvoiceId);
     return pre ? { [pre.id]: cents(pre.balance) } : {};
@@ -104,7 +108,9 @@ export function PaymentForm({
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
+      {fromBank && <input type="hidden" name="statementLine" value={fromBank.statementLineId} />}
       <FormError state={state} />
+      {fromBank && <BankRowNotice row={fromBank} verb="received" />}
 
       <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-3">
@@ -112,7 +118,13 @@ export function PaymentForm({
           <select
             id="pay-customer"
             value={customerId ?? ""}
-            onChange={(e) => router.replace(e.target.value ? `/payments/new?customer=${e.target.value}` : "/payments/new")}
+            onChange={(e) => {
+              const query = new URLSearchParams({
+                ...(e.target.value ? { customer: e.target.value } : {}),
+                ...(fromBank ? { statementLine: String(fromBank.statementLineId) } : {}),
+              }).toString();
+              router.replace(`/payments/new${query ? `?${query}` : ""}`);
+            }}
             className={input}
           >
             <option value="">Select customer…</option>

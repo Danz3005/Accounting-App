@@ -17,6 +17,7 @@ import {
   type SupplierInput,
   type SupplierPaymentInput,
 } from "@/lib/purchasing";
+import { matchToStatementRow } from "@/lib/banking";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -153,14 +154,21 @@ export async function updatePurchaseSettingsAction(_: ActionState, form: FormDat
 
 export async function recordSupplierPaymentAction(_: ActionState, form: FormData): Promise<ActionState> {
   let paymentId: number;
+  let backTo: string | null;
   try {
     const input = JSON.parse(text(form, "payload") || "{}") as SupplierPaymentInput;
-    paymentId = (await asMember(({ db, companyId }) => recordSupplierPayment(db, companyId, input))).id;
+    const statementLine = Number(form.get("statementLine")) || null;
+    ({ paymentId, backTo } = await asMember(async ({ db, companyId }) => {
+      const payment = await recordSupplierPayment(db, companyId, input);
+      // Recorded from a bank statement row: match the row to the payment's bank line.
+      const backTo = statementLine ? await matchToStatementRow(db, companyId, statementLine, payment.journalEntryId) : null;
+      return { paymentId: payment.id, backTo };
+    }));
   } catch (err) {
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/supplier-payments/${paymentId}`);
+  redirect(backTo ?? `/supplier-payments/${paymentId}`);
 }
 
 export async function voidSupplierPaymentAction(paymentId: number, _: ActionState, form: FormData): Promise<ActionState> {

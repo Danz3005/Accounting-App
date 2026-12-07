@@ -4,18 +4,19 @@ import { getEntry } from "@/lib/ledger";
 import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findRefundForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
 import { findBillForEntry, findSupplierPaymentForEntry } from "@/lib/purchasing";
+import { clearedLines } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 import { ReverseForm } from "./reverse-form";
 
 export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
   const { db, companyId } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, cleared] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
@@ -23,6 +24,11 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
     findSupplierPaymentForEntry(db, companyId, id),
     findCreditNoteForEntry(db, companyId, id),
     findRefundForEntry(db, companyId, id),
+    clearedLines(
+      db,
+      companyId,
+      e.lines.map((l) => l.id),
+    ),
   ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
@@ -196,7 +202,17 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
                     <span className={Number(l.credit) > 0 ? "pl-6" : ""}>{l.accountName}</span>
                   </Link>
                 </td>
-                <td className={`${td} text-slate-500`}>{l.memo}</td>
+                <td className={`${td} text-slate-500`}>
+                  {l.memo}
+                  {cleared.has(l.id) && (
+                    <Link
+                      href={`/banking/${cleared.get(l.id)!.bankAccountId}/reconcile/${cleared.get(l.id)!.reconciliationId}`}
+                      className={l.memo ? "ml-2" : ""}
+                    >
+                      <Badge tone="green">Reconciled {formatDate(cleared.get(l.id)!.statementDate)}</Badge>
+                    </Link>
+                  )}
+                </td>
                 <td className={tdRight}>
                   <Amount value={l.debit} blankZero />
                 </td>

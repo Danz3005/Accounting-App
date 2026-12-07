@@ -17,6 +17,7 @@ import {
   type InvoiceInput,
   type PaymentInput,
 } from "@/lib/invoicing";
+import { matchToStatementRow } from "@/lib/banking";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -148,15 +149,22 @@ export async function updateInvoiceSettingsAction(_: ActionState, form: FormData
 
 export async function recordPaymentAction(_: ActionState, form: FormData): Promise<ActionState> {
   let paymentId: number;
+  let backTo: string | null;
   try {
     const input = JSON.parse(text(form, "payload") || "{}") as PaymentInput;
-    paymentId = (await asMember(({ db, companyId }) => recordPayment(db, companyId, input))).id;
+    const statementLine = Number(form.get("statementLine")) || null;
+    ({ paymentId, backTo } = await asMember(async ({ db, companyId }) => {
+      const payment = await recordPayment(db, companyId, input);
+      // Recorded from a bank statement row: match the row to the payment's bank line.
+      const backTo = statementLine ? await matchToStatementRow(db, companyId, statementLine, payment.journalEntryId) : null;
+      return { paymentId: payment.id, backTo };
+    }));
   } catch (err) {
     if (err instanceof SyntaxError) return { error: "The form could not be read. Please try again." };
     return toState(err);
   }
   revalidateBooks();
-  redirect(`/payments/${paymentId}`);
+  redirect(backTo ?? `/payments/${paymentId}`);
 }
 
 export async function voidPaymentAction(paymentId: number, _: ActionState, form: FormData): Promise<ActionState> {

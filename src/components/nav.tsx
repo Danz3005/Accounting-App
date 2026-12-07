@@ -31,6 +31,10 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     ],
   },
   {
+    title: "Banking",
+    links: [{ href: "/banking", label: "Bank Accounts" }],
+  },
+  {
     title: "Products",
     links: [
       { href: "/items", label: "Products & Services" },
@@ -50,6 +54,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     links: [
       { href: "/reports/profit-and-loss", label: "Profit & Loss" },
       { href: "/reports/balance-sheet", label: "Balance Sheet" },
+      { href: "/reports/cash-flow", label: "Cash Flow" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
       { href: "/reports/aged-payables", label: "Aged Payables" },
       { href: "/reports/trial-balance", label: "Trial Balance" },

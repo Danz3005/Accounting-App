@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getInvoiceSettings } from "@/lib/invoicing";
+import { bankPrefill } from "@/lib/banking";
 import { listAccounts } from "@/lib/ledger";
 import { getPurchaseSettings, listSuppliers, openBills } from "@/lib/purchasing";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -12,24 +13,29 @@ export const metadata = { title: "Pay supplier" };
 export default async function NewSupplierPaymentPage({ searchParams }: PageProps<"/supplier-payments/new">) {
   const { db, companyId } = await ledgerContext();
   const sp = await searchParams;
-  const [suppliers, accounts, settings, invoice] = await Promise.all([
+  const [suppliers, accounts, settings, invoice, fromBank] = await Promise.all([
     listSuppliers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getPurchaseSettings(db, companyId),
     getInvoiceSettings(db, companyId),
+    bankPrefill(db, companyId, sp.statementLine, "out"),
   ]);
   const requested = Number(sp.supplier);
   const supplier = suppliers.find((s) => s.id === requested) ?? null;
   const open = supplier ? await openBills(db, companyId, supplier.id) : [];
   const paidFrom = accounts.filter((a) => a.type === "asset" && !a.isControl && a.id !== invoice.receivableAccountId);
-  const defaultPaidFrom = paidFrom.some((a) => a.id === settings.defaultPaymentAccountId)
-    ? settings.defaultPaymentAccountId
-    : null;
+  // Opened from a bank statement row: the money left that bank account.
+  const preferred = fromBank?.accountId ?? settings.defaultPaymentAccountId;
+  const defaultPaidFrom = paidFrom.some((a) => a.id === preferred) ? preferred : null;
 
   return (
     <>
       <PageHeader
-        back={{ href: "/supplier-payments", label: "Supplier payments" }}
+        back={
+          fromBank
+            ? { href: `/banking/${fromBank.bankAccountId}`, label: "Bank statement" }
+            : { href: "/supplier-payments", label: "Supplier payments" }
+        }
         title="Pay supplier"
         subtitle="Money paid to a supplier. Apply it to one or more of their bills."
       />
@@ -58,7 +64,8 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
           paidFromAccounts={paidFrom.map(({ id, code, name }) => ({ id, code, name }))}
           defaultPaidFromAccountId={defaultPaidFrom}
           preselectBillId={Number(sp.bill) || null}
-          defaultDate={todayIso()}
+          defaultDate={fromBank?.date ?? todayIso()}
+          fromBank={fromBank}
         />
       )}
     </>

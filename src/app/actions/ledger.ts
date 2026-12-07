@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { ACCOUNT_TYPES } from "@/db/schema";
+import { ACCOUNT_TYPES, type CashFlowCategory } from "@/db/schema";
 import { getDb } from "@/db";
 import {
   closePeriod,
@@ -158,6 +158,10 @@ export async function updateAccountAction(accountId: number, _: ActionState, for
       updateAccount(db, companyId, accountId, {
         name: String(form.get("name") ?? ""),
         description: String(form.get("description") ?? "") || null,
+        // Only sent for balance sheet accounts; the service validates the value.
+        ...(form.has("cashFlowCategory")
+          ? { cashFlowCategory: String(form.get("cashFlowCategory")) as CashFlowCategory }
+          : {}),
       }),
     );
   } catch (err) {

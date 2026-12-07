@@ -46,6 +46,9 @@ export const AUDIT_ENTITY_TYPES = [
   "stock_receipt",
   "stock_adjustment",
   "stock_transfer",
+  "bank_account",
+  "bank_reconciliation",
+  "bank_statement_import",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -68,6 +71,9 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   stock_receipt: "Stock receipt",
   stock_adjustment: "Stock adjustment",
   stock_transfer: "Stock transfer",
+  bank_account: "Bank account",
+  bank_reconciliation: "Bank reconciliation",
+  bank_statement_import: "Statement import",
 };
 
 export async function writeAudit(
@@ -131,6 +137,8 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return `/inventory/adjustments/${entityId}`;
     case "stock_transfer":
       return `/inventory/transfers/${entityId}`;
+    case "bank_account":
+      return `/banking/${entityId}`;
     default:
       return null;
   }

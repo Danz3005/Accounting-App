@@ -2,13 +2,26 @@
 
 import { useActionState } from "react";
 import { updateAccountAction } from "@/app/actions/ledger";
-import { FormError } from "@/components/action-form";
+import { FormError, submitWithoutReset } from "@/components/action-form";
 import { btn, input, label } from "@/components/ui";
+import { CASH_FLOW_CATEGORIES, type CashFlowCategory } from "@/db/schema";
+import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
 
-export function EditAccountForm({ accountId, name, description }: { accountId: number; name: string; description: string }) {
+export function EditAccountForm({
+  accountId,
+  name,
+  description,
+  cashFlowCategory,
+}: {
+  accountId: number;
+  name: string;
+  description: string;
+  /** Set for balance sheet accounts that are not bank accounts; null hides the field. */
+  cashFlowCategory: CashFlowCategory | null;
+}) {
   const [state, action, pending] = useActionState(updateAccountAction.bind(null, accountId), null);
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={submitWithoutReset(action)} className="space-y-3">
       <FormError state={state} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
@@ -19,6 +32,19 @@ export function EditAccountForm({ accountId, name, description }: { accountId: n
           <label className={label} htmlFor="acct-desc">Description</label>
           <input id="acct-desc" name="description" defaultValue={description} maxLength={500} className={input} />
         </div>
+        {cashFlowCategory && (
+          <div>
+            <label className={label} htmlFor="acct-cash-flow">Cash flow category</label>
+            <select id="acct-cash-flow" name="cashFlowCategory" defaultValue={cashFlowCategory} className={input}>
+              {CASH_FLOW_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {CASH_FLOW_LABELS[c]}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">Where this account&apos;s changes show on the cash flow statement.</p>
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending} className={btn.secondary}>

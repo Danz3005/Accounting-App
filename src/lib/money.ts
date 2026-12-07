@@ -51,3 +51,14 @@ export function formatMoney(value: string | Decimal, opts: { blankZero?: boolean
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${d.isNegative() ? "-" : ""}${grouped}${frac ? `.${frac}` : ""}`;
 }
+
+/**
+ * Like parseAmount, but a leading minus is allowed: a bank balance can be
+ * overdrawn. Returns a canonical DB string ("-1234.5000").
+ */
+export function parseSignedAmount(text: string | null | undefined): string {
+  const t = (text ?? "").trim();
+  const negative = t.startsWith("-");
+  const abs = money(parseAmount(negative ? t.slice(1) : t));
+  return toDbAmount(negative && !abs.isZero() ? abs.neg() : abs);
+}

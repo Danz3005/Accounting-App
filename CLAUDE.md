@@ -45,9 +45,19 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - AP stays a normal account; `payablesCheck` and aged payables (`aging.ts`, rebuilt as of a date) reconcile to it. The AP account can't change while bills are unpaid.
 - Triggers in `drizzle/0011_purchasing_triggers.sql` duplicate these rules.
 
-## Reports (`src/lib/ledger/statements.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`)
+## Banking (`src/lib/banking`)
+- Banking is for every company (no `requireFeature`). A bank account (`bank_accounts`) is one postable, non-control asset ledger account, never AR; the ledger account is fixed. These accounts are "cash" in the cash flow statement (`cashAccountIds`).
+- Cleared and matched state lives outside the ledger (`bank_reconciliation_lines`, `bank_statement_lines.journal_line_id`, each unique per journal line). Never update journal lines for it. Reconciling and importing post nothing.
+- Reconciliations (`reconcile.ts`): one open per bank account, dated after the last; opening = the last completed closing balance (0 for the first). `completeReconciliation` only when opening + cleared debits - credits = closing; then locked. Only the latest can be reopened (owners, in the action). Lines: posted, on the bank's ledger account, dated on/before the statement date, cleared once ever.
+- `reconciliationReport` is rebuilt as of the statement and must tie: statement balance + outstanding lines = ledger balance on that date.
+- Statement rows (`statement.ts`) are the bank's side, never ledger data: immutable except match and `ignored`. Import is all or nothing, re-parsed on the server (`mapping.ts` is shared with the browser preview), deduplicated by `line_hash` + `occurrence`. A match is one posted line on the bank's account with debit - credit = the row's amount; it is locked once a completed reconciliation cleared the line. Matches are suggested, never made silently.
+- `postBankItem` (quick entry) is an ordinary `createEntry` matched in the same transaction: never to the bank account itself, AR or AP (those move through payments, which take `statementLine` and call `matchToStatementRow`).
+- Banking FKs are `restrict` (cascades skip triggers); children are deleted explicitly. Triggers in `drizzle/0015_banking_triggers.sql` duplicate these rules.
+
+## Reports (`src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`)
 - Reports read posted entries only. The year-end close is computed, never posted: fiscal years are calendar years, and the balance sheet shows earlier years' profit (retained earnings) and this year's (current year earnings) as computed equity lines. Don't add closing entries.
 - Aged receivables and payables are rebuilt as of a date (later voids, payments and credit applied later don't count; allocations carry `applied_date`) and must reconcile to the AR / AP balance on that date. Receivables are net of unused customer credit.
+- The cash flow statement (`src/lib/ledger/cash-flow.ts`) is indirect and classified by account: `accounts.cash_flow_category` (operating / investing / financing) is set exactly for asset, liability and equity accounts (CHECK), null for income and expense. It must always tie to the change in the bank accounts (`reconciles`).
 - CSV goes through `toCsv` (`src/lib/csv.ts`), which neutralises formula-like text. Export routes check access like pages (`ledgerContext()`; audit log owners only; inventory exports 404 when the module is off).
 
 ## Optional modules and inventory (`src/lib/features.ts`, `src/lib/inventory`, `src/lib/catalog`)
