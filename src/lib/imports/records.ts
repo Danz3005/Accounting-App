@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import type { Executor } from "@/db";
-import { accounts, customers, items, suppliers } from "@/db/schema";
+import { accounts, CASH_FLOW_CATEGORIES, customers, items, suppliers, type AccountType, type CashFlowCategory } from "@/db/schema";
 import { parseStatementAmount } from "@/lib/banking/mapping";
 import { createItem } from "@/lib/catalog/items";
 import { parseCsv } from "@/lib/csv";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
 import { hasFeature } from "@/lib/features";
 import { createCustomer } from "@/lib/invoicing/customers";
+import { ACCOUNT_TYPE_LABELS, createAccount } from "@/lib/ledger/accounts";
 import { writeAudit } from "@/lib/ledger/audit";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
@@ -20,21 +22,31 @@ import {
   mapImportRows,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  readAccountType,
   type ImportKind,
   type ImportRow,
 } from "./fields";
 
 // Importing a list from a CSV file. Rows become ordinary records through the
-// same functions the forms use (createCustomer, createSupplier, createItem),
-// so every rule applies. All or nothing: one row that can't be saved stops
-// the import. A record that is already there (same name, or same SKU for an
-// item) is skipped, never changed, so a file can be imported again.
+// same functions the forms use (createCustomer, createSupplier, createItem,
+// createAccount), so every rule applies. All or nothing: one row that can't
+// be saved stops the import. A record that is already there (same name, same
+// SKU for an item, same code for an account) is skipped, never changed, so a
+// file can be imported again.
+//
+// The chart of accounts has two things of its own. Rows may name a parent
+// that comes later in the file, so they are saved parents first. And a code
+// that is already there as another kind of account (another type, or a
+// header against an account you post to) stops the import instead of being
+// skipped: balances loaded by code afterwards would land in the wrong place.
 
 export interface RecordImportResult {
   imported: number;
   /** Rows left out because the record already exists, or is in the file twice. */
   skipped: number;
   errors: Array<{ row: number; message: string }>;
+  /** Skipped rows worth a look: an account that is here under another name. Nothing is wrong with the file. */
+  notes: Array<{ row: number; message: string }>;
 }
 
 /** Rolls a dry run back: thrown inside the transaction, caught around it. */
@@ -45,11 +57,11 @@ function readFile(kind: ImportKind, text: string, mappingInput: unknown, has: { 
   if (Buffer.byteLength(text, "utf8") > MAX_IMPORT_BYTES) {
     throw new LedgerError("VALIDATION", "The file is larger than 1 MB. Split it into smaller files.");
   }
-  const parsed = importMappingSchema.safeParse(mappingInput);
-  if (!parsed.success) throw new LedgerError("VALIDATION", "Choose which column holds the name.");
   const fields = importFields(kind, has);
-  if (fields.some((f) => f.required && (parsed.data.columns[f.key] ?? null) === null)) {
-    throw new LedgerError("VALIDATION", "Choose which column holds the name.");
+  const parsed = importMappingSchema.safeParse(mappingInput);
+  const unmapped = fields.find((f) => f.required && (!parsed.success || (parsed.data.columns[f.key] ?? null) === null));
+  if (!parsed.success || unmapped) {
+    throw new LedgerError("VALIDATION", `Choose which column holds the ${(unmapped ?? fields[0]).label.toLowerCase()}.`);
   }
   const cells = parseCsv(text);
   if (cells.length > MAX_IMPORT_ROWS + 1) {
@@ -109,7 +121,83 @@ async function itemReader(db: Executor, companyId: number, decimal: "." | ",") {
   };
 }
 
-async function existingKeys(db: Executor, companyId: number, kind: ImportKind): Promise<Set<string>> {
+interface KnownAccount {
+  id: number;
+  code: string;
+  name: string;
+  type: AccountType;
+  isPostable: boolean;
+  /** Created by this import (the same code twice in a file is the same row twice). */
+  fromFile: boolean;
+}
+
+/** The company's accounts by code, lower case: the database compares codes without regard to case. */
+async function accountsByCode(db: Executor, companyId: number): Promise<Map<string, KnownAccount>> {
+  const rows = await db
+    .select({ id: accounts.id, code: accounts.code, name: accounts.name, type: accounts.type, isPostable: accounts.isPostable })
+    .from(accounts)
+    .where(eq(accounts.companyId, companyId));
+  return new Map(rows.map((r) => [r.code.toLowerCase(), { ...r, fromFile: false }]));
+}
+
+/** Turns an account row's text into what createAccount takes (the parent stays a code until it is looked up). */
+function readAccountRow(v: Record<string, string>) {
+  const type = readAccountType(v.type);
+  if (!type) {
+    throw new LedgerError("VALIDATION", `The type "${v.type}" is not one of Asset, Liability, Equity, Income or Expense.`);
+  }
+  let isPostable = true;
+  if (v.header) {
+    if (YES.test(v.header)) isPostable = false;
+    else if (!NO.test(v.header)) throw new LedgerError("VALIDATION", `Header "${v.header}" must be yes or no.`);
+  }
+  let cashFlowCategory: CashFlowCategory | undefined;
+  if (v.cashFlow) {
+    cashFlowCategory = CASH_FLOW_CATEGORIES.find((c) => v.cashFlow.toLowerCase().startsWith(c));
+    if (!cashFlowCategory) {
+      throw new LedgerError("VALIDATION", `Cash flow "${v.cashFlow}" must be Operating, Investing or Financing.`);
+    }
+  }
+  return { code: v.code, name: v.name, type, isPostable, parentCode: v.parentCode ?? "", cashFlowCategory, description: v.description || null };
+}
+
+/**
+ * Account rows with every parent before its children, otherwise in the
+ * file's order. Rows whose parent codes go round in a circle are errors.
+ */
+function parentsFirst(rows: ImportRow[]): { rows: ImportRow[]; errors: Array<{ row: number; message: string }> } {
+  const code = (text: string | undefined) => (text ?? "").trim().toLowerCase();
+  const byCode = new Map<string, ImportRow>();
+  for (const r of rows) if (!byCode.has(code(r.values.code))) byCode.set(code(r.values.code), r);
+  const state = new Map<ImportRow, "placing" | "placed" | "left out">();
+  const ordered: ImportRow[] = [];
+  const errors: Array<{ row: number; message: string }> = [];
+  const place = (r: ImportRow): "placing" | "placed" | "left out" => {
+    const seen = state.get(r);
+    if (seen) return seen;
+    state.set(r, "placing");
+    const parent = byCode.get(code(r.values.parentCode));
+    let result: "placed" | "left out" = "placed";
+    if (parent) {
+      // A row that names itself, or a parent still being placed, closes a circle.
+      const above = parent === r ? "placing" : place(parent);
+      if (above === "placing") {
+        errors.push({ row: r.row, message: `Account ${r.values.code} is under ${r.values.parentCode}, which is under it in turn. Check the parent codes.` });
+        result = "left out";
+      } else if (above === "left out") {
+        errors.push({ row: r.row, message: `Its parent ${r.values.parentCode} can't be imported (see row ${parent.row}).` });
+        result = "left out";
+      }
+    }
+    state.set(r, result);
+    if (result === "placed") ordered.push(r);
+    return result;
+  };
+  for (const r of rows) place(r);
+  return { rows: ordered, errors };
+}
+
+async function existingKeys(db: Executor, companyId: number, kind: Exclude<ImportKind, "accounts">): Promise<Set<string>> {
   const keys = new Set<string>();
   if (kind === "items") {
     const rows = await db.select({ name: items.name, sku: items.sku }).from(items).where(eq(items.companyId, companyId));
@@ -146,7 +234,71 @@ export async function importRecords(
   if (mapped.rows.length === 0 && mapped.errors.length === 0) {
     throw new LedgerError("VALIDATION", `The file has no ${IMPORT_LABELS[kind].many}.`);
   }
-  let result: RecordImportResult = { imported: 0, skipped: 0, errors: [] };
+  let result: RecordImportResult = { imported: 0, skipped: 0, errors: [], notes: [] };
+
+  /**
+   * One account row: skipped when the code is already there (a note if under
+   * another name), refused when it is there as another kind of account,
+   * otherwise created under its parent. Returns whether it was created.
+   */
+  const saveAccount = async (tx: Executor, row: ImportRow, known: Map<string, KnownAccount>, failed: Map<string, number>) => {
+    const a = readAccountRow(row.values);
+    const key = a.code.toLowerCase();
+    const there = known.get(key);
+    if (there?.fromFile) return false;
+    if (there) {
+      const here = `${there.code} ${there.name}`;
+      if (there.type !== a.type) {
+        throw new LedgerError(
+          "VALIDATION",
+          `${here} is already here as ${ACCOUNT_TYPE_LABELS[there.type]}; the file has ${a.code} as ${ACCOUNT_TYPE_LABELS[a.type]}. Give it another code in the file.`,
+        );
+      }
+      if (there.isPostable !== a.isPostable) {
+        throw new LedgerError(
+          "VALIDATION",
+          there.isPostable
+            ? `${here} is already here as an account you post to; the file has it as a header. Give it another code in the file.`
+            : `${here} is already here as a header; the file has it as an account you post to. Give it another code in the file.`,
+        );
+      }
+      if (there.name.trim().toLowerCase() !== a.name.toLowerCase()) {
+        result.notes.push({ row: row.row, message: `${there.code} is "${there.name}" here and "${a.name}" in the file. It is left as it is.` });
+      }
+      return false;
+    }
+    let parentId: number | null = null;
+    if (a.parentCode) {
+      const parent = known.get(a.parentCode.toLowerCase());
+      if (!parent) {
+        const failedRow = failed.get(a.parentCode.toLowerCase());
+        throw new LedgerError(
+          "VALIDATION",
+          failedRow
+            ? `Its parent ${a.parentCode} can't be imported (see row ${failedRow}).`
+            : `There is no account with the code "${a.parentCode}" to put it under.`,
+        );
+      }
+      parentId = parent.id;
+    }
+    try {
+      const created = await createAccount(tx, companyId, {
+        code: a.code,
+        name: a.name,
+        type: a.type,
+        isPostable: a.isPostable,
+        parentId,
+        cashFlowCategory: a.cashFlowCategory,
+        description: a.description,
+      });
+      known.set(key, { id: created.id, code: created.code, name: created.name, type: created.type, isPostable: created.isPostable, fromFile: true });
+      return true;
+    } catch (err) {
+      // The form shows these next to its fields; here they belong to the row.
+      if (err instanceof z.ZodError) throw new LedgerError("VALIDATION", err.issues[0]?.message ?? "This account can't be saved.");
+      throw err;
+    }
+  };
 
   const save = async (tx: Executor, row: ImportRow, toItem: Awaited<ReturnType<typeof itemReader>>) => {
     const v = row.values;
@@ -158,26 +310,45 @@ export async function importRecords(
   try {
     await runTx(db, async (tx) => {
       // Counted afresh on every attempt: a deadlock runs this again.
-      result = { imported: 0, skipped: 0, errors: [...mapped.errors] };
-      const toItem = await itemReader(tx, companyId, mapping.decimal);
-      const seen = await existingKeys(tx, companyId, kind);
-      for (const row of mapped.rows) {
-        const keys = [importKey(kind, row.values), ...(kind === "items" ? [importKey(kind, { name: row.values.name })] : [])];
-        if (keys.some((k) => seen.has(k))) {
-          result.skipped++;
-          continue;
+      result = { imported: 0, skipped: 0, errors: [...mapped.errors], notes: [] };
+      if (kind === "accounts") {
+        const known = await accountsByCode(tx, companyId);
+        // Codes whose row could not be saved, so their children say why they can't be either.
+        const failed = new Map<string, number>();
+        const ordered = parentsFirst(mapped.rows);
+        result.errors.push(...ordered.errors);
+        for (const row of ordered.rows) {
+          try {
+            if (await saveAccount(tx, row, known, failed)) result.imported++;
+            else result.skipped++;
+          } catch (err) {
+            if (!(err instanceof LedgerError)) throw err;
+            result.errors.push({ row: row.row, message: err.message });
+            failed.set(importKey(kind, row.values).slice("code:".length), row.row);
+          }
         }
-        try {
-          await save(tx, row, toItem);
-          result.imported++;
-          for (const k of keys) seen.add(k);
-        } catch (err) {
-          // A rule said no: report the row and keep reading, so one check lists every problem.
-          if (!(err instanceof LedgerError)) throw err;
-          result.errors.push({ row: row.row, message: err.message });
+      } else {
+        const toItem = await itemReader(tx, companyId, mapping.decimal);
+        const seen = await existingKeys(tx, companyId, kind);
+        for (const row of mapped.rows) {
+          const keys = [importKey(kind, row.values), ...(kind === "items" ? [importKey(kind, { name: row.values.name })] : [])];
+          if (keys.some((k) => seen.has(k))) {
+            result.skipped++;
+            continue;
+          }
+          try {
+            await save(tx, row, toItem);
+            result.imported++;
+            for (const k of keys) seen.add(k);
+          } catch (err) {
+            // A rule said no: report the row and keep reading, so one check lists every problem.
+            if (!(err instanceof LedgerError)) throw err;
+            result.errors.push({ row: row.row, message: err.message });
+          }
         }
       }
       result.errors.sort((a, b) => a.row - b.row);
+      result.notes.sort((a, b) => a.row - b.row);
       if (result.errors.length > 0 || opts.dryRun) throw new DryRun();
       if (result.imported > 0) {
         await writeAudit(tx, {

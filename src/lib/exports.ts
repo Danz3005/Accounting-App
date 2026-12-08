@@ -22,11 +22,13 @@ import {
   balanceSheet,
   cashFlow,
   generalLedger,
+  listAccounts,
   listJournalLines,
   profitAndLoss,
   trialBalance,
   type StatementSection,
 } from "@/lib/ledger";
+import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
 import { listBills, type BillFilter } from "@/lib/purchasing/bills";
@@ -791,6 +793,26 @@ const EXPORTS: Record<string, Exporter> = {
       name: "customers",
       headers: ["Name", "Email", "Phone", "Billing address", "Tax ID", "Active", ...currencyHeader(ctx)],
       rows: list.map((c) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive ? "yes" : "no", ...currencyCell(ctx, c.currency)]),
+    };
+  },
+
+  // The chart of accounts, with the columns its import reads (src/lib/imports): a file can go straight into another company.
+  accounts: async ({ db, companyId }) => {
+    const list = await listAccounts(db, companyId);
+    const codeOf = new Map(list.map((a) => [a.id, a.code]));
+    return {
+      name: "chart-of-accounts",
+      headers: ["Code", "Name", "Type", "Parent code", "Header", "Cash flow", "Description", "Active"],
+      rows: list.map((a) => [
+        a.code,
+        a.name,
+        ACCOUNT_TYPE_LABELS[a.type],
+        a.parentId ? (codeOf.get(a.parentId) ?? "") : "",
+        a.isPostable ? "no" : "yes",
+        a.cashFlowCategory ? CASH_FLOW_LABELS[a.cashFlowCategory] : "",
+        a.description,
+        a.isActive ? "yes" : "no",
+      ]),
     };
   },
 

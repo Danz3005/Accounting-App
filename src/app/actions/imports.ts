@@ -6,7 +6,7 @@ import { IMPORT_LABELS, importRecords, isImportKind, type ImportKind, type Recor
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
-// CSV imports of customers, suppliers and products & services. Every action
+// CSV imports of customers, suppliers, products & services and the chart of accounts. Every action
 // re-checks the session and membership through asMember.
 
 /** Reads the file on the server and says what importing it would do. Changes nothing. */
@@ -17,7 +17,7 @@ export async function checkRecordImportAction(
   try {
     if (!isImportKind(kind)) return { error: "This list can't be imported." };
     const check = await asMember(({ db, companyId }) => importRecords(db, companyId, kind, input, { dryRun: true }));
-    return { check: { ...check, errors: check.errors.slice(0, 50) } };
+    return { check: { ...check, errors: check.errors.slice(0, 50), notes: check.notes.slice(0, 50) } };
   } catch (err) {
     return { error: toState(err)?.error ?? "The file could not be read." };
   }
