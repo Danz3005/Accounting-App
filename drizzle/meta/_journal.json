@@ -127,6 +127,13 @@
       "when": 1796613635482,
       "tag": "0017_currency_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796715216511,
+      "tag": "0018_file_storage",
+      "breakpoints": true
     }
   ]
 }

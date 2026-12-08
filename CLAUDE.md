@@ -82,6 +82,12 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - The valuation report must always reconcile to the inventory GL balance. Triggers in `drizzle/0006_inventory_triggers.sql` duplicate these rules.
 - `docs/inventory.md` explains the module in full; update it when inventory behaviour changes.
 
+## File storage (`src/lib/files`, `src/app/api/files`)
+- File bytes live in S3-compatible storage (Garage in development, `storage.ts`); the browser uploads and downloads with 5-minute presigned links, never through Next.js.
+- Every file is attached to one record of the same company (`FILE_ENTITY_TYPES`). Upload = `saveFileRecord` (pending row + link), then `confirmUpload` (checks the object's size in storage, then ready).
+- Rows are never deleted. `removeFile` locks the company row, refuses ready files on posted or issued records, and marks the row deleted. Every step writes an audit row (`file`) inside `runTx`.
+- API routes use `asApiMember`, `apiError` and `parseId` from `src/lib/api.ts`. `docs/files.md` explains the module.
+
 ## Auth rules
 - Every page reads ledger data through `ledgerContext()` (session + membership). Every server action re-checks the session and membership (`asMember` in `src/app/actions/member.ts`) and runs inside `runAs(actor)`, so audit rows and journal entries record the user.
 - Never select `users.password_hash` outside `src/lib/auth`. Login errors stay generic (no user enumeration).

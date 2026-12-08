@@ -51,6 +51,7 @@ export const AUDIT_ENTITY_TYPES = [
   "bank_statement_import",
   "exchange_rate",
   "fx_revaluation",
+  "file",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -78,6 +79,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   bank_statement_import: "Statement import",
   exchange_rate: "Exchange rate",
   fx_revaluation: "Revaluation",
+  file: "File",
 };
 
 export async function writeAudit(

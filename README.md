@@ -102,6 +102,7 @@ How each part of the app works, for users and developers.
 | [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, audit log, CSV export. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |
+| [File storage](docs/files.md) | Attachments on records: the JSON API, upload flow, rules, and setting up Garage. |
 
 ## Contributing
 

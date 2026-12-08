@@ -1712,3 +1712,35 @@ export const fxRevaluationLines = mysqlTable(
 export type ExchangeRate = typeof exchangeRates.$inferSelect;
 export type FxRevaluation = typeof fxRevaluations.$inferSelect;
 export type FxRevaluationLine = typeof fxRevaluationLines.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// File storage: attachments such as receipts and contracts. The bytes live in
+// S3-compatible storage (Garage in development); this table holds the details.
+// Rows are never deleted: removing a file sets status "deleted".
+// ---------------------------------------------------------------------------
+export const FILE_ENTITY_TYPES = ["journal_entry", "invoice", "credit_note", "bill", "customer", "supplier"] as const;
+export type FileEntityType = (typeof FILE_ENTITY_TYPES)[number];
+
+export const files = mysqlTable(
+  "files",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    fileName: varchar("file_name", { length: 255 }).notNull(),
+    fileSize: int("file_size", { unsigned: true }).notNull(),
+    mimeType: varchar("mime_type", { length: 100 }).notNull(),
+    uploadedBy: idRef("uploaded_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    storageKey: varchar("storage_key", { length: 300 }).notNull().unique(),
+    status: mysqlEnum("status", ["pending", "ready", "deleted"]).notNull().default("pending"),
+    entityType: mysqlEnum("entity_type", FILE_ENTITY_TYPES).notNull(),
+    entityId: idRef("entity_id").notNull(),
+    deletedBy: idRef("deleted_by").references(() => users.id, { onDelete: "restrict" }),
+    deletedAt: datetime("deleted_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [index("files_entity_idx").on(t.companyId, t.entityType, t.entityId)],
+);
+
+export type StoredFile = typeof files.$inferSelect;

@@ -1,0 +1,55 @@
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+// Talks to S3-compatible storage (Garage in development), configured in .env:
+// S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY.
+// The browser uploads and downloads with short-lived presigned links, so file
+// bytes never pass through the Next.js server.
+
+const s3 = new S3Client({
+  endpoint: process.env.S3_ENDPOINT,
+  region: process.env.S3_REGION,
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  },
+  // Without this the SDK adds a checksum to upload links and browser uploads fail.
+  requestChecksumCalculation: "WHEN_REQUIRED",
+});
+
+/** A 5-minute link the browser can PUT the file to, locked to this exact type and size. */
+export async function createUploadUrl(storageKey: string, mimeType: string, fileSize: number) {
+  const command = new PutObjectCommand({
+    Bucket: process.env.S3_BUCKET,
+    Key: storageKey,
+    ContentType: mimeType,
+    ContentLength: fileSize,
+  });
+
+  return getSignedUrl(s3, command, {
+    expiresIn: 300,
+    signableHeaders: new Set(["content-type", "content-length"]),
+  });
+}
+
+/** The stored file's size in bytes, or null when nothing has been uploaded under that key. */
+export async function getStoredFileSize(storageKey: string): Promise<number | null> {
+  try {
+    const head = await s3.send(new HeadObjectCommand({ Bucket: process.env.S3_BUCKET, Key: storageKey }));
+    return head.ContentLength ?? null;
+  } catch (err) {
+    if ((err as { name?: string }).name === "NotFound") return null;
+    throw err;
+  }
+}
+
+/** A 5-minute link that downloads the file under its original name. */
+export async function createDownloadUrl(storageKey: string, fileName: string) {
+  const command = new GetObjectCommand({
+    Bucket: process.env.S3_BUCKET,
+    Key: storageKey,
+    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  });
+  return getSignedUrl(s3, command, { expiresIn: 300 });
+}
