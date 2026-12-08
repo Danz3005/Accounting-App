@@ -13,8 +13,10 @@ import { formatBillNumber } from "./bills";
 
 // Aged payables: what the company owed each supplier on a given date, by how
 // far past due. Rebuilt from history like aged receivables: bills voided
-// later still count, payments made or voided later do not. The total must
-// equal the Accounts Payable balance on that date.
+// later still count, payments and credit notes made, applied or voided later
+// do not. Supplier credit not yet used on the date (unapplied payments and
+// credit notes) is taken off what is owed. The total must equal the Accounts
+// Payable balance on that date.
 //
 // The company-wide report is in base currency: foreign bills count at the
 // value they were booked at, and a revaluation shows as its own line on the
@@ -47,6 +49,9 @@ export interface AgedSupplier {
   supplierId: number;
   name: string;
   buckets: Record<AgingBucket, string>;
+  /** Supplier credit not yet used on the date (unapplied payments and credit notes). */
+  credit: string;
+  /** What is owed, net of the credit. */
   total: string;
   bills: AgedBill[];
 }
@@ -55,6 +60,8 @@ export interface AgedPayables {
   asOf: string;
   suppliers: AgedSupplier[];
   totals: Record<AgingBucket, string>;
+  /** Unused supplier credit on the date, all suppliers. */
+  credit: string;
   /** Unrealised exchange difference in payables on the date (more owed is positive). Zero unless a revaluation is dated asOf. */
   revaluation: string;
   total: string;
@@ -85,14 +92,19 @@ export async function agedPayables(
   }
   const inBase = !opts.supplierId;
 
-  // Paid on or before asOf by payments that were not voided by then
-  // (`col`: in the bill's currency, or the booked base value settled).
-  const paidAsOfSql = (col: "amount" | "base_amount") => sql<string>`COALESCE((
+  // Paid or credited on or before asOf by payments and credit notes that were
+  // not voided by then (`col`: in the bill's currency, or the booked base value settled).
+  const paidAsOfSql = (col: "amount" | "base_amount") => sql<string>`(COALESCE((
     SELECT SUM(spa.${sql.raw(col)}) FROM supplier_payment_allocations spa
     JOIN supplier_payments sp ON sp.id = spa.payment_id
     LEFT JOIN journal_entries pv ON pv.id = sp.void_entry_id
-    WHERE spa.bill_id = bills.id AND sp.payment_date <= ${asOf}
-      AND (sp.void_entry_id IS NULL OR pv.entry_date > ${asOf})), 0)`;
+    WHERE spa.bill_id = bills.id AND spa.applied_date <= ${asOf}
+      AND (sp.void_entry_id IS NULL OR pv.entry_date > ${asOf})), 0) + COALESCE((
+    SELECT SUM(sca.${sql.raw(col)}) FROM supplier_credit_allocations sca
+    JOIN supplier_credits sc ON sc.id = sca.credit_id
+    LEFT JOIN journal_entries cv ON cv.id = sc.void_entry_id
+    WHERE sca.bill_id = bills.id AND sca.applied_date <= ${asOf}
+      AND (sc.void_entry_id IS NULL OR cv.entry_date > ${asOf})), 0))`;
   const voidEntry = alias(journalEntries, "void_entry");
 
   const conds: SQL[] = [
@@ -127,7 +139,17 @@ export async function agedPayables(
     db.select({ ap: companies.payableAccountId }).from(companies).where(eq(companies.id, companyId)),
   ]);
 
-  const bySupplier = new Map<number, { name: string; buckets: Record<AgingBucket, Decimal>; bills: AgedBill[] }>();
+  const credits = await creditAsOf(db, companyId, asOf, inBase, opts.supplierId);
+  type Row = { name: string; buckets: Record<AgingBucket, Decimal>; credit: Decimal; bills: AgedBill[] };
+  const bySupplier = new Map<number, Row>();
+  const supplierRow = (id: number, name: string) => {
+    let s = bySupplier.get(id);
+    if (!s) {
+      s = { name, buckets: emptyBuckets(), credit: money(0), bills: [] };
+      bySupplier.set(id, s);
+    }
+    return s;
+  };
   const totals = emptyBuckets();
   for (const r of rows) {
     const ownBalance = money(r.total).minus(r.paid);
@@ -135,11 +157,7 @@ export async function agedPayables(
     const balance = inBase ? money(r.baseTotal).minus(r.paidBase) : ownBalance;
     const daysPastDue = daysBetween(r.dueDate, asOf);
     const bucket = agingBucket(daysPastDue);
-    let s = bySupplier.get(r.supplierId);
-    if (!s) {
-      s = { name: r.supplierName, buckets: emptyBuckets(), bills: [] };
-      bySupplier.set(r.supplierId, s);
-    }
+    const s = supplierRow(r.supplierId, r.supplierName);
     s.buckets[bucket] = s.buckets[bucket].plus(balance);
     totals[bucket] = totals[bucket].plus(balance);
     s.bills.push({
@@ -158,23 +176,35 @@ export async function agedPayables(
     });
   }
 
-  // A revaluation sits in payables for one day; the bills never change for it. A liability: credits minus debits.
+  let creditTotal = money(0);
+  for (const cr of credits) {
+    if (!cr.credit.gt(0)) continue;
+    supplierRow(cr.supplierId, cr.name).credit = cr.credit;
+    creditTotal = creditTotal.plus(cr.credit);
+  }
+  // A revaluation sits in payables for one day; the documents never change for it. A liability: credits minus debits.
   const revaluation =
     company?.ap && inBase ? (await openItemsRevaluation(db, companyId, company.ap, asOf)).neg() : money(0);
-  const total = sum(AGING_BUCKETS.map((b) => totals[b])).plus(revaluation);
+  const total = sum(AGING_BUCKETS.map((b) => totals[b]))
+    .minus(creditTotal)
+    .plus(revaluation);
   // The ledger check only makes sense for the whole company. AP is a liability: credits minus debits.
   const ledger =
     company?.ap && !opts.supplierId ? money(await accountNet(db, companyId, company.ap, asOf)).neg() : total;
   return {
     asOf,
-    suppliers: [...bySupplier.entries()].map(([supplierId, s]) => ({
-      supplierId,
-      name: s.name,
-      buckets: toStrings(s.buckets),
-      total: toDbAmount(sum(AGING_BUCKETS.map((b) => s.buckets[b]))),
-      bills: s.bills,
-    })),
+    suppliers: [...bySupplier.entries()]
+      .sort((a, b) => a[1].name.localeCompare(b[1].name))
+      .map(([supplierId, s]) => ({
+        supplierId,
+        name: s.name,
+        buckets: toStrings(s.buckets),
+        credit: toDbAmount(s.credit),
+        total: toDbAmount(sum(AGING_BUCKETS.map((b) => s.buckets[b])).minus(s.credit)),
+        bills: s.bills,
+      })),
     totals: toStrings(totals),
+    credit: toDbAmount(creditTotal),
     revaluation: toDbAmount(revaluation),
     total: toDbAmount(total),
     currency: ownCurrency,
@@ -182,4 +212,49 @@ export async function agedPayables(
     difference: toDbAmount(ledger.minus(total)),
     matches: ledger.eq(total),
   };
+}
+
+/**
+ * Unused supplier credit per supplier on a date: payments and credit notes
+ * dated on or before it and not voided by then, minus what had been applied
+ * and refunded (by refunds not voided by then) on or before it.
+ */
+async function creditAsOf(db: Executor, companyId: number, asOf: string, inBase: boolean, supplierId?: number) {
+  const bySupplier = supplierId ? sql`AND x.supplier_id = ${supplierId}` : sql``;
+  // In base currency: what the credit is carried at (the source side of each allocation and refund).
+  const amount = sql.raw(inBase ? "x.base_amount" : "x.amount");
+  const noteTotal = sql.raw(inBase ? "x.base_total" : "x.total");
+  const used = sql.raw(inBase ? "source_base_amount" : "amount");
+  const refundedAsOf = (col: "payment_id" | "credit_id") => sql`COALESCE((
+      SELECT SUM(r.${used}) FROM supplier_refunds r
+      LEFT JOIN journal_entries rv ON rv.id = r.void_entry_id
+      WHERE r.${sql.raw(col)} = x.id AND r.refund_date <= ${asOf}
+        AND (r.void_entry_id IS NULL OR rv.entry_date > ${asOf})), 0)`;
+  const [payments] = (await db.execute(sql`
+    SELECT x.supplier_id AS supplierId, s.name AS name, SUM(${amount} - COALESCE((
+        SELECT SUM(spa.${used}) FROM supplier_payment_allocations spa
+        WHERE spa.payment_id = x.id AND spa.applied_date <= ${asOf}), 0) - ${refundedAsOf("payment_id")}) AS credit
+      FROM supplier_payments x
+      JOIN suppliers s ON s.id = x.supplier_id
+      LEFT JOIN journal_entries xv ON xv.id = x.void_entry_id
+     WHERE x.company_id = ${companyId} AND x.payment_date <= ${asOf}
+       AND (x.void_entry_id IS NULL OR xv.entry_date > ${asOf}) ${bySupplier}
+     GROUP BY x.supplier_id, s.name`)) as unknown as [Array<{ supplierId: number; name: string; credit: string }>];
+  const [notes] = (await db.execute(sql`
+    SELECT x.supplier_id AS supplierId, s.name AS name, SUM(${noteTotal} - COALESCE((
+        SELECT SUM(sca.${used}) FROM supplier_credit_allocations sca
+        WHERE sca.credit_id = x.id AND sca.applied_date <= ${asOf}), 0) - ${refundedAsOf("credit_id")}) AS credit
+      FROM supplier_credits x
+      JOIN suppliers s ON s.id = x.supplier_id
+      LEFT JOIN journal_entries xv ON xv.id = x.void_entry_id
+     WHERE x.company_id = ${companyId} AND x.credit_number IS NOT NULL AND x.credit_date <= ${asOf}
+       AND (x.void_entry_id IS NULL OR xv.entry_date > ${asOf}) ${bySupplier}
+     GROUP BY x.supplier_id, s.name`)) as unknown as [Array<{ supplierId: number; name: string; credit: string }>];
+  const out = new Map<number, { supplierId: number; name: string; credit: Decimal }>();
+  for (const r of [...payments, ...notes]) {
+    const id = Number(r.supplierId);
+    const prev = out.get(id);
+    out.set(id, { supplierId: id, name: r.name, credit: (prev?.credit ?? money(0)).plus(r.credit ?? 0) });
+  }
+  return [...out.values()];
 }

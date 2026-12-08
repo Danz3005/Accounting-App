@@ -1,3 +1,4 @@
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { listAccounts } from "@/lib/ledger";
 import { accountNet, getInventorySettings } from "@/lib/inventory";
@@ -16,7 +17,7 @@ export default async function FeaturesPage() {
   ]);
   const existingBalance = settings.inventoryAccountId ? await accountNet(db, companyId, settings.inventoryAccountId) : "0";
   const options = accounts.map(({ id, code, name, type }) => ({ id, code, name, type }));
-  const isOwner = role === "owner";
+  const isOwner = can(role, "features.manage");
 
   return (
     <>
@@ -24,7 +25,7 @@ export default async function FeaturesPage() {
         title="Features"
         subtitle="Turn on only what this business needs. The ledger, invoicing and the product & service catalog are always on."
       />
-      <SettingsTabs current="/settings/features" isOwner={isOwner} />
+      <SettingsTabs current="/settings/features" role={role} />
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
@@ -57,7 +58,7 @@ export default async function FeaturesPage() {
             <EnableInventoryForm accounts={options} settings={settings} />
           </div>
         )}
-        {!isOwner && <p className="mt-4 text-sm text-slate-500">Only owners can change features.</p>}
+        {!isOwner && <p className="mt-4 text-sm text-slate-500">Only owners can switch modules on and off.</p>}
       </Card>
     </>
   );

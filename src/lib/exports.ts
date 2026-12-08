@@ -29,6 +29,8 @@ import {
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
 import { listBills, type BillFilter } from "@/lib/purchasing/bills";
+import { listSupplierRefunds } from "@/lib/purchasing/credits";
+import { listSupplierCredits, type SupplierCreditFilter } from "@/lib/purchasing/supplier-credits";
 import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
 import { listSuppliers } from "@/lib/purchasing/suppliers";
 import { listTaxCodes } from "@/lib/tax/codes";
@@ -42,7 +44,8 @@ export interface ExportContext {
   db: Executor;
   companyId: number;
   companyName: string;
-  isOwner: boolean;
+  /** The audit log export is only for roles that may read the log. */
+  canViewAudit: boolean;
   inventory: boolean;
   params: URLSearchParams;
   /** Filled in by buildExport: the base currency, and whether the company uses foreign ones. */
@@ -384,8 +387,10 @@ const EXPORTS: Record<string, Exporter> = {
     const asOf = date(params, "asOf") ?? todayIso();
     const ap = await agedPayables(db, companyId, { asOf });
     const fx = ctx.multiCurrency;
-    const billRows: CsvValue[][] = ap.suppliers.flatMap((s) =>
-      s.bills.map((b) => [
+    // Unused credit is one negative row per supplier, so the Balance column
+    // adds up to Accounts Payable.
+    const billRows: CsvValue[][] = ap.suppliers.flatMap((s) => [
+      ...s.bills.map((b) => [
         s.name,
         b.label,
         b.supplierReference,
@@ -398,7 +403,10 @@ const EXPORTS: Record<string, Exporter> = {
         csvMoney(b.balance),
         ...(fx ? [b.currency ?? ctx.baseCurrency ?? "", b.foreignBalance ? csvMoney(b.foreignBalance) : ""] : []),
       ]),
-    );
+      ...(money(s.credit).isZero()
+        ? []
+        : [[s.name, "Unused credit", "", "", "", "", "Credit", "", "", csvMoney(money(s.credit).neg().toFixed(4))]]),
+    ]);
     return {
       name: `aged-payables-${asOf}`,
       headers: [
@@ -666,7 +674,7 @@ const EXPORTS: Record<string, Exporter> = {
     const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "supplier-payments",
-      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
+      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", "Unused", ...fxHeaders(ctx, "Base amount")],
       rows: list.map((p) => [
         p.label,
         p.status,
@@ -675,7 +683,64 @@ const EXPORTS: Record<string, Exporter> = {
         PAYMENT_METHOD_LABELS[p.method],
         p.reference,
         csvMoney(p.amount),
+        csvMoney(p.status === "posted" ? p.unused : "0"),
         ...fxCells(ctx, p),
+      ]),
+    };
+  },
+
+  "supplier-credits": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const status = (params.get("status") ?? "all") as SupplierCreditFilter;
+    const allowed = ["all", "draft", "posted", "void", "unused"];
+    const list = await listSupplierCredits(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      limit: 100_000,
+    });
+    return {
+      name: "supplier-credit-notes",
+      headers: [
+        "Credit note",
+        "Status",
+        "Supplier",
+        "Date",
+        "Bill",
+        "Supplier credit note",
+        "Total",
+        "Unused",
+        ...fxHeaders(ctx, "Base total"),
+      ],
+      rows: list.map((c) => [
+        c.label,
+        c.status,
+        c.supplierName,
+        c.creditDate,
+        c.billLabel,
+        c.supplierReference,
+        csvMoney(c.total),
+        csvMoney(c.unused),
+        ...fxCells(ctx, { ...c, baseAmount: c.baseTotal }),
+      ]),
+    };
+  },
+
+  "supplier-refunds": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const list = await listSupplierRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    return {
+      name: "supplier-refunds",
+      headers: ["Refund", "Status", "Date", "Supplier", "Credit from", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
+      rows: list.map((r) => [
+        r.label,
+        r.status,
+        r.refundDate,
+        r.supplierName,
+        r.sourceLabel,
+        PAYMENT_METHOD_LABELS[r.method],
+        r.reference,
+        csvMoney(r.amount),
+        ...fxCells(ctx, r),
       ]),
     };
   },
@@ -764,8 +829,8 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
-  "audit-log": async ({ db, companyId, params, isOwner }) => {
-    if (!isOwner) throw new ExportNotFound();
+  "audit-log": async ({ db, companyId, params, canViewAudit }) => {
+    if (!canViewAudit) throw new ExportNotFound();
     const filter = {
       entityType: params.get("type") || undefined,
       actorUserId: Number(params.get("user")) || undefined,

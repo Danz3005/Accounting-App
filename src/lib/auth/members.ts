@@ -4,6 +4,7 @@ import { companies, companyMembers, users, type Company, type MemberRole } from 
 import { writeAudit } from "@/lib/ledger/audit";
 import { runTx } from "@/lib/ledger/tx";
 import { AuthError } from "./errors";
+import { can, ROLE_LABELS } from "./permissions";
 import { normalizeEmail } from "./users";
 
 export interface Membership {
@@ -47,7 +48,7 @@ export async function listMembers(db: Executor, companyId: number) {
 }
 
 async function assertOwner(db: Executor, companyId: number, actorUserId: number) {
-  if ((await getRole(db, companyId, actorUserId)) !== "owner") {
+  if (!can(await getRole(db, companyId, actorUserId), "members.manage")) {
     throw new AuthError("FORBIDDEN", "Only an owner can manage members.");
   }
 }
@@ -107,6 +108,42 @@ export async function removeMember(
       entityId: companyId,
       action: "remove_member",
       details: { userId },
+    });
+  });
+}
+
+/** Changes a member's role. Owners only; the last owner keeps the role. */
+export async function changeMemberRole(
+  db: Executor,
+  companyId: number,
+  actorUserId: number,
+  userId: number,
+  role: MemberRole,
+): Promise<void> {
+  await runTx(db, async (tx) => {
+    await assertOwner(tx, companyId, actorUserId);
+    // Lock the membership rows so two changes cannot both pass the owner check.
+    const members = await tx
+      .select({ userId: companyMembers.userId, role: companyMembers.role })
+      .from(companyMembers)
+      .where(eq(companyMembers.companyId, companyId))
+      .for("update");
+    const target = members.find((m) => m.userId === userId);
+    if (!target) throw new AuthError("NOT_FOUND", "That person is not a member.");
+    if (target.role === role) return;
+    if (target.role === "owner" && members.filter((m) => m.role === "owner").length === 1) {
+      throw new AuthError("VALIDATION", "A company needs at least one owner. Make someone else an owner first.");
+    }
+    await tx
+      .update(companyMembers)
+      .set({ role })
+      .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "company",
+      entityId: companyId,
+      action: "change_member_role",
+      details: { userId, from: ROLE_LABELS[target.role], to: ROLE_LABELS[role] },
     });
   });
 }

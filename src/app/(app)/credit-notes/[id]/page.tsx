@@ -42,6 +42,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           <span className="flex items-center gap-3">
             {cn.status === "draft" ? "Draft credit note" : `Credit note ${cn.label}`}
             <CreditNoteStatusBadge status={cn.status} unused={cn.unused} />
+            {cn.isOpening && <Badge tone="blue">Opening balance</Badge>}
           </span>
         }
         subtitle={`${cn.customer.name} · ${cn.currency ?? company.baseCurrency} ${formatMoney(cn.total)}`}

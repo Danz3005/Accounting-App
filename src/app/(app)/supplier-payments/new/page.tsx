@@ -5,7 +5,7 @@ import { getInvoiceSettings } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
-import { getPurchaseSettings, listSuppliers, openBills } from "@/lib/purchasing";
+import { getPurchaseSettings, listSuppliers, openBills, supplierCreditTotal } from "@/lib/purchasing";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { SupplierPaymentForm } from "../supplier-payment-form";
 
@@ -25,7 +25,9 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
   ]);
   const requested = Number(sp.supplier);
   const supplier = suppliers.find((s) => s.id === requested) ?? null;
-  const open = supplier ? await openBills(db, companyId, supplier.id) : [];
+  const [open, existingCredit] = supplier
+    ? await Promise.all([openBills(db, companyId, supplier.id), supplierCreditTotal(db, companyId, supplier.id)])
+    : [[], "0"];
   const paidFrom = accounts.filter((a) => a.type === "asset" && !a.isControl && a.id !== invoice.receivableAccountId);
   // Opened from a bank statement row: the money left that bank account.
   const preferred = fromBank?.accountId ?? settings.defaultPaymentAccountId;
@@ -40,7 +42,7 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
             : { href: "/supplier-payments", label: "Supplier payments" }
         }
         title="Pay supplier"
-        subtitle="Money paid to a supplier. Apply it to one or more of their bills."
+        subtitle="Money paid to a supplier. Apply it to their bills; anything left over is kept as supplier credit."
       />
       {suppliers.length === 0 ? (
         <Card>
@@ -67,6 +69,7 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
           paidFromAccounts={paidFrom.map(({ id, code, name, currency }) => ({ id, code, name, currency }))}
           defaultPaidFromAccountId={defaultPaidFrom}
           preselectBillId={Number(sp.bill) || null}
+          existingCredit={existingCredit}
           defaultDate={fromBank?.date ?? todayIso()}
           fromBank={fromBank}
           currency={supplier?.currency ?? null}

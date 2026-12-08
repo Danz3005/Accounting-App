@@ -195,8 +195,10 @@ export async function setPeriodStatusAction(
   _: ActionState,
 ): Promise<ActionState> {
   try {
-    await asMember(({ db, companyId }) =>
-      status === "closed" ? closePeriod(db, companyId, periodId) : reopenPeriod(db, companyId, periodId),
+    // Closing locks a period for everyone; reopening unlocks it. Owners and accountants only.
+    await asMember(
+      ({ db, companyId }) => (status === "closed" ? closePeriod(db, companyId, periodId) : reopenPeriod(db, companyId, periodId)),
+      "periods.manage",
     );
   } catch (err) {
     return toState(err);
@@ -207,7 +209,7 @@ export async function setPeriodStatusAction(
 
 export async function createFiscalYearAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(({ db, companyId }) => createFiscalYear(db, companyId, Number(form.get("year"))));
+    await asMember(({ db, companyId }) => createFiscalYear(db, companyId, Number(form.get("year"))), "periods.manage");
   } catch (err) {
     return toState(err);
   }

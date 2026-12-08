@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import {
   AUDIT_ENTITY_LABELS,
@@ -20,7 +21,7 @@ const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "
 
 export default async function AuditLogPage({ searchParams }: PageProps<"/settings/audit-log">) {
   const { db, companyId, role } = await ledgerContext();
-  if (role !== "owner") notFound();
+  if (!can(role, "audit.view")) notFound();
   const sp = await searchParams;
   const entityType = (AUDIT_ENTITY_TYPES as readonly string[]).includes(str(sp.type)) ? str(sp.type) : "";
   const user = Number(str(sp.user)) || undefined;
@@ -48,10 +49,10 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
     <>
       <PageHeader
         title="Audit log"
-        subtitle="Every change made in this company's books, who made it and when. Visible to owners only."
+        subtitle="Every change made in this company's books, who made it and when. Visible to owners and accountants."
         actions={<ExportLink href={`/export/audit-log?${filters}`} />}
       />
-      <SettingsTabs current="/settings/audit-log" isOwner />
+      <SettingsTabs current="/settings/audit-log" role={role} />
       <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
         <div>
           <label className={label} htmlFor="type">Record</label>

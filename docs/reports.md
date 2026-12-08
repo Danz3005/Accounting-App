@@ -16,7 +16,7 @@ What each report shows, how it is calculated and what it is checked against.
   - Unused customer credit on that date is a negative **Credit** column, so each customer's total is what they owed net.
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
   - Each customer's page shows their own aging.
-- **Aged payables** works the same way for suppliers: rebuilt as of the date, checked against Accounts Payable, and shown per supplier on their page.
+- **Aged payables** works the same way for suppliers: rebuilt as of the date, net of supplier credit not yet used on that date, checked against Accounts Payable, and shown per supplier on their page.
 - **Cash flow** (Reports → Cash Flow) explains the change in cash over any date range, by the indirect method.
   - **Cash** is every account registered under Banking → Bank Accounts.
   - **Operating:** net profit (the same figure as the P&L), then one line per operating account whose balance changed ("Increase in Accounts Receivable"). **Investing** and **Financing:** one line per account. Amounts in brackets reduce cash.
@@ -25,7 +25,7 @@ What each report shows, how it is calculated and what it is checked against.
   - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
   - **Compare** adds the previous period, as on the P&L.
 - **Tax report** (Reports → Tax Report): sales and purchases by tax code for any date range, the net tax to pay or reclaim, and a check against the tax account. See [Sales tax](tax.md).
-- **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
+- **Audit log** (Settings → Audit log, owners and accountants): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.
   - The journal export lists every line of every entry.

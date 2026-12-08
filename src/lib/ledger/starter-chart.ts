@@ -25,6 +25,7 @@ export const STARTER_CHART: Array<{
   { code: "3010", name: "Owner's Capital", type: "equity", parent: "3000" },
   { code: "3020", name: "Owner's Drawings", type: "equity", parent: "3000" },
   { code: "3900", name: "Retained Earnings", type: "equity", parent: "3000" },
+  { code: "3990", name: "Opening Balance Equity", type: "equity", parent: "3000" },
 
   { code: "4000", name: "Income", type: "income", header: true },
   { code: "4010", name: "Sales Revenue", type: "income", parent: "4000" },

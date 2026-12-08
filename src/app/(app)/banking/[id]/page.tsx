@@ -179,7 +179,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
             }
           >
             {imports.length === 0 &&
-              "Import the bank's CSV file to match its rows to the books, or reconcile by ticking entries by hand."}
+              "Import the bank's statement file (CSV, OFX, QFX or QIF) to match its rows to the books, or reconcile by ticking entries by hand."}
           </EmptyState>
         ) : (
           <StatementTable rows={rows} accounts={quickAccounts} currency={bank.currency} baseCurrency={company.baseCurrency} />

@@ -26,7 +26,9 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     title: "Purchases",
     links: [
       { href: "/bills", label: "Bills" },
+      { href: "/supplier-credits", label: "Supplier Credit Notes" },
       { href: "/supplier-payments", label: "Supplier Payments" },
+      { href: "/supplier-refunds", label: "Supplier Refunds" },
       { href: "/suppliers", label: "Suppliers" },
     ],
   },

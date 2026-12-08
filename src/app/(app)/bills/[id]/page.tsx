@@ -4,8 +4,8 @@ import { formatDate, todayIso } from "@/lib/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatRate } from "@/lib/currency/convert";
-import { formatMoney, inCurrency, money } from "@/lib/money";
-import { getBill, paymentsForBill } from "@/lib/purchasing";
+import { formatMoney, inCurrency, money, sum } from "@/lib/money";
+import { creditsForBill, getBill, listSupplierCredits, paymentsForBill } from "@/lib/purchasing";
 import { deleteBillDraftAction, postBillAction, voidBillAction } from "@/app/actions/purchasing";
 import { ActionButton } from "@/components/action-form";
 import { Amount, Badge, BillStatusBadge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
@@ -23,7 +23,38 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
   const id = parseId((await params).id);
   const bill = await orNotFound(getBill(db, companyId, id));
   const today = todayIso();
-  const payments = await paymentsForBill(db, companyId, id);
+  const [payments, credits, creditNotes] = await Promise.all([
+    paymentsForBill(db, companyId, id),
+    creditsForBill(db, companyId, id),
+    listSupplierCredits(db, companyId, { billId: id }),
+  ]);
+  // Credit notes written for this bill (posted ones block voiding), and what any credit settled of it.
+  const linkedPosted = creditNotes.filter((c) => c.status === "posted");
+  const appliedFrom = (creditId: number) => sum(credits.filter((c) => c.id === creditId).map((c) => money(c.amount))).toFixed(4);
+  // One row per credit note: those written for this bill, then others whose credit was applied to it.
+  const creditRows = [
+    ...creditNotes.map((c) => ({
+      id: c.id,
+      label: c.status === "draft" ? "Draft credit note" : c.label,
+      status: c.status,
+      date: c.creditDate,
+      total: c.total as string | null,
+      applied: appliedFrom(c.id),
+      forThisBill: true,
+    })),
+    ...credits
+      .filter((c, i) => !creditNotes.some((n) => n.id === c.id) && credits.findIndex((x) => x.id === c.id) === i)
+      .map((c) => ({
+        id: c.id,
+        label: c.label,
+        status: c.status,
+        date: c.appliedDate,
+        total: null as string | null,
+        applied: appliedFrom(c.id),
+        forThisBill: false,
+      })),
+  ];
+  const posted = bill.status === "posted";
   const owing = money(bill.balanceDue).gt(0);
   const hasPaid = money(bill.amountPaid).gt(0);
   const overdue = bill.status === "posted" && owing && bill.dueDate < today;
@@ -37,12 +68,18 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
           <span className="flex items-center gap-3">
             {bill.status === "draft" ? "Draft bill" : `Bill ${bill.label}`}
             <BillStatusBadge status={bill.status} overdue={overdue} total={bill.total} balance={bill.balanceDue} />
+            {bill.isOpening && <Badge tone="blue">Opening balance</Badge>}
           </span>
         }
         subtitle={`${bill.supplier.name}${bill.supplierReference ? ` · their invoice ${bill.supplierReference}` : ""} · ${bill.currency ?? company.baseCurrency} ${formatMoney(bill.total)}`}
         actions={
           <>
-            {bill.status === "posted" && owing && (
+            {posted && (
+              <Link href={`/supplier-credits/new?bill=${bill.id}`} className={btn.secondary}>
+                Credit note
+              </Link>
+            )}
+            {posted && owing && (
               <Link href={`/supplier-payments/new?supplier=${bill.supplierId}&bill=${bill.id}`} className={btn.primary}>
                 Pay bill
               </Link>
@@ -245,7 +282,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             {hasPaid && (
               <>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">Paid</dt>
+                  <dt className="text-slate-500">{credits.length > 0 ? "Paid and credited" : "Paid"}</dt>
                   <dd className="tabular-nums">−{formatMoney(bill.amountPaid)}</dd>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
@@ -304,6 +341,44 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </Card>
       )}
 
+      {creditRows.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Credit notes</h2>
+          <table className="w-full">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className={th}>Credit note</th>
+                <th className={th}>Date</th>
+                <th className={thRight}>Credit note total</th>
+                <th className={thRight}>Applied to this bill</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {creditRows.map((c) => (
+                <tr key={c.id}>
+                  <td className={td}>
+                    <Link href={`/supplier-credits/${c.id}`} className="font-medium hover:underline">
+                      {c.label}
+                    </Link>
+                    {c.forThisBill && <span className="ml-2 text-xs text-slate-500">for this bill</span>}
+                    {c.status !== "posted" && (
+                      <span className="ml-2">
+                        <Badge tone={c.status === "draft" ? "amber" : "slate"}>{c.status === "draft" ? "Draft" : "Void"}</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap`}>{formatDate(c.date)}</td>
+                  <td className={tdRight}>
+                    {c.total && <Amount value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />}
+                  </td>
+                  <td className={tdRight}>{c.status === "posted" && <Amount value={c.applied} blankZero />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
       {bill.status === "posted" && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this bill</h2>
@@ -313,11 +388,18 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
               <Link href={`/inventory/receipts/${bill.receipt.id}`} className="underline">
                 {bill.receipt.label}
               </Link>
-              . Void the receipt to cancel both{hasPaid ? ", after voiding the payments on this bill" : ""}.
+              . Void the receipt to cancel both
+              {hasPaid || linkedPosted.length > 0 ? ", after voiding the payments and credit notes on this bill" : ""}.
+            </p>
+          ) : linkedPosted.length > 0 ? (
+            <p className="mt-1 text-sm text-slate-500">
+              Credit note {linkedPosted.map((c) => c.label).join(", ")} credits this bill. To cancel the bill, void the
+              credit note first.
             </p>
           ) : hasPaid ? (
             <p className="mt-1 text-sm text-slate-500">
-              {inCurrency(bill.amountPaid, bill.currency)} has been paid on this bill. To cancel it, void its payments first.
+              {inCurrency(bill.amountPaid, bill.currency)} has been paid or credited on this bill. To cancel it, void its
+              payments (and the credit notes applied to it) first.
             </p>
           ) : (
             <>

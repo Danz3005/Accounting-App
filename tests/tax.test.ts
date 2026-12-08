@@ -282,7 +282,7 @@ describe("the tax report", () => {
       db,
       companyId,
       companyName: "Test Co",
-      isOwner: true,
+      canViewAudit: true,
       inventory: false,
       params: new URLSearchParams(YEAR),
     });
@@ -292,7 +292,7 @@ describe("the tax report", () => {
       db,
       companyId,
       companyName: "Test Co",
-      isOwner: true,
+      canViewAudit: true,
       inventory: false,
       params: new URLSearchParams(YEAR),
     });

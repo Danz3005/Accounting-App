@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { getInvoiceSettings } from "@/lib/invoicing";
 import { formatTaxRate, listTaxCodes } from "@/lib/tax";
@@ -12,7 +13,8 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
   const { db, companyId, role } = await ledgerContext();
   const sp = await searchParams;
   const [codes, settings] = await Promise.all([listTaxCodes(db, companyId), getInvoiceSettings(db, companyId)]);
-  const isOwner = role === "owner";
+  // Which taxes the company charges: owners and accountants.
+  const isOwner = can(role, "accounting.settings");
   const editId = isOwner ? Number(sp.edit) || 0 : 0;
 
   return (
@@ -22,7 +24,7 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
         subtitle="The tax rates you charge customers and are charged by suppliers. Document lines pick one, and the tax report adds them up."
         actions={codes.length > 0 ? <ExportLink href="/export/tax-codes" /> : undefined}
       />
-      <SettingsTabs current="/settings/tax-codes" isOwner={isOwner} />
+      <SettingsTabs current="/settings/tax-codes" role={role} />
 
       <div className="space-y-6">
         {!settings.salesTaxAccountId && (
@@ -90,7 +92,7 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
             </table>
           )}
           <div className="border-t border-slate-200 px-4 py-4">
-            {isOwner ? <TaxCodeForm /> : <p className="text-sm text-slate-500">Only owners can add or change tax codes.</p>}
+            {isOwner ? <TaxCodeForm /> : <p className="text-sm text-slate-500">Only owners and accountants can add or change tax codes.</p>}
           </div>
         </Card>
         <p className="text-sm text-slate-500">
