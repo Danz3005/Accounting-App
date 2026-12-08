@@ -44,12 +44,15 @@ export function StatementTable({
   accounts,
   currency = null,
   baseCurrency,
+  readOnly = false,
 }: {
   rows: StatementRowView[];
   accounts: QuickAccount[];
   /** The currency the bank account is kept in (null = base): every row is in it. */
   currency?: string | null;
   baseCurrency: string;
+  /** For a role that can't change the books: the rows and their matches, without the controls. */
+  readOnly?: boolean;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -116,33 +119,35 @@ export function StatementTable({
                   )}
                 </td>
                 <td className={`${td} whitespace-nowrap text-right`}>
-                  <div className="flex items-start justify-end gap-2">
-                    {waiting && r.suggested && (
-                      <ActionButton action={matchLineAction.bind(null, r.id, r.suggested.lineId)} variant="primary" pendingLabel="Matching…">
-                        Match
-                      </ActionButton>
-                    )}
-                    {waiting && (
-                      <button
-                        type="button"
-                        className={btn.secondary}
-                        aria-expanded={open === r.id}
-                        onClick={() => setOpen(open === r.id ? null : r.id)}
-                      >
-                        {open === r.id ? "Close" : r.suggested ? "Other options" : "Resolve"}
-                      </button>
-                    )}
-                    {r.match && !r.match.locked && (
-                      <ActionButton action={unmatchLineAction.bind(null, r.id)} pendingLabel="Unmatching…">
-                        Unmatch
-                      </ActionButton>
-                    )}
-                    {r.ignored && (
-                      <ActionButton action={setIgnoredAction.bind(null, r.id, false)} pendingLabel="Restoring…">
-                        Restore
-                      </ActionButton>
-                    )}
-                  </div>
+                  {!readOnly && (
+                    <div className="flex items-start justify-end gap-2">
+                      {waiting && r.suggested && (
+                        <ActionButton action={matchLineAction.bind(null, r.id, r.suggested.lineId)} variant="primary" pendingLabel="Matching…">
+                          Match
+                        </ActionButton>
+                      )}
+                      {waiting && (
+                        <button
+                          type="button"
+                          className={btn.secondary}
+                          aria-expanded={open === r.id}
+                          onClick={() => setOpen(open === r.id ? null : r.id)}
+                        >
+                          {open === r.id ? "Close" : r.suggested ? "Other options" : "Resolve"}
+                        </button>
+                      )}
+                      {r.match && !r.match.locked && (
+                        <ActionButton action={unmatchLineAction.bind(null, r.id)} pendingLabel="Unmatching…">
+                          Unmatch
+                        </ActionButton>
+                      )}
+                      {r.ignored && (
+                        <ActionButton action={setIgnoredAction.bind(null, r.id, false)} pendingLabel="Restoring…">
+                          Restore
+                        </ActionButton>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
               {waiting && open === r.id && (

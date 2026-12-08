@@ -28,12 +28,13 @@ import {
   tdRight,
   th,
   thRight,
+  ViewOnly,
 } from "@/components/ui";
 
 export const metadata = { title: "Customer" };
 
 export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
-  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const c = await orNotFound(getCustomer(db, companyId, id));
   const today = todayIso();
@@ -64,12 +65,12 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                 Statement
               </Link>
             )}
-            {openBalance.gt(0) && (
+            {openBalance.gt(0) && canWrite && (
               <Link href={`/payments/new?customer=${c.id}`} className={btn.secondary}>
                 Record payment
               </Link>
             )}
-            {c.isActive && (
+            {c.isActive && canWrite && (
               <Link href={`/invoices/new?customer=${c.id}`} className={btn.primary}>
                 New invoice
               </Link>
@@ -78,23 +79,25 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         }
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <CustomerForm
-          customerId={c.id}
-          initial={{
-            name: c.name,
-            email: c.email ?? "",
-            phone: c.phone ?? "",
-            address: c.address ?? "",
-            taxId: c.taxId ?? "",
-            currency: c.currency,
-            isActive: c.isActive,
-          }}
-          currencies={{
-            base: company.baseCurrency,
-            foreign: foreignCurrencies,
-            locked: hasDocuments ? "Fixed: this customer already has documents in this currency." : undefined,
-          }}
-        />
+        <ViewOnly when={!canWrite}>
+          <CustomerForm
+            customerId={c.id}
+            initial={{
+              name: c.name,
+              email: c.email ?? "",
+              phone: c.phone ?? "",
+              address: c.address ?? "",
+              taxId: c.taxId ?? "",
+              currency: c.currency,
+              isActive: c.isActive,
+            }}
+            currencies={{
+              base: company.baseCurrency,
+              foreign: foreignCurrencies,
+              locked: hasDocuments ? "Fixed: this customer already has documents in this currency." : undefined,
+            }}
+          />
+        </ViewOnly>
         <div className="flex flex-col gap-6">
         {owed && (
           <Card>
@@ -125,7 +128,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           <Card>
             <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
               Credit available
-              {openBalance.gt(0) && (
+              {openBalance.gt(0) && canWrite && (
                 <Link href={`/customers/${c.id}/apply-credit`} className={btn.secondary}>
                   Apply to invoices
                 </Link>
@@ -156,9 +159,11 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                       <Amount value={cr.unused} />
                     </td>
                     <td className={`${tdRight} whitespace-nowrap`}>
-                      <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
-                        Refund
-                      </Link>
+                      {canWrite && (
+                        <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
+                          Refund
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -205,7 +210,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           <Card>
             <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
               Credit notes and refunds
-              {c.isActive && (
+              {c.isActive && canWrite && (
                 <Link href={`/credit-notes/new?customer=${c.id}`} className="text-xs font-normal text-slate-500 hover:underline">
                   New credit note →
                 </Link>

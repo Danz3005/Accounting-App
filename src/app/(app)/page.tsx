@@ -11,7 +11,7 @@ import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export default async function DashboardPage() {
-  const { db, company, companyId, inventory } = await ledgerContext();
+  const { db, company, companyId, inventory, canWrite } = await ledgerContext();
   const today = todayIso();
   const year = today.slice(0, 4);
   const [balances, yearBalances, recent, drafts, tb, stock, ar, ap, recurringDue, bankRows] = await Promise.all([
@@ -46,9 +46,11 @@ export default async function DashboardPage() {
         title={company.name}
         subtitle={`All amounts in ${company.baseCurrency}. Balances include posted entries only.`}
         actions={
-          <Link href="/journal/new" className={btn.primary}>
-            New journal entry
-          </Link>
+          canWrite && (
+            <Link href="/journal/new" className={btn.primary}>
+              New journal entry
+            </Link>
+          )
         }
       />
 
@@ -181,9 +183,11 @@ export default async function DashboardPage() {
         </div>
         {recent.length === 0 ? (
           <EmptyState title="No journal entries yet">
-            <Link href="/journal/new" className="font-medium text-slate-900 underline">
-              Record your first entry
-            </Link>
+            {canWrite && (
+              <Link href="/journal/new" className="font-medium text-slate-900 underline">
+                Record your first entry
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

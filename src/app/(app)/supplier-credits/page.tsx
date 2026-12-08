@@ -36,7 +36,7 @@ function query(filter: SupplierCreditFilter, q: string) {
 }
 
 export default async function SupplierCreditsPage({ searchParams }: PageProps<"/supplier-credits">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
@@ -50,9 +50,11 @@ export default async function SupplierCreditsPage({ searchParams }: PageProps<"/
         actions={
           <>
             <ExportLink href={`/export/supplier-credits${query(filter, q)}`} />
-            <Link href="/supplier-credits/new" className={btn.primary}>
-              New credit note
-            </Link>
+            {canWrite && (
+              <Link href="/supplier-credits/new" className={btn.primary}>
+                New credit note
+              </Link>
+            )}
           </>
         }
       />

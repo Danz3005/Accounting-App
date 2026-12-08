@@ -19,7 +19,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Bill" };
 
 export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const bill = await orNotFound(getBill(db, companyId, id));
   const today = todayIso();
@@ -74,17 +74,17 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         subtitle={`${bill.supplier.name}${bill.supplierReference ? ` · their invoice ${bill.supplierReference}` : ""} · ${bill.currency ?? company.baseCurrency} ${formatMoney(bill.total)}`}
         actions={
           <>
-            {posted && (
+            {posted && canWrite && (
               <Link href={`/supplier-credits/new?bill=${bill.id}`} className={btn.secondary}>
                 Credit note
               </Link>
             )}
-            {posted && owing && (
+            {posted && owing && canWrite && (
               <Link href={`/supplier-payments/new?supplier=${bill.supplierId}&bill=${bill.id}`} className={btn.primary}>
                 Pay bill
               </Link>
             )}
-            {bill.status === "draft" && (
+            {bill.status === "draft" && canWrite && (
               <>
                 <ActionButton
                   action={deleteBillDraftAction.bind(null, bill.id)}
@@ -379,7 +379,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </Card>
       )}
 
-      {bill.status === "posted" && (
+      {bill.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this bill</h2>
           {bill.receipt ? (

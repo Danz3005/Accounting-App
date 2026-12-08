@@ -61,7 +61,7 @@ function DocumentsTable({ rows, base }: { rows: OpeningDocumentRow[]; base: stri
 }
 
 export default async function OpeningBalancesPage() {
-  const { db, company, companyId, role, inventory } = await ledgerContext();
+  const { db, company, companyId, role, inventory, canWrite } = await ledgerContext();
   const [account, choices, entries, documents] = await Promise.all([
     getOpeningAccount(db, companyId),
     openingAccountChoices(db, companyId),
@@ -110,14 +110,16 @@ export default async function OpeningBalancesPage() {
               Choose this account first. Nothing can be brought over without it.
             </p>
           )}
-          <details className="mt-3" open={!account}>
-            <summary className="cursor-pointer text-sm text-slate-600 hover:text-slate-900">
-              {account ? "Use another account" : "Choose the account"}
-            </summary>
-            <div className="mt-3">
-              <OpeningAccountForm choices={choices.map(({ id, code, name }) => ({ id, code, name }))} current={account?.id ?? null} />
-            </div>
-          </details>
+          {canWrite && (
+            <details className="mt-3" open={!account}>
+              <summary className="cursor-pointer text-sm text-slate-600 hover:text-slate-900">
+                {account ? "Use another account" : "Choose the account"}
+              </summary>
+              <div className="mt-3">
+                <OpeningAccountForm choices={choices.map(({ id, code, name }) => ({ id, code, name }))} current={account?.id ?? null} />
+              </div>
+            </details>
+          )}
           {account && !money(balance).isZero() && (
             <p className="mt-3 max-w-3xl text-xs text-slate-500">
               A balance left here usually means something is not entered yet: an account balance, an unpaid invoice or bill,
@@ -138,9 +140,11 @@ export default async function OpeningBalancesPage() {
                     below.
                   </p>
                 </div>
-                <Link href="/settings/opening-balances/accounts" className={btn.primary}>
-                  Enter account balances
-                </Link>
+                {canWrite && (
+                  <Link href="/settings/opening-balances/accounts" className={btn.primary}>
+                    Enter account balances
+                  </Link>
+                )}
               </div>
               {entries.length > 0 && (
                 <table className="w-full border-t border-slate-200">
@@ -170,7 +174,7 @@ export default async function OpeningBalancesPage() {
                         <td className={`${td} text-right`}>
                           {e.status === "void" ? (
                             <Badge>Void</Badge>
-                          ) : (
+                          ) : canWrite ? (
                             <details className="inline-block text-left">
                               <summary className="cursor-pointer text-sm text-slate-500 hover:text-slate-900">Void…</summary>
                               <VoidForm
@@ -180,7 +184,7 @@ export default async function OpeningBalancesPage() {
                                 confirm="Void these opening balances? A reversing entry is posted; enter the right balances again afterwards."
                               />
                             </details>
-                          )}
+                          ) : null}
                         </td>
                       </tr>
                     ))}
@@ -199,12 +203,16 @@ export default async function OpeningBalancesPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link href="/settings/opening-balances/new?kind=invoice" className={btn.primary}>
-                    Add unpaid invoice
-                  </Link>
-                  <Link href="/settings/opening-balances/new?kind=credit-note" className={btn.secondary}>
-                    Add customer credit
-                  </Link>
+                  {canWrite && (
+                    <>
+                      <Link href="/settings/opening-balances/new?kind=invoice" className={btn.primary}>
+                        Add unpaid invoice
+                      </Link>
+                      <Link href="/settings/opening-balances/new?kind=credit-note" className={btn.secondary}>
+                        Add customer credit
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
               {customerDocs.length > 0 && (
@@ -228,12 +236,16 @@ export default async function OpeningBalancesPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link href="/settings/opening-balances/new?kind=bill" className={btn.primary}>
-                    Add unpaid bill
-                  </Link>
-                  <Link href="/settings/opening-balances/new?kind=supplier-credit" className={btn.secondary}>
-                    Add supplier credit
-                  </Link>
+                  {canWrite && (
+                    <>
+                      <Link href="/settings/opening-balances/new?kind=bill" className={btn.primary}>
+                        Add unpaid bill
+                      </Link>
+                      <Link href="/settings/opening-balances/new?kind=supplier-credit" className={btn.secondary}>
+                        Add supplier credit
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
               {supplierDocs.length > 0 && (
@@ -257,9 +269,11 @@ export default async function OpeningBalancesPage() {
                       {account.name}.
                     </p>
                   </div>
-                  <Link href="/inventory/adjustments/new?kind=opening" className={btn.primary}>
-                    Enter opening stock
-                  </Link>
+                  {canWrite && (
+                    <Link href="/inventory/adjustments/new?kind=opening" className={btn.primary}>
+                      Enter opening stock
+                    </Link>
+                  )}
                 </div>
               </Card>
             )}

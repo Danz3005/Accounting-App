@@ -1,4 +1,4 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getBankAccount } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -7,7 +7,7 @@ import { ImportForm } from "./import-form";
 export const metadata = { title: "Import statement" };
 
 export default async function ImportStatementPage({ params }: PageProps<"/banking/[id]/import">) {
-  const { db, company, companyId } = await ledgerContext();
+  const { db, company, companyId } = await writeContext();
   const id = parseId((await params).id);
   const bank = await orNotFound(getBankAccount(db, companyId, id));
   return (

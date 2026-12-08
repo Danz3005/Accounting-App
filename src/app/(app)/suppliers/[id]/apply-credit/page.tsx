@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getSupplier, openBills, parseSupplierCreditSource, supplierCreditSourceKey, supplierCreditSources } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -10,7 +10,7 @@ import { ApplySupplierCreditForm } from "./apply-credit-form";
 export const metadata = { title: "Apply supplier credit" };
 
 export default async function ApplySupplierCreditPage({ params, searchParams }: PageProps<"/suppliers/[id]/apply-credit">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId } = await writeContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const supplier = await orNotFound(getSupplier(db, companyId, id));

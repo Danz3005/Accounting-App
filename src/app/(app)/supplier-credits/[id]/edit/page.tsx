@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
 import { getSupplierCredit, supplierCreditFromBill } from "@/lib/purchasing";
@@ -10,7 +10,7 @@ import { billFormData } from "../../../bills/form-data";
 export const metadata = { title: "Edit supplier credit note" };
 
 export default async function EditSupplierCreditPage({ params }: PageProps<"/supplier-credits/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const credit = await orNotFound(getSupplierCredit(db, companyId, id));

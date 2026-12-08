@@ -18,7 +18,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Supplier credit note" };
 
 export default async function SupplierCreditPage({ params }: PageProps<"/supplier-credits/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const sc = await orNotFound(getSupplierCredit(db, companyId, id));
   const today = todayIso();
@@ -42,7 +42,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         subtitle={`${sc.supplier.name}${sc.supplierReference ? ` · their credit note ${sc.supplierReference}` : ""} · ${sc.currency ?? company.baseCurrency} ${formatMoney(sc.total)}`}
         actions={
           <>
-            {hasUnused && (
+            {hasUnused && canWrite && (
               <>
                 <Link href={`/supplier-refunds/new?source=${source}`} className={btn.secondary}>
                   Record refund
@@ -52,7 +52,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                 </Link>
               </>
             )}
-            {sc.status === "draft" && (
+            {sc.status === "draft" && canWrite && (
               <>
                 <ActionButton
                   action={deleteSupplierCreditDraftAction.bind(null, sc.id)}
@@ -297,7 +297,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         </Card>
       )}
 
-      {posted && (
+      {posted && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (

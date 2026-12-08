@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getInvoiceSettings } from "@/lib/invoicing";
 import { getPurchaseSettings, getSupplierCreditSource, parseSupplierCreditSource } from "@/lib/purchasing";
 import { fxFormData } from "@/lib/currency/form-data";
@@ -13,7 +13,7 @@ import { SupplierRefundForm } from "./refund-form";
 export const metadata = { title: "Record supplier refund" };
 
 export default async function NewSupplierRefundPage({ searchParams }: PageProps<"/supplier-refunds/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const parsed = parseSupplierCreditSource(typeof sp.source === "string" ? sp.source : null);

@@ -13,7 +13,7 @@ export const metadata = { title: "Revaluation" };
 const entryLabel = (n: number | null) => (n === null ? "Draft entry" : `Entry #${n}`);
 
 export default async function RevaluationPage({ params }: PageProps<"/revaluation/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const rev = await getRevaluation(db, companyId, id).catch((err) => {
@@ -36,7 +36,7 @@ export default async function RevaluationPage({ params }: PageProps<"/revaluatio
           </span>
         }
         subtitle={`Foreign balances on ${formatDate(rev.revaluationDate)}${rev.createdByName ? ` · posted by ${rev.createdByName}` : ""}`}
-        actions={rev.canVoid && <VoidRevaluationButton revaluationId={rev.id} label={rev.label} />}
+        actions={rev.canVoid && canWrite && <VoidRevaluationButton revaluationId={rev.id} label={rev.label} />}
       />
       {rev.status === "void" && (
         <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">

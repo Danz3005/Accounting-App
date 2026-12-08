@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getInvoiceSettings } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
@@ -12,7 +12,7 @@ import { SupplierPaymentForm } from "../supplier-payment-form";
 export const metadata = { title: "Pay supplier" };
 
 export default async function NewSupplierPaymentPage({ searchParams }: PageProps<"/supplier-payments/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const [suppliers, accounts, settings, invoice, fromBank, fx] = await Promise.all([

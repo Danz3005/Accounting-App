@@ -42,7 +42,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Invoice" };
 
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const inv = await orNotFound(getInvoice(db, companyId, id));
   const today = todayIso();
@@ -105,22 +105,22 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   Download PDF
                 </a>
               )}
-              {issued && (
+              {issued && canWrite && (
                 <Link href={`/credit-notes/new?invoice=${inv.id}`} className={btn.secondary}>
                   Credit note
                 </Link>
               )}
-              {issued && owing && money(creditAvailable).gt(0) && (
+              {issued && owing && money(creditAvailable).gt(0) && canWrite && (
                 <Link href={`/customers/${inv.customer.id}/apply-credit`} className={btn.secondary}>
                   Apply credit ({inCurrency(creditAvailable, inv.currency)})
                 </Link>
               )}
-              {inv.status === "issued" && owing && (
+              {inv.status === "issued" && owing && canWrite && (
                 <Link href={`/payments/new?customer=${inv.customer.id}&invoice=${inv.id}`} className={btn.primary}>
                   Record payment
                 </Link>
               )}
-              {inv.status === "draft" && (
+              {inv.status === "draft" && canWrite && (
                 <>
                   <ActionButton
                     action={deleteInvoiceDraftAction.bind(null, inv.id)}
@@ -411,7 +411,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         </Card>
       )}
 
-      {issued && defaults && (
+      {issued && defaults && canWrite && (
         <Card className="mt-6 p-4 print:hidden">
           <h2 className="mb-3 text-sm font-semibold">Send to the customer</h2>
           <EmailForm document={{ type: "invoice", id: inv.id }} defaults={defaults} configured={mailConfigured()} />
@@ -421,7 +421,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         <EmailHistory emails={emails} />
       </div>
 
-      {inv.status === "issued" && (
+      {inv.status === "issued" && canWrite && (
         <Card className="mt-6 p-4 print:hidden">
           <h2 className="text-sm font-semibold">Cancel this invoice</h2>
           {issuedCredits.length > 0 ? (

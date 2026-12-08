@@ -9,7 +9,7 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, tdRig
 export const metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage({ searchParams }: PageProps<"/suppliers">) {
-  const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const imported = importedMessage("suppliers", await searchParams);
   const [suppliers, unpaid] = await Promise.all([
     listSuppliers(db, companyId),
@@ -25,12 +25,16 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
         actions={
           <>
             <ExportLink href="/export/suppliers" />
-            <Link href="/suppliers/import" className={btn.secondary}>
-              Import CSV
-            </Link>
-            <Link href="/suppliers/new" className={btn.primary}>
-              New supplier
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/suppliers/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/suppliers/new" className={btn.primary}>
+                  New supplier
+                </Link>
+              </>
+            )}
           </>
         }
       />
@@ -42,9 +46,11 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
       <Card>
         {suppliers.length === 0 ? (
           <EmptyState title="No suppliers yet">
-            <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
-              Add your first supplier
-            </Link>
+            {canWrite && (
+              <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
+                Add your first supplier
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { inventoryContext } from "@/lib/context";
+import { inventoryWriteContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { TransferForm } from "@/components/transfer-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -8,7 +8,7 @@ import { activeLocationOptions, stockItemOptions } from "../../form-data";
 export const metadata = { title: "New transfer" };
 
 export default async function NewTransferPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId } = await inventoryWriteContext();
   const [locations, items] = await Promise.all([activeLocationOptions(db, companyId), stockItemOptions(db, companyId)]);
   return (
     <>

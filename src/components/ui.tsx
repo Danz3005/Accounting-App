@@ -46,6 +46,20 @@ export function PageHeader({
   );
 }
 
+/**
+ * Shows a form to someone who may not change it: every field is disabled, so
+ * the details stay readable, and its buttons are gone. Server actions refuse
+ * the save anyway; this only keeps the screen honest.
+ */
+export function ViewOnly({ when, children }: { when: boolean; children: ReactNode }) {
+  if (!when) return <>{children}</>;
+  return (
+    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_textarea]:bg-slate-50">
+      {children}
+    </fieldset>
+  );
+}
+
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   // A table wider than the card scrolls inside it, so the page itself never scrolls sideways.
   return <div className={`overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;

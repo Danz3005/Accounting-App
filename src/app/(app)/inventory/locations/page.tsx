@@ -1,24 +1,28 @@
 import { inventoryContext } from "@/lib/context";
 import { listLocations } from "@/lib/inventory";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, ViewOnly } from "@/components/ui";
 import { InventoryTabs } from "../subnav";
 import { LocationRow, NewLocationForm } from "./locations-forms";
 
 export const metadata = { title: "Locations" };
 
 export default async function LocationsPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const locations = await listLocations(db, companyId);
   return (
     <>
       <PageHeader title="Locations" subtitle="Warehouses, shops, vans: anywhere you keep stock." />
       <InventoryTabs current="/inventory/locations" />
-      <Card className="mb-6 p-4">
-        <NewLocationForm />
-      </Card>
+      {canWrite && (
+        <Card className="mb-6 p-4">
+          <NewLocationForm />
+        </Card>
+      )}
       <Card className="divide-y divide-slate-100">
         {locations.map((l) => (
-          <LocationRow key={`${l.id}-${l.name}-${l.isActive}`} location={l} />
+          <ViewOnly key={`${l.id}-${l.name}-${l.isActive}`} when={!canWrite}>
+            <LocationRow location={l} />
+          </ViewOnly>
         ))}
       </Card>
       <p className="mt-3 text-sm text-slate-500">

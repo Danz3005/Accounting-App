@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Bank accounts" };
 
 export default async function BankingPage() {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const accounts = await listBankAccounts(db, companyId);
 
   return (
@@ -16,9 +16,11 @@ export default async function BankingPage() {
         title="Bank accounts"
         subtitle="Cash and bank accounts, checked against their statements. These accounts are the cash in the cash flow statement."
         actions={
-          <Link href="/banking/new" className={btn.primary}>
-            Add bank account
-          </Link>
+          canWrite && (
+            <Link href="/banking/new" className={btn.primary}>
+              Add bank account
+            </Link>
+          )
         }
       />
       <Card className="overflow-x-auto">
@@ -79,7 +81,7 @@ export default async function BankingPage() {
                   </td>
                   <td className={`${tdRight} tabular-nums`}>{a.uncleared}</td>
                   <td className={`${td} whitespace-nowrap text-right`}>
-                    {a.isActive && (
+                    {a.isActive && canWrite && (
                       <>
                         <Link href={`/banking/${a.id}/spend`} className={btn.ghost}>
                           Spend
@@ -91,10 +93,10 @@ export default async function BankingPage() {
                     )}
                     {a.openReconciliationId ? (
                       <Link href={`/banking/${a.id}/reconcile/${a.openReconciliationId}`} className={btn.ghost}>
-                        Continue reconciling
+                        {canWrite ? "Continue reconciling" : "View reconciliation"}
                       </Link>
                     ) : (
-                      a.isActive && (
+                      a.isActive && canWrite && (
                         <Link href={`/banking/${a.id}/reconcile/new`} className={btn.ghost}>
                           Reconcile
                         </Link>

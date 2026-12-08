@@ -30,6 +30,11 @@ Sign-in, sessions, companies and who can see what.
 - The table lives in one place, `src/lib/auth/permissions.ts` (`can`, `requirePermission`). The roles are fixed: there are no custom roles and no permissions per person.
 - The Bookkeeper role is stored as `member` (the role everyone but owners had before roles were added), so existing members became bookkeepers. **They can no longer close or reopen periods**: an owner makes them Accountant on the Members page if they should.
 - `books.write` covers everything a bookkeeper does day to day: customers, suppliers, invoices, bills, credit notes, payments, banking, journal entries, the chart of accounts, stock, recurring schedules, exchange rates, revaluation and opening balances.
-- A viewer sees the same pages and buttons as everyone else, with a notice at the top of every page that changes are not saved; a save is refused with a message.
+- A viewer sees the books without the buttons and forms they can't use, with a notice at the top of every page that their access is view-only:
+  - lists and documents show no New, Edit, Import, Record payment, Void, Email, Issue, Post, Delete or Match buttons; filters, PDF, Print and Export CSV stay;
+  - pages that hold details in a form (a customer, a supplier, a product, an account, the settings pages) show the fields greyed out, with no Save button;
+  - pages that only enter or change something (`…/new`, `…/edit`, `…/import`, apply credit, spend and receive money, the stock count) are not linked any more; typed or bookmarked, they lead to a short "You have view-only access" page;
+  - a bank account shows its statement rows, and a reconciliation its lines, without the controls to match, ignore, tick or finish.
+- The screens only hide; the server is what refuses. A page takes `canWrite` from `ledgerContext()` to hide its buttons, a page that only enters or changes something calls `writeContext()` (or `inventoryWriteContext()`), and `tests/view-only.test.ts` reads every page and fails when a new one forgets.
 - Changing a role is written to the audit log and takes effect on that person's next click.
 

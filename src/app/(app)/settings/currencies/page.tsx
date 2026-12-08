@@ -11,7 +11,7 @@ import { AddCurrencyForm, DeleteRateButton, FxAccountsForm, RateForm, RemoveCurr
 export const metadata = { title: "Currencies" };
 
 export default async function CurrenciesPage() {
-  const { db, companyId, role, company } = await ledgerContext();
+  const { db, companyId, role, company, canWrite } = await ledgerContext();
   const [ctx, usage, rates, accounts] = await Promise.all([
     currencyContext(db, companyId),
     currencyUsage(db, companyId),
@@ -106,11 +106,13 @@ export default async function CurrenciesPage() {
                   their date; documents already posted keep the rate they were booked at.
                 </p>
               </div>
-              <div className="border-b border-slate-200 px-4 py-4">
-                <RateForm currencies={ctx.foreign} baseCurrency={ctx.base} today={today} />
-              </div>
+              {canWrite && (
+                <div className="border-b border-slate-200 px-4 py-4">
+                  <RateForm currencies={ctx.foreign} baseCurrency={ctx.base} today={today} />
+                </div>
+              )}
               {rates.length === 0 ? (
-                <EmptyState title="No rates yet">Add a rate for each currency before posting documents in it.</EmptyState>
+                <EmptyState title="No rates yet">{canWrite && "Add a rate for each currency before posting documents in it."}</EmptyState>
               ) : (
                 <table className="w-full">
                   <thead className="bg-slate-50">
@@ -130,7 +132,9 @@ export default async function CurrenciesPage() {
                         </td>
                         <td className={`${tdRight} tabular-nums`}>{formatRate(r.rate)}</td>
                         <td className={`${td} text-right`}>
-                          <DeleteRateButton rateId={r.id} what={`${r.currency} from ${formatDate(r.date)}`} />
+                          {canWrite && (
+                            <DeleteRateButton rateId={r.id} what={`${r.currency} from ${formatDate(r.date)}`} />
+                          )}
                         </td>
                       </tr>
                     ))}

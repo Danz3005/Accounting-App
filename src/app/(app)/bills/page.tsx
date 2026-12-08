@@ -24,7 +24,7 @@ function href(filter: BillFilter, q: string) {
 }
 
 export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
-  const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
@@ -45,9 +45,11 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
             <Link href="/bills/settings" className={btn.secondary}>
               Settings
             </Link>
-            <Link href="/bills/new" className={btn.primary}>
-              New bill
-            </Link>
+            {canWrite && (
+              <Link href="/bills/new" className={btn.primary}>
+                New bill
+              </Link>
+            )}
           </>
         }
       />
@@ -113,7 +115,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
       <Card className="overflow-x-auto">
         {rows.length === 0 ? (
           <EmptyState title={q || filter !== "all" ? "No bills match" : "No bills yet"}>
-            {!q && filter === "all" && (
+            {!q && filter === "all" && canWrite && (
               <Link href="/bills/new" className="font-medium text-slate-900 underline">
                 Enter your first bill
               </Link>

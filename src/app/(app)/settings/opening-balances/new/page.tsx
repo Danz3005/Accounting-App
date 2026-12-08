@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { fxFormData } from "@/lib/currency/form-data";
 import { isIsoDate } from "@/lib/dates";
 import { listCustomers } from "@/lib/invoicing";
@@ -30,7 +30,7 @@ const TITLES: Record<OpeningKind, { title: string; subtitle: string }> = {
 };
 
 export default async function NewOpeningDocumentPage({ searchParams }: PageProps<"/settings/opening-balances/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const kind: OpeningKind = OPENING_KINDS.find((k) => k === sp.kind) ?? "invoice";

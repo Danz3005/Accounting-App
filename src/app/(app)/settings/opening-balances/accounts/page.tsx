@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getOpeningAccount, openingAccounts, suggestedOpeningDate } from "@/lib/opening";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { BalancesForm } from "./balances-form";
@@ -7,7 +7,7 @@ import { BalancesForm } from "./balances-form";
 export const metadata = { title: "Opening account balances" };
 
 export default async function OpeningAccountBalancesPage() {
-  const { db, company, companyId } = await ledgerContext();
+  const { db, company, companyId } = await writeContext();
   const [account, accounts, date] = await Promise.all([
     getOpeningAccount(db, companyId),
     openingAccounts(db, companyId),

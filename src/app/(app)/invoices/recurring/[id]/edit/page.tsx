@@ -1,4 +1,4 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { getRecurring } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
@@ -9,7 +9,7 @@ import { invoiceFormData } from "../../../form-data";
 export const metadata = { title: "Edit recurring invoice" };
 
 export default async function EditRecurringPage({ params }: PageProps<"/invoices/recurring/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const s = await orNotFound(getRecurring(db, companyId, id));

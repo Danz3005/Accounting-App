@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { inventoryContext } from "@/lib/context";
+import { inventoryWriteContext } from "@/lib/context";
 import { getReceipt } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { todayIso } from "@/lib/dates";
@@ -10,7 +10,7 @@ import { receiptFormData } from "../../../form-data";
 export const metadata = { title: "Edit receipt" };
 
 export default async function EditReceiptPage({ params }: PageProps<"/inventory/receipts/[id]/edit">) {
-  const ctx = await inventoryContext();
+  const ctx = await inventoryWriteContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const receipt = await orNotFound(getReceipt(db, companyId, id));

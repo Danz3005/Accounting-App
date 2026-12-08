@@ -4,14 +4,14 @@ import { listItems } from "@/lib/catalog/items";
 import { getInventorySettings } from "@/lib/inventory";
 import { listAccounts } from "@/lib/ledger";
 import { money } from "@/lib/money";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, ViewOnly } from "@/components/ui";
 import { InventoryTabs } from "../subnav";
 import { InventorySettingsForm } from "./settings-form";
 
 export const metadata = { title: "Inventory settings" };
 
 export default async function InventorySettingsPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const [settings, accounts, tracked] = await Promise.all([
     getInventorySettings(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
@@ -22,11 +22,13 @@ export default async function InventorySettingsPage() {
       <PageHeader title="Inventory settings" subtitle="The accounts stock documents and invoices post to." />
       <InventoryTabs current="/inventory/settings" />
       <Card className="p-5">
-        <InventorySettingsForm
-          accounts={accounts.map(({ id, code, name, type }) => ({ id, code, name, type }))}
-          settings={settings}
-          hasStock={tracked.some((i) => money(i.quantityOnHand).gt(0))}
-        />
+        <ViewOnly when={!canWrite}>
+          <InventorySettingsForm
+            accounts={accounts.map(({ id, code, name, type }) => ({ id, code, name, type }))}
+            settings={settings}
+            hasStock={tracked.some((i) => money(i.quantityOnHand).gt(0))}
+          />
+        </ViewOnly>
         <p className="mt-6 text-sm text-slate-500">
           To turn inventory off, go to{" "}
           <Link href="/settings/features" className="underline">

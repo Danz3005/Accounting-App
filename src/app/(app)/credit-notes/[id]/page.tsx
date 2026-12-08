@@ -21,7 +21,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Credit note" };
 
 export default async function CreditNotePage({ params }: PageProps<"/credit-notes/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const cn = await orNotFound(getCreditNote(db, companyId, id));
   const today = todayIso();
@@ -53,7 +53,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 Download PDF
               </a>
             )}
-            {hasUnused && (
+            {hasUnused && canWrite && (
               <>
                 <Link href={`/refunds/new?source=${source}`} className={btn.secondary}>
                   Refund
@@ -63,7 +63,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 </Link>
               </>
             )}
-            {cn.status === "draft" && (
+            {cn.status === "draft" && canWrite && (
               <>
                 <ActionButton
                   action={deleteCreditNoteDraftAction.bind(null, cn.id)}
@@ -337,7 +337,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         </Card>
       )}
 
-      {issued && defaults && (
+      {issued && defaults && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="mb-3 text-sm font-semibold">Send to the customer</h2>
           <EmailForm document={{ type: "credit_note", id: cn.id }} defaults={defaults} configured={mailConfigured()} />
@@ -345,7 +345,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
       )}
       <EmailHistory emails={emails} />
 
-      {issued && (
+      {issued && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (

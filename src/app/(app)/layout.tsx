@@ -12,15 +12,15 @@ async function CompanyNav() {
 }
 
 /**
- * Viewers see every page as it is; this tells them up front that saving is
- * refused (the server actions enforce it), so the buttons don't surprise them.
+ * Viewers see the books without the buttons and forms that change them
+ * (pages hide those with `canWrite`); this says why.
  */
 async function ViewOnlyNotice() {
   const role = await currentRole();
   if (!role || can(role, "books.write")) return null;
   return (
     <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 print:hidden">
-      You have view-only access to these books: you can read and export everything, but changes are not saved.
+      You have view-only access to these books: you can read and export everything.
     </div>
   );
 }

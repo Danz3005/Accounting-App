@@ -1,4 +1,4 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { listAccounts } from "@/lib/ledger";
 import { PageHeader } from "@/components/ui";
 import { NewAccountForm } from "./new-account-form";
@@ -6,7 +6,7 @@ import { NewAccountForm } from "./new-account-form";
 export const metadata = { title: "New account" };
 
 export default async function NewAccountPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId } = await writeContext();
   const headers = (await listAccounts(db, companyId)).filter((a) => !a.isPostable && a.isActive);
   return (
     <>

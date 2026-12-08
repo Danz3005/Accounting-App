@@ -10,7 +10,7 @@ export const metadata = { title: "Stock adjustments" };
 const KIND = { adjustment: "Adjustment", count: "Stock count", opening: "Opening stock" } as const;
 
 export default async function AdjustmentsPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const rows = await listAdjustments(db, companyId);
   return (
     <>
@@ -19,12 +19,16 @@ export default async function AdjustmentsPage() {
         subtitle="Losses, damage, found stock, count differences and opening stock."
         actions={
           <>
-            <Link href="/inventory/adjustments/new?kind=opening" className={btn.secondary}>
-              Opening stock
-            </Link>
-            <Link href="/inventory/adjustments/new" className={btn.primary}>
-              New adjustment
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/inventory/adjustments/new?kind=opening" className={btn.secondary}>
+                  Opening stock
+                </Link>
+                <Link href="/inventory/adjustments/new" className={btn.primary}>
+                  New adjustment
+                </Link>
+              </>
+            )}
           </>
         }
       />

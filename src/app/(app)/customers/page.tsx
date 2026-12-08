@@ -7,7 +7,7 @@ import { Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, th } from "@/
 export const metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
-  const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const imported = importedMessage("customers", await searchParams);
   const customers = await listCustomers(db, companyId);
   return (
@@ -18,12 +18,16 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         actions={
           <>
             <ExportLink href="/export/customers" />
-            <Link href="/customers/import" className={btn.secondary}>
-              Import CSV
-            </Link>
-            <Link href="/customers/new" className={btn.primary}>
-              New customer
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/customers/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/customers/new" className={btn.primary}>
+                  New customer
+                </Link>
+              </>
+            )}
           </>
         }
       />
@@ -35,9 +39,11 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
       <Card>
         {customers.length === 0 ? (
           <EmptyState title="No customers yet">
-            <Link href="/customers/new" className="font-medium text-slate-900 underline">
-              Add your first customer
-            </Link>
+            {canWrite && (
+              <Link href="/customers/new" className="font-medium text-slate-900 underline">
+                Add your first customer
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

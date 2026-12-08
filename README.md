@@ -73,7 +73,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | `npm run build` / `npm start` | Production build, and serving it. |
 | `npm run user:reset-password -- <email>` | Set a user's password from the terminal. |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company. Meant for a daily cron job; an optional date argument replaces today. |
-| `npm run db:seed-e2e` | Demo user and company in the **test** database, for the `web-e2e` server on port 3001 (sign-in details in `scripts/seed-e2e.ts`). |
+| `npm run db:seed-e2e` | Demo user (owner), a second user with view-only access and their company in the **test** database, for the `web-e2e` server on port 3001 (sign-in details in `scripts/seed-e2e.ts`). |
 
 ## Troubleshooting
 

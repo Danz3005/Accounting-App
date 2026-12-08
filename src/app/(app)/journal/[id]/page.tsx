@@ -14,7 +14,7 @@ import { Amount, Badge, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thR
 import { ReverseForm } from "./reverse-form";
 
 export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
   const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, cleared] = await Promise.all([
@@ -50,19 +50,23 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         actions={
           e.status === "draft" ? (
             <>
-              <ActionButton
-                action={deleteDraftAction.bind(null, e.id)}
-                variant="danger"
-                confirm="Delete this draft? This cannot be undone."
-              >
-                Delete draft
-              </ActionButton>
-              <Link href={`/journal/${e.id}/edit`} className={btn.secondary}>
-                Edit
-              </Link>
-              <ActionButton action={postEntryAction.bind(null, e.id)} variant="primary" pendingLabel="Posting…">
-                Post entry
-              </ActionButton>
+              {canWrite && (
+                <>
+                  <ActionButton
+                    action={deleteDraftAction.bind(null, e.id)}
+                    variant="danger"
+                    confirm="Delete this draft? This cannot be undone."
+                  >
+                    Delete draft
+                  </ActionButton>
+                  <Link href={`/journal/${e.id}/edit`} className={btn.secondary}>
+                    Edit
+                  </Link>
+                  <ActionButton action={postEntryAction.bind(null, e.id)} variant="primary" pendingLabel="Posting…">
+                    Post entry
+                  </ActionButton>
+                </>
+              )}
             </>
           ) : null
         }
@@ -274,7 +278,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { inventoryContext } from "@/lib/context";
+import { inventoryWriteContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { ReceiptForm } from "@/components/receipt-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -8,7 +8,7 @@ import { receiptFormData } from "../../form-data";
 export const metadata = { title: "Receive stock" };
 
 export default async function NewReceiptPage({ searchParams }: PageProps<"/inventory/receipts/new">) {
-  const ctx = await inventoryContext();
+  const ctx = await inventoryWriteContext();
   const data = await receiptFormData(ctx);
   const requested = Number((await searchParams).supplier);
   const supplierId = data.suppliers.some((s) => s.id === requested) ? requested : null;

@@ -13,7 +13,7 @@ import { Workspace } from "./workspace";
 export const metadata = { title: "Bank reconciliation" };
 
 export default async function ReconciliationPage({ params }: PageProps<"/banking/[id]/reconcile/[recId]">) {
-  const { db, companyId, role } = await ledgerContext();
+  const { db, companyId, role, canWrite } = await ledgerContext();
   const p = await params;
   const bankAccountId = parseId(p.id);
   const rec = await orNotFound(getReconciliation(db, companyId, parseId(p.recId)));
@@ -35,7 +35,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
               {title} <Badge tone="amber">In progress</Badge>
             </span>
           }
-          subtitle={`${rec.accountCode} ${rec.accountName} · tick every entry the statement shows${inCurrencyNote}`}
+          subtitle={`${rec.accountCode} ${rec.accountName} · ${canWrite ? "tick every entry the statement shows" : "entries ticked so far"}${inCurrencyNote}`}
         />
         <Workspace
           bankAccountId={bankAccountId}
@@ -45,6 +45,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
           closingBalance={rec.closingBalance}
           notes={rec.notes ?? ""}
           unmatchedRows={unmatched.length}
+          readOnly={!canWrite}
           lines={rec.lines.map((l) => ({
             lineId: l.lineId,
             entryId: l.entryId,

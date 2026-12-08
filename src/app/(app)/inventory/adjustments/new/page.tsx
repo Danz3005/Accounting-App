@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { inventoryContext } from "@/lib/context";
+import { inventoryWriteContext } from "@/lib/context";
 import { getInventorySettings } from "@/lib/inventory";
 import { getOpeningAccount } from "@/lib/opening";
 import { todayIso } from "@/lib/dates";
@@ -10,7 +10,7 @@ import { activeLocationOptions, offsetAccountOptions, stockItemOptions } from ".
 export const metadata = { title: "New adjustment" };
 
 export default async function NewAdjustmentPage({ searchParams }: PageProps<"/inventory/adjustments/new">) {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId } = await inventoryWriteContext();
   const kind = (await searchParams).kind === "opening" ? "opening" : "adjustment";
   const [locations, items, accounts, settings, openingAccount] = await Promise.all([
     activeLocationOptions(db, companyId),

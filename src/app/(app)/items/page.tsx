@@ -9,7 +9,7 @@ import { Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRigh
 export const metadata = { title: "Products & Services" };
 
 export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
-  const { db, companyId, inventory } = await ledgerContext();
+  const { db, companyId, inventory, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const imported = importedMessage("items", sp);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
@@ -23,12 +23,16 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         actions={
           <>
             <ExportLink href={`/export/items${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
-            <Link href="/items/import" className={btn.secondary}>
-              Import CSV
-            </Link>
-            <Link href="/items/new" className={btn.primary}>
-              New item
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/items/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/items/new" className={btn.primary}>
+                  New item
+                </Link>
+              </>
+            )}
           </>
         }
       />
@@ -46,7 +50,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
       <Card>
         {rows.length === 0 ? (
           <EmptyState title={q ? "No items match" : "No items yet"}>
-            {!q && (
+            {!q && canWrite && (
               <Link href="/items/new" className="font-medium text-slate-900 underline">
                 Add a product or service
               </Link>

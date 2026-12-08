@@ -13,7 +13,7 @@ import { Amount, Badge, Card, PageHeader } from "@/components/ui";
 export const metadata = { title: "Supplier refund" };
 
 export default async function SupplierRefundPage({ params }: PageProps<"/supplier-refunds/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const r = await orNotFound(getSupplierRefund(db, companyId, id));
   const today = todayIso();
@@ -121,7 +121,7 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
         {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
       </Card>
 
-      {r.status === "posted" && (
+      {r.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this refund</h2>
           <p className="mt-1 text-sm text-slate-500">

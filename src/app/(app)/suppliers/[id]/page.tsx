@@ -29,12 +29,13 @@ import {
   tdRight,
   th,
   thRight,
+  ViewOnly,
 } from "@/components/ui";
 
 export const metadata = { title: "Supplier" };
 
 export default async function SupplierPage({ params }: PageProps<"/suppliers/[id]">) {
-  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const s = await orNotFound(getSupplier(db, companyId, id));
   const today = todayIso();
@@ -61,12 +62,12 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
         subtitle={`You owe ${code}${formatMoney(openBalance)}${credit.gt(0) ? ` · ${code}${formatMoney(credit)} unused credit` : ""}`}
         actions={
           <>
-            {openBalance.gt(0) && (
+            {openBalance.gt(0) && canWrite && (
               <Link href={`/supplier-payments/new?supplier=${s.id}`} className={btn.secondary}>
                 Pay supplier
               </Link>
             )}
-            {s.isActive && (
+            {s.isActive && canWrite && (
               <Link href={`/bills/new?supplier=${s.id}`} className={btn.primary}>
                 New bill
               </Link>
@@ -75,24 +76,26 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
         }
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <SupplierForm
-          supplierId={s.id}
-          initial={{
-            name: s.name,
-            email: s.email ?? "",
-            phone: s.phone ?? "",
-            address: s.address ?? "",
-            taxId: s.taxId ?? "",
-            paymentTermsDays: String(s.paymentTermsDays),
-            currency: s.currency,
-            isActive: s.isActive,
-          }}
-          currencies={{
-            base: company.baseCurrency,
-            foreign: foreignCurrencies,
-            locked: hasDocuments ? "Fixed: this supplier already has documents in this currency." : undefined,
-          }}
-        />
+        <ViewOnly when={!canWrite}>
+          <SupplierForm
+            supplierId={s.id}
+            initial={{
+              name: s.name,
+              email: s.email ?? "",
+              phone: s.phone ?? "",
+              address: s.address ?? "",
+              taxId: s.taxId ?? "",
+              paymentTermsDays: String(s.paymentTermsDays),
+              currency: s.currency,
+              isActive: s.isActive,
+            }}
+            currencies={{
+              base: company.baseCurrency,
+              foreign: foreignCurrencies,
+              locked: hasDocuments ? "Fixed: this supplier already has documents in this currency." : undefined,
+            }}
+          />
+        </ViewOnly>
         <div className="flex flex-col gap-6">
           {owed && (
             <Card>
@@ -123,7 +126,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
             <Card>
               <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
                 Credit with this supplier
-                {openBalance.gt(0) && (
+                {openBalance.gt(0) && canWrite && (
                   <Link href={`/suppliers/${s.id}/apply-credit`} className={btn.secondary}>
                     Apply to bills
                   </Link>
@@ -154,9 +157,11 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
                         <Amount value={cr.unused} />
                       </td>
                       <td className={`${tdRight} whitespace-nowrap`}>
-                        <Link href={`/supplier-refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
-                          Record refund
-                        </Link>
+                        {canWrite && (
+                          <Link href={`/supplier-refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
+                            Record refund
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -245,9 +250,11 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
           <Card>
             <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
               Credit notes and refunds
-              <Link href={`/supplier-credits/new?supplier=${s.id}`} className="text-xs font-normal text-slate-500 hover:underline">
-                New credit note →
-              </Link>
+              {canWrite && (
+                <Link href={`/supplier-credits/new?supplier=${s.id}`} className="text-xs font-normal text-slate-500 hover:underline">
+                  New credit note →
+                </Link>
+              )}
             </h2>
             {creditNotes.length === 0 && refunds.length === 0 ? (
               <p className="px-4 py-3 text-sm text-slate-500">None yet.</p>

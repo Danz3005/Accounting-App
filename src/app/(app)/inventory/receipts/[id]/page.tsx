@@ -14,7 +14,7 @@ import { VoidReceiptForm } from "./receipt-actions";
 export const metadata = { title: "Stock receipt" };
 
 export default async function ReceiptPage({ params }: PageProps<"/inventory/receipts/[id]">) {
-  const { db, companyId, company } = await inventoryContext();
+  const { db, companyId, company, canWrite } = await inventoryContext();
   const id = parseId((await params).id);
   const r = await orNotFound(getReceipt(db, companyId, id));
   const bill = await findBillForReceipt(db, companyId, id);
@@ -35,24 +35,28 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         actions={
           r.status === "draft" && (
             <>
-              <ActionButton
-                action={deleteReceiptDraftAction.bind(null, r.id)}
-                variant="danger"
-                confirm="Delete this draft receipt? This cannot be undone."
-              >
-                Delete draft
-              </ActionButton>
-              <Link href={`/inventory/receipts/${r.id}/edit`} className={btn.secondary}>
-                Edit
-              </Link>
-              <ActionButton
-                action={postReceiptAction.bind(null, r.id)}
-                variant="primary"
-                pendingLabel="Posting…"
-                confirm="Post this receipt? The stock is added and the cost is posted to the ledger."
-              >
-                Post receipt
-              </ActionButton>
+              {canWrite && (
+                <>
+                  <ActionButton
+                    action={deleteReceiptDraftAction.bind(null, r.id)}
+                    variant="danger"
+                    confirm="Delete this draft receipt? This cannot be undone."
+                  >
+                    Delete draft
+                  </ActionButton>
+                  <Link href={`/inventory/receipts/${r.id}/edit`} className={btn.secondary}>
+                    Edit
+                  </Link>
+                  <ActionButton
+                    action={postReceiptAction.bind(null, r.id)}
+                    variant="primary"
+                    pendingLabel="Posting…"
+                    confirm="Post this receipt? The stock is added and the cost is posted to the ledger."
+                  >
+                    Post receipt
+                  </ActionButton>
+                </>
+              )}
             </>
           )
         }
@@ -182,7 +186,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         </table>
       </Card>
 
-      {r.status === "posted" && (
+      {r.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="mb-3 text-sm font-semibold">Void this receipt</h2>
           {bill && (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { orNotFound } from "@/lib/load";
 import { supplierCreditFromBill } from "@/lib/purchasing";
@@ -10,7 +10,7 @@ import { billFormData } from "../../bills/form-data";
 export const metadata = { title: "New supplier credit note" };
 
 export default async function NewSupplierCreditPage({ searchParams }: PageProps<"/supplier-credits/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const billId = Number(sp.bill);

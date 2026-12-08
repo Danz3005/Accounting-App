@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td
 export const metadata = { title: "Payments" };
 
 export default async function PaymentsPage({ searchParams }: PageProps<"/payments">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const payments = await listPayments(db, companyId, { search: q });
@@ -20,9 +20,11 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         actions={
           <>
             <ExportLink href={`/export/payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
-            <Link href="/payments/new" className={btn.primary}>
-              Record payment
-            </Link>
+            {canWrite && (
+              <Link href="/payments/new" className={btn.primary}>
+                Record payment
+              </Link>
+            )}
           </>
         }
       />
@@ -42,7 +44,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       <Card className="overflow-x-auto">
         {payments.length === 0 ? (
           <EmptyState title={q ? "No payments match" : "No payments yet"}>
-            {!q && (
+            {!q && canWrite && (
               <Link href="/payments/new" className="font-medium text-slate-900 underline">
                 Record your first payment
               </Link>

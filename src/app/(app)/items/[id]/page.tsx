@@ -8,7 +8,7 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { ItemForm } from "@/components/item-form";
-import { Amount, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Card, EmptyState, PageHeader, td, tdRight, th, thRight, ViewOnly } from "@/components/ui";
 import { revenueAccountOptions } from "../form-data";
 import { taxCodeOptions } from "../../settings/tax-codes/options";
 
@@ -25,7 +25,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
-  const { db, companyId, inventory } = await ledgerContext();
+  const { db, companyId, inventory, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const item = await orNotFound(getItem(db, companyId, id));
   const showStock = inventory && item.trackStock;
@@ -42,27 +42,29 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
     <>
       <PageHeader back={{ href: "/items", label: "Products & Services" }} title={item.name} subtitle={item.sku ?? undefined} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]">
-        <ItemForm
-          itemId={item.id}
-          revenueAccounts={revenueAccounts}
-          taxCodes={taxCodes}
-          inventory={inventory}
-          hasStock={hasStock}
-          initial={{
-            sku: item.sku ?? "",
-            name: item.name,
-            description: item.description ?? "",
-            unit: item.unit,
-            salePrice: money(item.salePrice).toFixed(Math.max(2, money(item.salePrice).decimalPlaces())),
-            // A rate saved without a tax code stays as its own choice until a code is picked.
-            taxRate: !item.taxCodeId && !money(item.taxRate).isZero() ? item.taxRate : "",
-            taxCodeId: item.taxCodeId ? String(item.taxCodeId) : money(item.taxRate).isZero() ? "" : "rate",
-            revenueAccountId: item.revenueAccountId ? String(item.revenueAccountId) : "",
-            trackStock: item.trackStock,
-            reorderLevel: item.reorderLevel ? formatQty(item.reorderLevel) : "",
-            isActive: item.isActive,
-          }}
-        />
+        <ViewOnly when={!canWrite}>
+          <ItemForm
+            itemId={item.id}
+            revenueAccounts={revenueAccounts}
+            taxCodes={taxCodes}
+            inventory={inventory}
+            hasStock={hasStock}
+            initial={{
+              sku: item.sku ?? "",
+              name: item.name,
+              description: item.description ?? "",
+              unit: item.unit,
+              salePrice: money(item.salePrice).toFixed(Math.max(2, money(item.salePrice).decimalPlaces())),
+              // A rate saved without a tax code stays as its own choice until a code is picked.
+              taxRate: !item.taxCodeId && !money(item.taxRate).isZero() ? item.taxRate : "",
+              taxCodeId: item.taxCodeId ? String(item.taxCodeId) : money(item.taxRate).isZero() ? "" : "rate",
+              revenueAccountId: item.revenueAccountId ? String(item.revenueAccountId) : "",
+              trackStock: item.trackStock,
+              reorderLevel: item.reorderLevel ? formatQty(item.reorderLevel) : "",
+              isActive: item.isActive,
+            }}
+          />
+        </ViewOnly>
         {showStock && (
           <Card className="self-start">
             <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Stock</h2>
@@ -107,9 +109,11 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Stock movements</h2>
           {moves.length === 0 ? (
             <EmptyState title="No movements yet">
-              <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
-                Receive stock
-              </Link>
+              {canWrite && (
+                <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
+                  Receive stock
+                </Link>
+              )}
             </EmptyState>
           ) : (
             <table className="w-full">

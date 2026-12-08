@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getBankAccount, MAX_BANK_MONEY_LINES, quickEntryAccounts } from "@/lib/banking";
 import { todayIso } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
@@ -9,7 +9,7 @@ import { MoneyForm } from "../money-form";
 export const metadata = { title: "Spend money" };
 
 export default async function SpendMoneyPage({ params }: PageProps<"/banking/[id]/spend">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company } = await writeContext();
   const id = parseId((await params).id);
   const bank = await orNotFound(getBankAccount(db, companyId, id));
   if (!bank.isActive) notFound();

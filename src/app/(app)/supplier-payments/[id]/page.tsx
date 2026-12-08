@@ -13,7 +13,7 @@ import { VoidForm } from "@/components/void-form";
 export const metadata = { title: "Supplier payment" };
 
 export default async function SupplierPaymentPage({ params }: PageProps<"/supplier-payments/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const p = await orNotFound(getSupplierPayment(db, companyId, id));
   const today = todayIso();
@@ -34,7 +34,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
         }
         subtitle={`${p.supplierName} · ${inCurrency(p.amount, p.currency)}`}
         actions={
-          hasCredit && (
+          hasCredit && canWrite && (
             <>
               <Link href={`/supplier-refunds/new?source=payment:${p.id}`} className={btn.secondary}>
                 Record refund
@@ -223,7 +223,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
         </table>
       </Card>
 
-      {p.status === "posted" && (
+      {p.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this payment</h2>
           {postedRefunds.length > 0 ? (

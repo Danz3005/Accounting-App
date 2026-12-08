@@ -8,7 +8,7 @@ import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "
 export const metadata = { title: "Chart of accounts" };
 
 export default async function AccountsPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const [all, balances] = await Promise.all([listAccounts(db, companyId), accountBalances(db, companyId)]);
   const balanceOf = new Map(balances.map((b) => [b.accountId, b.balance]));
 
@@ -42,9 +42,11 @@ export default async function AccountsPage() {
         title="Chart of accounts"
         subtitle="Balances are shown in each account's normal direction and include posted entries only."
         actions={
-          <Link href="/accounts/new" className={btn.primary}>
-            New account
-          </Link>
+          canWrite && (
+            <Link href="/accounts/new" className={btn.primary}>
+              New account
+            </Link>
+          )
         }
       />
       <div className="space-y-6">

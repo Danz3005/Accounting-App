@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { fxFormData } from "@/lib/currency/form-data";
 import { getEntry, listAccounts } from "@/lib/ledger";
 import { orNotFound, parseId } from "@/lib/load";
@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui";
 export const metadata = { title: "Edit draft" };
 
 export default async function EditEntryPage({ params }: PageProps<"/journal/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const entry = await orNotFound(getEntry(db, companyId, id));
