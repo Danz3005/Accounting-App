@@ -11,7 +11,7 @@ import { VoidPaymentForm } from "./void-payment-form";
 export const metadata = { title: "Payment" };
 
 export default async function PaymentPage({ params }: PageProps<"/payments/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const p = await orNotFound(getPayment(db, companyId, id));
   const today = todayIso();
@@ -32,7 +32,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         }
         subtitle={`${p.customerName} · ${inCurrency(p.amount, p.currency)}`}
         actions={
-          hasCredit && (
+          hasCredit && canWrite && (
             <>
               <Link href={`/refunds/new?source=payment:${p.id}`} className={btn.secondary}>
                 Refund
@@ -220,7 +220,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         </table>
       </Card>
 
-      {p.status === "posted" && (
+      {p.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this payment</h2>
           {postedRefunds.length > 0 ? (

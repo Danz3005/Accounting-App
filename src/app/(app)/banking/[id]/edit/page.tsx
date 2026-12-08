@@ -1,4 +1,4 @@
-import { ledgerContext } from "@/lib/context";
+import { bankingWriteContext } from "@/lib/context";
 import { getBankAccount } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { updateBankAccountAction } from "@/app/actions/banking";
@@ -8,7 +8,7 @@ import { BankAccountForm } from "../../bank-account-form";
 export const metadata = { title: "Edit bank account" };
 
 export default async function EditBankAccountPage({ params }: PageProps<"/banking/[id]/edit">) {
-  const { db, companyId, company, foreignCurrencies } = await ledgerContext();
+  const { db, companyId, company, foreignCurrencies } = await bankingWriteContext();
   const id = parseId((await params).id);
   const bank = await orNotFound(getBankAccount(db, companyId, id));
   return (

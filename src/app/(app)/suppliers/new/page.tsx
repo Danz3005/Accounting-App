@@ -1,11 +1,11 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { SupplierForm } from "@/components/supplier-form";
 import { PageHeader } from "@/components/ui";
 
 export const metadata = { title: "New supplier" };
 
 export default async function NewSupplierPage({ searchParams }: PageProps<"/suppliers/new">) {
-  const { company, foreignCurrencies } = await ledgerContext();
+  const { company, foreignCurrencies } = await writeContext();
   const from = (await searchParams).returnTo;
   const returnTo = from === "receipt" || from === "bill" ? from : undefined;
   const back =

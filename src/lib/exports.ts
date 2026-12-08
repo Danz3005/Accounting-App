@@ -12,6 +12,7 @@ import { inventoryValuation } from "@/lib/inventory/reports";
 import { listLocations } from "@/lib/inventory/locations";
 import { AGING_BUCKET_LABELS, agedReceivables } from "@/lib/invoicing/aging";
 import { listCreditNotes, type CreditNoteFilter } from "@/lib/invoicing/credit-notes";
+import { customerStatement, statementPeriod } from "@/lib/invoicing/customer-statement";
 import { listRefunds } from "@/lib/invoicing/credits";
 import { listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
 import { listRecurring } from "@/lib/invoicing/recurring";
@@ -29,8 +30,13 @@ import {
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
 import { listBills, type BillFilter } from "@/lib/purchasing/bills";
+import { listSupplierRefunds } from "@/lib/purchasing/credits";
+import { listSupplierCredits, type SupplierCreditFilter } from "@/lib/purchasing/supplier-credits";
 import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
 import { listSuppliers } from "@/lib/purchasing/suppliers";
+import { listTaxCodes } from "@/lib/tax/codes";
+import { formatTaxRate } from "@/lib/tax/format";
+import { listTaxTransactions, taxReport } from "@/lib/tax/report";
 
 // CSV versions of the reports and lists. Each takes the same query
 // parameters as its page and returns a file name and the CSV text.
@@ -39,7 +45,8 @@ export interface ExportContext {
   db: Executor;
   companyId: number;
   companyName: string;
-  isOwner: boolean;
+  /** The audit log export is only for roles that may read the log. */
+  canViewAudit: boolean;
   inventory: boolean;
   params: URLSearchParams;
   /** Filled in by buildExport: the base currency, and whether the company uses foreign ones. */
@@ -269,6 +276,67 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  // Tax by tax code for a period, with the tie to the tax account.
+  "tax-report": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const r = await taxReport(db, companyId, { from, to });
+    const section = (title: string, s: typeof r.sales): CsvValue[][] => [
+      ...s.rows.map((row): CsvValue[] => [title, row.code ?? "", row.name, csvQty(row.rate), csvMoney(row.net), csvMoney(row.tax)]),
+      [title, "", `Total ${title.toLowerCase()}`, "", csvMoney(s.net), csvMoney(s.tax)],
+    ];
+    const line = (text: string, value: string): CsvValue[] => ["", "", text, "", "", csvMoney(value)];
+    return {
+      name: `tax-report-${from}-to-${to}`,
+      headers: ["Section", "Tax code", "Name", "Rate %", "Net", "Tax"],
+      rows: [
+        ...section("Sales", r.sales),
+        ...section("Purchases", r.purchases),
+        line("Net tax for the period (sales less purchases)", r.netTax),
+        line(`Tax account balance before ${from}`, r.opening),
+        line("Other entries on the tax account (payments, manual entries)", r.other),
+        line(`Tax account balance on ${to}`, r.closing),
+        ...(r.reconciles ? [] : [line("Difference to the ledger", r.difference)]),
+      ],
+    };
+  },
+
+  // Every tax row behind the report: one per document, tax code and rate.
+  "tax-transactions": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const rows = await listTaxTransactions(db, companyId, { from, to, limit: 100_000 });
+    return {
+      name: `tax-transactions-${from}-to-${to}`,
+      headers: ["Date", "Side", "Document", "Void", "Customer / supplier", "Tax code", "Name", "Rate %", "Net", "Tax"],
+      rows: rows.map((t) => [
+        t.date,
+        t.side === "sale" ? "Sales" : "Purchases",
+        t.document,
+        t.isVoid ? "yes" : "",
+        t.party,
+        t.code ?? "",
+        t.name,
+        csvQty(t.rate),
+        csvMoney(t.net),
+        csvMoney(t.tax),
+      ]),
+    };
+  },
+
+  "tax-codes": async ({ db, companyId }) => {
+    const list = await listTaxCodes(db, companyId);
+    return {
+      name: "tax-codes",
+      headers: ["Code", "Name", "Rate", "Active"],
+      rows: list.map((c) => [c.code, c.name, formatTaxRate(c.rate), c.isActive ? "yes" : "no"]),
+    };
+  },
+
   "aged-receivables": async (ctx) => {
     const { db, companyId, params } = ctx;
     const asOf = date(params, "asOf") ?? todayIso();
@@ -315,13 +383,34 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  // One customer's statement of account, in that customer's currency.
+  "customer-statement": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const customerId = Number(params.get("customer"));
+    if (!Number.isSafeInteger(customerId) || customerId <= 0) throw new ExportNotFound();
+    const { from, to } = statementPeriod({ from: params.get("from"), to: params.get("to") }, todayIso());
+    const st = await customerStatement(db, companyId, customerId, { from, to });
+    const currency = currencyCell(ctx, st.currency);
+    return {
+      name: `statement-${slug(st.customer.name)}-${from}-to-${to}`,
+      headers: ["Date", "Type", "Number", "Details", "Charges", "Credits", "Balance", ...currencyHeader(ctx)],
+      rows: [
+        [from, "Balance brought forward", "", "", "", "", csvMoney(st.openingBalance), ...currency],
+        ...st.lines.map((l) => [l.date, l.type, l.label, l.details, side(l.charge), side(l.credit), csvMoney(l.balance), ...currency]),
+        [to, "Closing balance", "", "", csvMoney(st.charges), csvMoney(st.credits), csvMoney(st.closingBalance), ...currency],
+      ],
+    };
+  },
+
   "aged-payables": async (ctx) => {
     const { db, companyId, params } = ctx;
     const asOf = date(params, "asOf") ?? todayIso();
     const ap = await agedPayables(db, companyId, { asOf });
     const fx = ctx.multiCurrency;
-    const billRows: CsvValue[][] = ap.suppliers.flatMap((s) =>
-      s.bills.map((b) => [
+    // Unused credit is one negative row per supplier, so the Balance column
+    // adds up to Accounts Payable.
+    const billRows: CsvValue[][] = ap.suppliers.flatMap((s) => [
+      ...s.bills.map((b) => [
         s.name,
         b.label,
         b.supplierReference,
@@ -334,7 +423,10 @@ const EXPORTS: Record<string, Exporter> = {
         csvMoney(b.balance),
         ...(fx ? [b.currency ?? ctx.baseCurrency ?? "", b.foreignBalance ? csvMoney(b.foreignBalance) : ""] : []),
       ]),
-    );
+      ...(money(s.credit).isZero()
+        ? []
+        : [[s.name, "Unused credit", "", "", "", "", "Credit", "", "", csvMoney(money(s.credit).neg().toFixed(4))]]),
+    ]);
     return {
       name: `aged-payables-${asOf}`,
       headers: [
@@ -602,7 +694,7 @@ const EXPORTS: Record<string, Exporter> = {
     const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
     return {
       name: "supplier-payments",
-      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
+      headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", "Unused", ...fxHeaders(ctx, "Base amount")],
       rows: list.map((p) => [
         p.label,
         p.status,
@@ -611,7 +703,64 @@ const EXPORTS: Record<string, Exporter> = {
         PAYMENT_METHOD_LABELS[p.method],
         p.reference,
         csvMoney(p.amount),
+        csvMoney(p.status === "posted" ? p.unused : "0"),
         ...fxCells(ctx, p),
+      ]),
+    };
+  },
+
+  "supplier-credits": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const status = (params.get("status") ?? "all") as SupplierCreditFilter;
+    const allowed = ["all", "draft", "posted", "void", "unused"];
+    const list = await listSupplierCredits(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      limit: 100_000,
+    });
+    return {
+      name: "supplier-credit-notes",
+      headers: [
+        "Credit note",
+        "Status",
+        "Supplier",
+        "Date",
+        "Bill",
+        "Supplier credit note",
+        "Total",
+        "Unused",
+        ...fxHeaders(ctx, "Base total"),
+      ],
+      rows: list.map((c) => [
+        c.label,
+        c.status,
+        c.supplierName,
+        c.creditDate,
+        c.billLabel,
+        c.supplierReference,
+        csvMoney(c.total),
+        csvMoney(c.unused),
+        ...fxCells(ctx, { ...c, baseAmount: c.baseTotal }),
+      ]),
+    };
+  },
+
+  "supplier-refunds": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const list = await listSupplierRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    return {
+      name: "supplier-refunds",
+      headers: ["Refund", "Status", "Date", "Supplier", "Credit from", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
+      rows: list.map((r) => [
+        r.label,
+        r.status,
+        r.refundDate,
+        r.supplierName,
+        r.sourceLabel,
+        PAYMENT_METHOD_LABELS[r.method],
+        r.reference,
+        csvMoney(r.amount),
+        ...fxCells(ctx, r),
       ]),
     };
   },
@@ -646,7 +795,11 @@ const EXPORTS: Record<string, Exporter> = {
   },
 
   items: async ({ db, companyId, params, inventory }) => {
-    const list = await listItems(db, companyId, { search: params.get("q") ?? undefined });
+    const [list, codes] = await Promise.all([
+      listItems(db, companyId, { search: params.get("q") ?? undefined }),
+      listTaxCodes(db, companyId),
+    ]);
+    const codeOf = new Map(codes.map((c) => [c.id, c.code]));
     return {
       name: "products-and-services",
       headers: [
@@ -654,6 +807,7 @@ const EXPORTS: Record<string, Exporter> = {
         "Name",
         "Unit",
         "Sale price",
+        "Tax code",
         "Tax %",
         ...(inventory ? ["Track stock", "On hand", "Stock value", "Reorder level"] : []),
         "Active",
@@ -663,6 +817,7 @@ const EXPORTS: Record<string, Exporter> = {
         i.name,
         i.unit,
         csvMoney(i.salePrice),
+        i.taxCodeId ? (codeOf.get(i.taxCodeId) ?? "") : "",
         csvQty(i.taxRate),
         ...(inventory
           ? [i.trackStock ? "yes" : "no", i.trackStock ? csvQty(i.quantityOnHand) : "", i.trackStock ? csvMoney(i.inventoryValue) : "", csvQty(i.reorderLevel)]
@@ -694,8 +849,8 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
-  "audit-log": async ({ db, companyId, params, isOwner }) => {
-    if (!isOwner) throw new ExportNotFound();
+  "audit-log": async ({ db, companyId, params, canViewAudit }) => {
+    if (!canViewAudit) throw new ExportNotFound();
     const filter = {
       entityType: params.get("type") || undefined,
       actorUserId: Number(params.get("user")) || undefined,

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { can } from "@/lib/auth/permissions";
+import { bankingContext } from "@/lib/context";
 import { getBankAccount, getReconciliation, listStatementLines, reconciliationReport, type OutstandingLine } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
@@ -12,7 +13,7 @@ import { Workspace } from "./workspace";
 export const metadata = { title: "Bank reconciliation" };
 
 export default async function ReconciliationPage({ params }: PageProps<"/banking/[id]/reconcile/[recId]">) {
-  const { db, companyId, role } = await ledgerContext();
+  const { db, companyId, role, canWrite } = await bankingContext();
   const p = await params;
   const bankAccountId = parseId(p.id);
   const rec = await orNotFound(getReconciliation(db, companyId, parseId(p.recId)));
@@ -34,7 +35,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
               {title} <Badge tone="amber">In progress</Badge>
             </span>
           }
-          subtitle={`${rec.accountCode} ${rec.accountName} · tick every entry the statement shows${inCurrencyNote}`}
+          subtitle={`${rec.accountCode} ${rec.accountName} · ${canWrite ? "tick every entry the statement shows" : "entries ticked so far"}${inCurrencyNote}`}
         />
         <Workspace
           bankAccountId={bankAccountId}
@@ -44,6 +45,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
           closingBalance={rec.closingBalance}
           notes={rec.notes ?? ""}
           unmatchedRows={unmatched.length}
+          readOnly={!canWrite}
           lines={rec.lines.map((l) => ({
             lineId: l.lineId,
             entryId: l.entryId,
@@ -80,7 +82,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
         actions={
           <>
             <ExportLink href={`/export/bank-reconciliation?reconciliation=${rec.id}`} />
-            {rec.isLatest && role === "owner" && (
+            {rec.isLatest && can(role, "reconciliation.reopen") && (
               <ActionButton
                 action={reopenReconciliationAction.bind(null, rec.id)}
                 confirm="Reopen this reconciliation? Its ticks are kept, and it must be finished again."

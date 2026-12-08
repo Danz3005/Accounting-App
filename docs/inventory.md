@@ -143,8 +143,8 @@ Pick a location. The count sheet lists every active tracked item with its expect
 
 This is an adjustment of kind `opening`, for stock the business already had when it started using the app. Only increases are allowed. Two ways to post it:
 
-- **Against equity** (or another offset account): Dr Inventory / Cr equity. Use this when the ledger doesn't hold the stock's value yet.
-- **Already in the ledger:** stock only, no journal entry. Use this when the opening balance entry already debited Inventory.
+- **Against equity** (or another offset account): Dr Inventory / Cr equity. Use this when the ledger doesn't hold the stock's value yet. The form proposes the company's opening balance account, the same one the rest of the [opening balances](opening-balances.md) post against.
+- **Already in the ledger:** stock only, no journal entry. Use this only when Inventory was debited before the module was switched on (the opening balances entry can't post to Inventory while it is a control account).
 
 ## Selling stock on invoices
 
@@ -253,6 +253,6 @@ tests/                               service and raw-SQL guard tests
 
 - Inventory and COGS accounts are company-wide settings, not per item or category.
 - Weighted-average costing only (no FIFO, no standard cost).
-- One currency (the base currency).
+- Stock is valued in the base currency only. A receipt from a foreign-currency supplier is converted at the receipt's rate and must be on Accounts Payable (see [Multiple currencies](currencies.md)).
 - A receipt can be voided only while its stock is untouched; after that, use an adjustment.
 - One unit of measure per item (quantities may be fractional, such as 2.5 kg). There are no unit conversions, batches, lots or serial numbers.

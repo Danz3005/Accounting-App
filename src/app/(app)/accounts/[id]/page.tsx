@@ -9,15 +9,16 @@ import {
   listAccounts,
 } from "@/lib/ledger";
 import { listBankAccounts } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight, ViewOnly } from "@/components/ui";
 import { EditAccountForm } from "./edit-account-form";
 
 export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const from = typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : undefined;
@@ -59,12 +60,12 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                 })}`}
               />
             )}
-            {bankAccount && (
+            {bankAccount && BANKING_ENABLED && (
               <Link href={`/banking/${bankAccount.id}`} className={btn.secondary}>
                 Bank account
               </Link>
             )}
-            {account.isActive ? (
+            {!canWrite ? null : account.isActive ? (
               <ActionButton
                 action={setAccountActiveAction.bind(null, account.id, false)}
                 confirm="Deactivate this account? It will no longer be available for new entries. Its history stays."
@@ -204,12 +205,14 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
 
       <Card className="mt-6 p-4">
         <h2 className="mb-3 text-sm font-semibold">Edit details</h2>
-        <EditAccountForm
-          accountId={account.id}
-          name={account.name}
-          description={account.description ?? ""}
-          cashFlowCategory={cashFlowCategory}
-        />
+        <ViewOnly when={!canWrite}>
+          <EditAccountForm
+            accountId={account.id}
+            name={account.name}
+            description={account.description ?? ""}
+            cashFlowCategory={cashFlowCategory}
+          />
+        </ViewOnly>
       </Card>
     </>
   );

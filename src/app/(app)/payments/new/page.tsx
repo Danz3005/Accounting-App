@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { customerCreditTotal, getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -11,14 +12,14 @@ import { PaymentForm } from "../payment-form";
 export const metadata = { title: "Record payment" };
 
 export default async function NewPaymentPage({ searchParams }: PageProps<"/payments/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const [customers, accounts, settings, fromBank, fx] = await Promise.all([
     listCustomers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
-    bankPrefill(db, companyId, sp.statementLine, "in"),
+    BANKING_ENABLED ? bankPrefill(db, companyId, sp.statementLine, "in") : Promise.resolve(null),
     fxFormData(db, ctx),
   ]);
   const requested = Number(sp.customer);

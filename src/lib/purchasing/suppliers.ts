@@ -79,13 +79,14 @@ export async function getSupplier(db: Executor, companyId: number, id: number): 
   return row;
 }
 
-/** True once a supplier has any document: bills, stock receipts or payments. */
+/** True once a supplier has any document: bills, stock receipts, payments or credit notes. */
 export async function supplierHasDocuments(db: Executor, companyId: number, id: number): Promise<boolean> {
   const [row] = await db
     .select({
       used: sql<number>`(EXISTS (SELECT 1 FROM bills d WHERE d.supplier_id = ${id})
         OR EXISTS (SELECT 1 FROM stock_receipts d WHERE d.supplier_id = ${id})
-        OR EXISTS (SELECT 1 FROM supplier_payments d WHERE d.supplier_id = ${id}))`,
+        OR EXISTS (SELECT 1 FROM supplier_payments d WHERE d.supplier_id = ${id})
+        OR EXISTS (SELECT 1 FROM supplier_credits d WHERE d.supplier_id = ${id}))`,
     })
     .from(suppliers)
     .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, id)));
@@ -127,7 +128,7 @@ export async function updateSupplier(
     if (currency !== current.currency && (await supplierHasDocuments(tx, companyId, id))) {
       throw new LedgerError(
         "VALIDATION",
-        "This supplier already has bills, receipts or payments, so their currency can't change. Create a new supplier for the other currency.",
+        "This supplier already has bills, receipts, payments or credit notes, so their currency can't change. Create a new supplier for the other currency.",
       );
     }
     await tx

@@ -1,3 +1,4 @@
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { cashFlow, type CashFlowSection } from "@/lib/ledger";
@@ -8,7 +9,7 @@ import { Amount, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td
 export const metadata = { title: "Cash flow" };
 
 export default async function CashFlowPage({ searchParams }: PageProps<"/reports/cash-flow">) {
-  const { db, company, companyId } = await ledgerContext();
+  const { db, company, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const today = todayIso();
   let from = typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : `${today.slice(0, 4)}-01-01`;
@@ -47,10 +48,15 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
       {cf.cashAccounts.length === 0 ? (
         <Card>
           <EmptyState title="No bank accounts yet">
-            <p>The cash flow statement explains the change in your cash and bank accounts. Say which accounts those are first.</p>
-            <Link href="/banking/new" className={`${btn.secondary} mt-4`}>
-              Add bank account
-            </Link>
+            <p>
+              The cash flow statement explains the change in your cash and bank accounts.
+              {BANKING_ENABLED ? " Say which accounts those are first." : " This company has none set."}
+            </p>
+            {canWrite && BANKING_ENABLED && (
+              <Link href="/banking/new" className={`${btn.secondary} mt-4`}>
+                Add bank account
+              </Link>
+            )}
           </EmptyState>
         </Card>
       ) : (

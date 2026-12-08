@@ -3,8 +3,10 @@ import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
 import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findRefundForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
-import { findBillForEntry, findSupplierPaymentForEntry } from "@/lib/purchasing";
+import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEntry, findSupplierRefundForEntry } from "@/lib/purchasing";
 import { clearedLines } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
+import { findOpeningBalanceForEntry } from "@/lib/opening";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
@@ -13,10 +15,10 @@ import { Amount, Badge, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thR
 import { ReverseForm } from "./reverse-form";
 
 export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, cleared] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, cleared] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
@@ -24,6 +26,9 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
     findSupplierPaymentForEntry(db, companyId, id),
     findCreditNoteForEntry(db, companyId, id),
     findRefundForEntry(db, companyId, id),
+    findSupplierCreditForEntry(db, companyId, id),
+    findSupplierRefundForEntry(db, companyId, id),
+    findOpeningBalanceForEntry(db, companyId, id),
     clearedLines(
       db,
       companyId,
@@ -46,19 +51,23 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         actions={
           e.status === "draft" ? (
             <>
-              <ActionButton
-                action={deleteDraftAction.bind(null, e.id)}
-                variant="danger"
-                confirm="Delete this draft? This cannot be undone."
-              >
-                Delete draft
-              </ActionButton>
-              <Link href={`/journal/${e.id}/edit`} className={btn.secondary}>
-                Edit
-              </Link>
-              <ActionButton action={postEntryAction.bind(null, e.id)} variant="primary" pendingLabel="Posting…">
-                Post entry
-              </ActionButton>
+              {canWrite && (
+                <>
+                  <ActionButton
+                    action={deleteDraftAction.bind(null, e.id)}
+                    variant="danger"
+                    confirm="Delete this draft? This cannot be undone."
+                  >
+                    Delete draft
+                  </ActionButton>
+                  <Link href={`/journal/${e.id}/edit`} className={btn.secondary}>
+                    Edit
+                  </Link>
+                  <ActionButton action={postEntryAction.bind(null, e.id)} variant="primary" pendingLabel="Posting…">
+                    Post entry
+                  </ActionButton>
+                </>
+              )}
             </>
           ) : null
         }
@@ -67,6 +76,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
       {e.status === "draft" && !balanced && (
         <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This draft is not balanced yet. Edit it so debits equal credits before posting.
+        </div>
+      )}
+      {opening && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by the{" "}
+          <Link href="/settings/opening-balances" className="font-medium underline">
+            opening balances of {formatDate(opening.openingDate)}
+          </Link>
+          .{!e.reversalOf && opening.status === "posted" && " To cancel it, void them there."}
         </div>
       )}
       {invoice && (
@@ -121,6 +139,24 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             supplier payment {supplierPayment.label}
           </Link>
           .{!e.reversalOf && supplierPayment.status === "posted" && " To cancel it, void the payment."}
+        </div>
+      )}
+      {supplierCredit && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/supplier-credits/${supplierCredit.id}`} className="font-medium underline">
+            supplier credit note {supplierCredit.label}
+          </Link>
+          .{!e.reversalOf && supplierCredit.status === "posted" && " To cancel it, void the credit note."}
+        </div>
+      )}
+      {supplierRefund && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by{" "}
+          <Link href={`/supplier-refunds/${supplierRefund.id}`} className="font-medium underline">
+            supplier refund {supplierRefund.label}
+          </Link>
+          .{!e.reversalOf && supplierRefund.status === "posted" && " To cancel it, void the refund."}
         </div>
       )}
       {stockDoc && (
@@ -204,7 +240,12 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
                 </td>
                 <td className={`${td} text-slate-500`}>
                   {l.memo}
-                  {cleared.has(l.id) && (
+                  {cleared.has(l.id) && !BANKING_ENABLED && (
+                    <span className={l.memo ? "ml-2" : ""}>
+                      <Badge tone="green">Reconciled {formatDate(cleared.get(l.id)!.statementDate)}</Badge>
+                    </span>
+                  )}
+                  {cleared.has(l.id) && BANKING_ENABLED && (
                     <Link
                       href={`/banking/${cleared.get(l.id)!.bankAccountId}/reconcile/${cleared.get(l.id)!.reconciliationId}`}
                       className={l.memo ? "ml-2" : ""}
@@ -243,7 +284,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

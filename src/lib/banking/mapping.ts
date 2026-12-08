@@ -43,7 +43,8 @@ export const MAX_STATEMENT_ROWS = 5_000;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-function isoDate(y: number, m: number, d: number): string | null {
+/** A real calendar date as YYYY-MM-DD, or null. Two-digit years are 20xx. */
+export function isoDate(y: number, m: number, d: number): string | null {
   if (y < 100) y += 2000;
   if (!(y >= 1900 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
   const date = new Date(Date.UTC(y, m - 1, d));

@@ -8,7 +8,7 @@ import { RunDueButton } from "./run-due-button";
 export const metadata = { title: "Recurring invoices" };
 
 export default async function RecurringInvoicesPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const today = todayIso();
   const schedules = await listRecurring(db, companyId);
   const due = schedules.filter((s) => s.status === "active" && s.nextDate !== null && s.nextDate <= today);
@@ -21,10 +21,14 @@ export default async function RecurringInvoicesPage() {
         actions={
           <>
             <ExportLink href="/export/recurring-invoices" />
-            <Link href="/invoices/recurring/new" className={due.length ? btn.secondary : btn.primary}>
-              New schedule
-            </Link>
-            <RunDueButton due={due.length > 0}>Create due invoices ({due.length})</RunDueButton>
+            {canWrite && (
+              <>
+                <Link href="/invoices/recurring/new" className={due.length ? btn.secondary : btn.primary}>
+                  New schedule
+                </Link>
+                <RunDueButton due={due.length > 0}>Create due invoices ({due.length})</RunDueButton>
+              </>
+            )}
           </>
         }
       />
@@ -37,10 +41,16 @@ export default async function RecurringInvoicesPage() {
       <Card className="overflow-x-auto">
         {schedules.length === 0 ? (
           <EmptyState title="No recurring invoices yet">
-            <Link href="/invoices/recurring/new" className="font-medium text-slate-900 underline">
-              Create a schedule
-            </Link>{" "}
-            for retainers, rent, subscriptions and other invoices that repeat.
+            {canWrite ? (
+              <>
+                <Link href="/invoices/recurring/new" className="font-medium text-slate-900 underline">
+                  Create a schedule
+                </Link>{" "}
+                for retainers, rent, subscriptions and other invoices that repeat.
+              </>
+            ) : (
+              "Schedules are for retainers, rent, subscriptions and other invoices that repeat."
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

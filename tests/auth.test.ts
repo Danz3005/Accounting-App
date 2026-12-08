@@ -1,17 +1,19 @@
 import { argon2, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { auditLog, journalEntries, sessions, users } from "@/db/schema";
+import { auditLog, journalEntries, MEMBER_ROLES, sessions, users } from "@/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import {
   addMember,
   addOwner,
+  changeMemberRole,
   claimUnownedCompanies,
   getMembership,
   getRole,
   listMembers,
   removeMember,
 } from "@/lib/auth/members";
+import { can, PERMISSIONS, requirePermission, rolesWith, ROLE_ORDER } from "@/lib/auth/permissions";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/auth/password";
 import { createSession, revokeAllSessions, revokeSession, SESSION_DAYS, validateSession } from "@/lib/auth/sessions";
 import { authenticate, LOCK_MINUTES, MAX_FAILED_LOGINS, registerUser, setPassword } from "@/lib/auth/users";
@@ -305,5 +307,95 @@ describe("post-login redirect", () => {
     expect(safeNext("/\\evil.example")).toBe("/");
     expect(safeNext(undefined)).toBe("/");
     expect(safeNext(["/a"])).toBe("/");
+  });
+});
+
+describe("roles and permissions", () => {
+  it("every role has a fixed set of permissions", () => {
+    expect([...ROLE_ORDER].sort()).toEqual([...MEMBER_ROLES].sort());
+    // Owners can do everything.
+    for (const p of PERMISSIONS) expect(can("owner", p), p).toBe(true);
+    // Accountants run the books and their accounting settings, but not people or modules.
+    expect(PERMISSIONS.filter((p) => can("accountant", p))).toEqual([
+      "books.write",
+      "periods.manage",
+      "accounting.settings",
+      "reconciliation.reopen",
+      "audit.view",
+    ]);
+    // Bookkeepers enter transactions and nothing else.
+    expect(PERMISSIONS.filter((p) => can("member", p))).toEqual(["books.write"]);
+    // Viewers change nothing.
+    expect(PERMISSIONS.filter((p) => can("viewer", p))).toEqual([]);
+    // Nobody without a role.
+    expect(can(undefined, "books.write")).toBe(false);
+
+    expect(rolesWith("periods.manage")).toEqual(["owner", "accountant"]);
+    expect(rolesWith("members.manage")).toEqual(["owner"]);
+  });
+
+  it("refuses with a message that says who may do it", () => {
+    const denied = (role: (typeof MEMBER_ROLES)[number], p: (typeof PERMISSIONS)[number]) => {
+      try {
+        requirePermission(role, p);
+      } catch (err) {
+        expect(err).toBeInstanceOf(AuthError);
+        expect((err as AuthError).code).toBe("FORBIDDEN");
+        return (err as AuthError).message;
+      }
+      return null;
+    };
+    expect(denied("owner", "members.manage")).toBeNull();
+    expect(denied("accountant", "periods.manage")).toBeNull();
+    expect(denied("member", "periods.manage")).toBe("Only owners and accountants can close and reopen periods.");
+    expect(denied("accountant", "features.manage")).toBe("Only owners can switch modules on and off.");
+    expect(denied("viewer", "books.write")).toBe("Your role (Viewer) can view these books but not change them.");
+    expect(denied("viewer", "audit.view")).toBe("Only owners and accountants can see the audit log.");
+  });
+
+  it("owners change roles; the last owner keeps the role", async () => {
+    const { companyId } = await freshCompany();
+    const owner = await newUser("Owner");
+    const other = await newUser("Other");
+    await addOwner(db, companyId, owner.id);
+    await addMember(db, companyId, owner.id, other.email, "viewer");
+    expect(await getRole(db, companyId, other.id)).toBe("viewer");
+
+    // Only owners change roles, also not their own.
+    await expectAuthError(changeMemberRole(db, companyId, other.id, other.id, "owner"), "FORBIDDEN");
+    await expectAuthError(changeMemberRole(db, companyId, other.id, owner.id, "viewer"), "FORBIDDEN");
+
+    await runAs({ userId: owner.id, email: owner.email }, () =>
+      changeMemberRole(db, companyId, owner.id, other.id, "accountant"),
+    );
+    expect(await getRole(db, companyId, other.id)).toBe("accountant");
+    const audit = (await db.select().from(auditLog).where(eq(auditLog.companyId, companyId))).filter(
+      (a) => a.action === "change_member_role",
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0].actorUserId).toBe(owner.id);
+    expect(audit[0].details).toMatchObject({ userId: other.id, from: "Viewer", to: "Accountant" });
+
+    // The same role again changes nothing and writes no audit row.
+    await changeMemberRole(db, companyId, owner.id, other.id, "accountant");
+    expect(
+      (await db.select().from(auditLog).where(eq(auditLog.companyId, companyId))).filter(
+        (a) => a.action === "change_member_role",
+      ),
+    ).toHaveLength(1);
+
+    // An accountant still can't manage people.
+    await expectAuthError(changeMemberRole(db, companyId, other.id, owner.id, "member"), "FORBIDDEN");
+    const outsider = await newUser("Outsider");
+    await expectAuthError(addMember(db, companyId, other.id, outsider.email, "viewer"), "FORBIDDEN");
+    await expectAuthError(changeMemberRole(db, companyId, owner.id, outsider.id, "member"), "NOT_FOUND");
+
+    // The only owner can't step down...
+    await expectAuthError(changeMemberRole(db, companyId, owner.id, owner.id, "accountant"), "VALIDATION");
+    // ...until there is a second owner.
+    await changeMemberRole(db, companyId, owner.id, other.id, "owner");
+    await changeMemberRole(db, companyId, owner.id, owner.id, "viewer");
+    expect(await getRole(db, companyId, owner.id)).toBe("viewer");
+    await expectAuthError(changeMemberRole(db, companyId, other.id, other.id, "member"), "VALIDATION");
   });
 });

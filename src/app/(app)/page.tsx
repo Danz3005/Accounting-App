@@ -6,12 +6,13 @@ import { inventorySummary } from "@/lib/inventory";
 import { dueSchedulesCount, receivablesCheck } from "@/lib/invoicing";
 import { payablesCheck } from "@/lib/purchasing";
 import { bankRowsToReview } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { money, sum } from "@/lib/money";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export default async function DashboardPage() {
-  const { db, company, companyId, inventory } = await ledgerContext();
+  const { db, company, companyId, inventory, canWrite } = await ledgerContext();
   const today = todayIso();
   const year = today.slice(0, 4);
   const [balances, yearBalances, recent, drafts, tb, stock, ar, ap, recurringDue, bankRows] = await Promise.all([
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
     receivablesCheck(db, companyId),
     payablesCheck(db, companyId),
     dueSchedulesCount(db, companyId, today),
-    bankRowsToReview(db, companyId),
+    BANKING_ENABLED ? bankRowsToReview(db, companyId) : Promise.resolve(0),
   ]);
 
   // Balance sheet types as of today; income and expenses for this year only
@@ -38,6 +39,7 @@ export default async function DashboardPage() {
   const profitLink = (t: string) => t === "income" || t === "expense";
   const netIncome = byType.income.minus(byType.expense);
   const hasCredit = money(ar.unusedCredit).gt(0);
+  const hasSupplierCredit = money(ap.unusedCredit).gt(0);
 
   return (
     <>
@@ -45,9 +47,11 @@ export default async function DashboardPage() {
         title={company.name}
         subtitle={`All amounts in ${company.baseCurrency}. Balances include posted entries only.`}
         actions={
-          <Link href="/journal/new" className={btn.primary}>
-            New journal entry
-          </Link>
+          canWrite && (
+            <Link href="/journal/new" className={btn.primary}>
+              New journal entry
+            </Link>
+          )
         }
       />
 
@@ -121,11 +125,21 @@ export default async function DashboardPage() {
           {ap.matches ? (
             <Badge tone="green">
               Payables match unpaid bills (<Amount value={ap.unpaidBills} />)
+              {hasSupplierCredit && (
+                <>
+                  {" "}less supplier credit (<Amount value={ap.unusedCredit} />)
+                </>
+              )}
             </Badge>
           ) : (
             <Badge tone="amber">
               Payables <Amount value={ap.ledgerBalance} className="mx-1" /> vs unpaid bills{" "}
               <Amount value={ap.unpaidBills} className="ml-1" />
+              {hasSupplierCredit && (
+                <>
+                  {" "}less credit <Amount value={ap.unusedCredit} className="ml-1" />
+                </>
+              )}
             </Badge>
           )}
         </Link>
@@ -170,9 +184,11 @@ export default async function DashboardPage() {
         </div>
         {recent.length === 0 ? (
           <EmptyState title="No journal entries yet">
-            <Link href="/journal/new" className="font-medium text-slate-900 underline">
-              Record your first entry
-            </Link>
+            {canWrite && (
+              <Link href="/journal/new" className="font-medium text-slate-900 underline">
+                Record your first entry
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { inventoryContext } from "@/lib/context";
+import { inventoryWriteContext } from "@/lib/context";
 import { countSheet } from "@/lib/inventory";
 import { todayIso } from "@/lib/dates";
 import { btn, Card, EmptyState, input, label, PageHeader } from "@/components/ui";
@@ -10,7 +10,7 @@ import { CountForm } from "./count-form";
 export const metadata = { title: "Stock count" };
 
 export default async function CountPage({ searchParams }: PageProps<"/inventory/count">) {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId } = await inventoryWriteContext();
   const locations = await activeLocationOptions(db, companyId);
   const requested = Number((await searchParams).location);
   const location = locations.find((l) => l.id === requested) ?? locations[0];

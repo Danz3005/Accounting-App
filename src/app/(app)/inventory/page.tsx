@@ -8,7 +8,7 @@ import { InventoryTabs } from "./subnav";
 export const metadata = { title: "Inventory" };
 
 export default async function InventoryPage({ searchParams }: PageProps<"/inventory">) {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const lowOnly = sp.low === "1";
@@ -28,15 +28,19 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
         subtitle="Stock on hand per location, at weighted-average cost."
         actions={
           <>
-            <Link href="/inventory/count" className={btn.secondary}>
-              Count stock
-            </Link>
-            <Link href="/inventory/transfers/new" className={btn.secondary}>
-              Transfer
-            </Link>
-            <Link href="/inventory/receipts/new" className={btn.primary}>
-              Receive stock
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/inventory/count" className={btn.secondary}>
+                  Count stock
+                </Link>
+                <Link href="/inventory/transfers/new" className={btn.secondary}>
+                  Transfer
+                </Link>
+                <Link href="/inventory/receipts/new" className={btn.primary}>
+                  Receive stock
+                </Link>
+              </>
+            )}
           </>
         }
       />
@@ -87,11 +91,17 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
       <Card className="overflow-x-auto">
         {valuation.rows.length === 0 ? (
           <EmptyState title="No stocked items yet">
-            Create a product in{" "}
-            <Link href="/items/new" className="font-medium text-slate-900 underline">
-              Products &amp; Services
-            </Link>{" "}
-            with &ldquo;Track stock&rdquo; ticked, then receive stock or record opening stock.
+            {canWrite ? (
+              <>
+                Create a product in{" "}
+                <Link href="/items/new" className="font-medium text-slate-900 underline">
+                  Products &amp; Services
+                </Link>{" "}
+                with &ldquo;Track stock&rdquo; ticked, then receive stock or record opening stock.
+              </>
+            ) : (
+              <>Products with &ldquo;Track stock&rdquo; ticked appear here once stock is received.</>
+            )}
           </EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState title="Nothing matches" />

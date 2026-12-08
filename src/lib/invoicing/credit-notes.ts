@@ -15,6 +15,7 @@ import {
   journalEntries,
   locations,
   stockMoves,
+  taxCodes,
   users,
   type CreditNoteStatus,
 } from "@/db/schema";
@@ -31,6 +32,9 @@ import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
 import { parseRate } from "@/lib/currency/convert";
 import { bookDocument, draftRate } from "@/lib/currency/posting";
+import { assertOpeningLines } from "@/lib/opening/rules";
+import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
+import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, parseCreditNoteNumber } from "./calc";
 import { allocateCreditWithinTx } from "./credits";
 import {
@@ -282,7 +286,8 @@ async function costReturns(
   return { moves, value, inventoryAccountId: company.inventoryAccountId, cogsAccountId: company.cogsAccountId };
 }
 
-async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
+/** Issues a draft inside an open transaction (also used for opening credit, see src/lib/opening). */
+export async function issueCreditNoteWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
   const company = await lockCompany(tx, companyId);
   const cn = await lockCreditNote(tx, companyId, creditNoteId);
   if (cn.status !== "draft") throw new LedgerError("IMMUTABLE", "This credit note has already been issued.");
@@ -293,11 +298,20 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
     .where(eq(creditNoteLines.creditNoteId, creditNoteId))
     .orderBy(asc(creditNoteLines.lineNo));
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line before issuing.");
-  await assertRevenueAccounts(
-    tx,
-    companyId,
-    lines.map((l) => l.revenueAccountId),
-  );
+  if (cn.isOpening) {
+    // Credit brought over from another system: against the opening balance account, no tax, no invoice.
+    assertOpeningLines(company, lines.map((l) => ({ ...l, accountId: l.revenueAccountId })));
+    if (cn.invoiceId || lines.some((l) => l.returnToStock)) {
+      throw new LedgerError("VALIDATION", "An opening credit note is not linked to an invoice and returns no stock.");
+    }
+  } else {
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      lines.map((l) => l.revenueAccountId),
+    );
+    await assertTaxCodeRates(tx, companyId, lines);
+  }
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A credit note total must be greater than zero.");
   if (!company.receivableAccountId) {
@@ -390,6 +404,21 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
       returns.moves.map((m) => ({ ...m, kind: "return" as const, creditNoteId, journalEntryId: entry.id })),
     );
   }
+  // A credit note takes sales and tax back: negative rows on the tax report.
+  if (!cn.isOpening) {
+    await recordDocumentTax(tx, companyId, {
+      ref: { creditNoteId },
+      side: "sale",
+      sign: -1,
+      date: cn.issueDate,
+      journalEntryId: entry.id,
+      taxAccountId: company.salesTaxAccountId,
+      exchangeRate: booked.rate,
+      baseTotal: booked.baseTotal,
+      baseTax,
+      lines,
+    });
+  }
   await tx
     .update(creditNotes)
     .set({
@@ -466,9 +495,11 @@ export async function createCreditNote(
   input: CreditNoteInput,
   opts: { issue?: boolean } = {},
 ): Promise<CreditNoteDetail> {
-  const data = normalizeCreditNote(input);
+  const normalized = normalizeCreditNote(input);
   const id = await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
+    // Inactive tax codes are allowed: a credit note corrects an invoice at the code it was issued with.
+    const data = await applyTaxCodes(tx, companyId, normalized);
     const { locationId, currency, exchangeRate } = await validateDraft(tx, companyId, data);
     const [{ id }] = await tx
       .insert(creditNotes)
@@ -497,7 +528,7 @@ export async function createCreditNote(
       action: "create",
       details: { customerId: data.customerId, invoiceId: data.invoiceId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, id);
+    if (opts.issue) await issueCreditNoteWithinTx(tx, companyId, id);
     return id;
   });
   return getCreditNote(db, companyId, id);
@@ -510,13 +541,14 @@ export async function updateCreditNoteDraft(
   input: CreditNoteInput,
   opts: { issue?: boolean } = {},
 ): Promise<CreditNoteDetail> {
-  const data = normalizeCreditNote(input);
+  const normalized = normalizeCreditNote(input);
   await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
     const cn = await lockCreditNote(tx, companyId, creditNoteId);
     if (cn.status !== "draft") {
       throw new LedgerError("IMMUTABLE", "Issued credit notes cannot be edited. Void the credit note instead.");
     }
+    const data = await applyTaxCodes(tx, companyId, normalized);
     const { locationId, currency, exchangeRate } = await validateDraft(tx, companyId, data);
     await tx
       .update(creditNotes)
@@ -542,13 +574,13 @@ export async function updateCreditNoteDraft(
       action: "update",
       details: { customerId: data.customerId, invoiceId: data.invoiceId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, creditNoteId);
+    if (opts.issue) await issueCreditNoteWithinTx(tx, companyId, creditNoteId);
   });
   return getCreditNote(db, companyId, creditNoteId);
 }
 
 export async function issueCreditNote(db: Executor, companyId: number, creditNoteId: number): Promise<CreditNoteDetail> {
-  await runTx(db, (tx) => issueWithinTx(tx, companyId, creditNoteId));
+  await runTx(db, (tx) => issueCreditNoteWithinTx(tx, companyId, creditNoteId));
   return getCreditNote(db, companyId, creditNoteId);
 }
 
@@ -621,6 +653,12 @@ export async function voidCreditNote(
       date: opts.date,
       description: `Void of credit note ${label}`,
       fromDocument: true,
+    });
+    await reverseDocumentTax(tx, companyId, {
+      ref: { creditNoteId },
+      entryId: cn.journalEntryId!,
+      reversalEntryId: reversal.id,
+      date: opts.date,
     });
     // Credit applied at another rate posted its own exchange difference: undo those too.
     const applied = await tx
@@ -709,6 +747,7 @@ export async function creditNoteFromInvoice(db: Executor, companyId: number, inv
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         taxRate: l.taxRate,
+        taxCodeId: l.taxCodeId,
         revenueAccountId: l.revenueAccountId,
         itemId: l.itemId,
         returnToStock: false,
@@ -726,6 +765,8 @@ export interface CreditNoteDetail {
   creditNoteNumber: number | null;
   label: string;
   status: CreditNoteStatus;
+  /** Credit brought over from another system (no tax, posted against the opening balance account). */
+  isOpening: boolean;
   issueDate: string;
   reference: string | null;
   notes: string | null;
@@ -761,6 +802,8 @@ export interface CreditNoteDetail {
     quantity: string;
     unitPrice: string;
     taxRate: string;
+    taxCodeId: number | null;
+    taxCode: string | null;
     amount: string;
     taxAmount: string;
     revenueAccountId: number;
@@ -788,6 +831,8 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
       quantity: creditNoteLines.quantity,
       unitPrice: creditNoteLines.unitPrice,
       taxRate: creditNoteLines.taxRate,
+      taxCodeId: creditNoteLines.taxCodeId,
+      taxCode: taxCodes.code,
       amount: creditNoteLines.amount,
       taxAmount: creditNoteLines.taxAmount,
       revenueAccountId: creditNoteLines.revenueAccountId,
@@ -801,6 +846,7 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
     .from(creditNoteLines)
     .innerJoin(accounts, eq(accounts.id, creditNoteLines.revenueAccountId))
     .leftJoin(items, eq(items.id, creditNoteLines.itemId))
+    .leftJoin(taxCodes, eq(taxCodes.id, creditNoteLines.taxCodeId))
     .where(eq(creditNoteLines.creditNoteId, creditNoteId))
     .orderBy(asc(creditNoteLines.lineNo));
   const [invoice] = cn.invoiceId
@@ -855,6 +901,7 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
     creditNoteNumber: cn.creditNoteNumber,
     label: formatCreditNoteNumber(cn.creditNoteNumber),
     status: cn.status,
+    isOpening: cn.isOpening,
     issueDate: cn.issueDate,
     reference: cn.reference,
     notes: cn.notes,

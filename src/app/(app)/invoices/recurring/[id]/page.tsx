@@ -17,7 +17,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Recurring invoice" };
 
 export default async function RecurringPage({ params }: PageProps<"/invoices/recurring/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const s = await orNotFound(getRecurring(db, companyId, id));
   const today = todayIso();
@@ -36,7 +36,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
         subtitle={`${s.customer.name} · ${s.describe} · ${s.customer.currency ?? company.baseCurrency} ${formatMoney(s.total)} each`}
         actions={
           <>
-            {s.invoices.length === 0 && (
+            {s.invoices.length === 0 && canWrite && (
               <ActionButton
                 action={deleteRecurringAction.bind(null, s.id)}
                 variant="danger"
@@ -45,12 +45,12 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                 Delete
               </ActionButton>
             )}
-            {s.status === "active" && (
+            {s.status === "active" && canWrite && (
               <ActionButton action={setRecurringPausedAction.bind(null, s.id, true)} pendingLabel="Pausing…">
                 Pause
               </ActionButton>
             )}
-            {s.status === "paused" && (
+            {s.status === "paused" && canWrite && (
               <ActionButton
                 action={setRecurringPausedAction.bind(null, s.id, false)}
                 pendingLabel="Resuming…"
@@ -59,12 +59,16 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                 Resume
               </ActionButton>
             )}
-            <Link href={`/invoices/recurring/${s.id}/edit`} className={btn.secondary}>
-              Edit
-            </Link>
-            <RunDueButton scheduleId={s.id} due={isDue}>
-              Create due invoices
-            </RunDueButton>
+            {canWrite && (
+              <>
+                <Link href={`/invoices/recurring/${s.id}/edit`} className={btn.secondary}>
+                  Edit
+                </Link>
+                <RunDueButton scheduleId={s.id} due={isDue}>
+                  Create due invoices
+                </RunDueButton>
+              </>
+            )}
           </>
         }
       />
@@ -138,7 +142,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                   <td className={`${tdRight} tabular-nums`}>{plain(l.quantity)}</td>
                   <td className={`${tdRight} tabular-nums`}>{formatMoney(plain(l.unitPrice, 2))}</td>
                   <td className={`${tdRight} tabular-nums text-slate-500`}>
-                    {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                   <td className={tdRight}>
                     <Amount currency={s.customer.currency} value={l.amount} />

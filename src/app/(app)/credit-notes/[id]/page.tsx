@@ -21,7 +21,7 @@ function plain(stored: string, minDecimals = 0) {
 export const metadata = { title: "Credit note" };
 
 export default async function CreditNotePage({ params }: PageProps<"/credit-notes/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const cn = await orNotFound(getCreditNote(db, companyId, id));
   const today = todayIso();
@@ -31,7 +31,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
     : [[], null];
   const hasUnused = issued && money(cn.unused).gt(0);
   const postedRefunds = cn.refunds.filter((r) => r.status === "posted");
-  const showTax = cn.lines.some((l) => !money(l.taxRate).isZero());
+  const showTax = cn.lines.some((l) => l.taxCode !== null || !money(l.taxRate).isZero());
   const source = `credit-note:${cn.id}`;
 
   return (
@@ -42,6 +42,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           <span className="flex items-center gap-3">
             {cn.status === "draft" ? "Draft credit note" : `Credit note ${cn.label}`}
             <CreditNoteStatusBadge status={cn.status} unused={cn.unused} />
+            {cn.isOpening && <Badge tone="blue">Opening balance</Badge>}
           </span>
         }
         subtitle={`${cn.customer.name} · ${cn.currency ?? company.baseCurrency} ${formatMoney(cn.total)}`}
@@ -52,7 +53,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 Download PDF
               </a>
             )}
-            {hasUnused && (
+            {hasUnused && canWrite && (
               <>
                 <Link href={`/refunds/new?source=${source}`} className={btn.secondary}>
                   Refund
@@ -62,7 +63,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 </Link>
               </>
             )}
-            {cn.status === "draft" && (
+            {cn.status === "draft" && canWrite && (
               <>
                 <ActionButton
                   action={deleteCreditNoteDraftAction.bind(null, cn.id)}
@@ -212,7 +213,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
                 {showTax && (
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                    {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                 )}
                 <td className="py-2.5 pl-3 text-right tabular-nums">
@@ -336,7 +337,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         </Card>
       )}
 
-      {issued && defaults && (
+      {issued && defaults && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="mb-3 text-sm font-semibold">Send to the customer</h2>
           <EmailForm document={{ type: "credit_note", id: cn.id }} defaults={defaults} configured={mailConfigured()} />
@@ -344,7 +345,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
       )}
       <EmailHistory emails={emails} />
 
-      {issued && (
+      {issued && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (

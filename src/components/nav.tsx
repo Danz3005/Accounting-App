@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import type { Feature } from "@/db/schema";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 
 type NavLink = { href: string; label: string; feature?: Feature; multiCurrency?: boolean };
 
@@ -26,14 +27,14 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     title: "Purchases",
     links: [
       { href: "/bills", label: "Bills" },
+      { href: "/supplier-credits", label: "Supplier Credit Notes" },
       { href: "/supplier-payments", label: "Supplier Payments" },
+      { href: "/supplier-refunds", label: "Supplier Refunds" },
       { href: "/suppliers", label: "Suppliers" },
     ],
   },
-  {
-    title: "Banking",
-    links: [{ href: "/banking", label: "Bank Accounts" }],
-  },
+  // Banking is switched off for now (src/lib/banking/enabled.ts).
+  ...(BANKING_ENABLED ? [{ title: "Banking", links: [{ href: "/banking", label: "Bank Accounts" }] }] : []),
   {
     title: "Products",
     links: [
@@ -58,6 +59,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/reports/cash-flow", label: "Cash Flow" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
       { href: "/reports/aged-payables", label: "Aged Payables" },
+      { href: "/reports/tax", label: "Tax Report" },
       { href: "/reports/trial-balance", label: "Trial Balance" },
       { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
     ],

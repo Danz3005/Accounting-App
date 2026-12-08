@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { InvoiceForm } from "@/components/invoice-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -8,7 +8,7 @@ import { invoiceFormData } from "../../form-data";
 export const metadata = { title: "New recurring invoice" };
 
 export default async function NewRecurringPage({ searchParams }: PageProps<"/invoices/recurring/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const data = await invoiceFormData(ctx);
   const requested = Number((await searchParams).customer);
   const customerId = data.customers.some((c) => c.id === requested) ? requested : null;

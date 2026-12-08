@@ -1,0 +1,250 @@
+"use client";
+
+import { useActionState, useMemo, useState, useTransition } from "react";
+import { checkRecordImportAction, importRecordsAction } from "@/app/actions/imports";
+import { decodeStatementFile } from "@/lib/banking/formats";
+import { parseCsv, toCsv } from "@/lib/csv";
+import {
+  guessImportMapping,
+  IMPORT_LABELS,
+  importFields,
+  mapImportRows,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  type ImportKind,
+  type ImportMapping,
+} from "@/lib/imports/fields";
+import { FormError, submitWithoutReset } from "./action-form";
+import { btn, Card, input, label, td, th } from "./ui";
+
+type Check = { imported: number; skipped: number; errors: Array<{ row: number; message: string }> };
+
+/** Choose a CSV file of customers, suppliers or items, say which column is which, check it, import. */
+export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multiCurrency: boolean; inventory: boolean } }) {
+  const [state, action, pending] = useActionState(importRecordsAction.bind(null, kind), null);
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [mapping, setMapping] = useState<ImportMapping | null>(null);
+  const [check, setCheck] = useState<Check | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [checking, startCheck] = useTransition();
+
+  const names = IMPORT_LABELS[kind];
+  const fields = useMemo(() => importFields(kind, has), [kind, has]);
+  const cells = useMemo(() => (file ? parseCsv(file.text) : []), [file]);
+  const width = useMemo(() => cells.slice(0, 50).reduce((n, r) => Math.max(n, r.length), 0), [cells]);
+  const mapped = useMemo(() => (mapping ? mapImportRows(fields, cells, mapping) : null), [fields, cells, mapping]);
+  // A file with these column names maps itself.
+  const template = useMemo(
+    () => `data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(fields.map((f) => f.label), []))}`,
+    [fields],
+  );
+
+  async function choose(f: File | undefined) {
+    setCheck(null);
+    setCheckError(null);
+    setFileError(null);
+    setFile(null);
+    setMapping(null);
+    if (!f) return;
+    if (f.size > MAX_IMPORT_BYTES) return setFileError("The file is larger than 1 MB. Split it into smaller files.");
+    const text = decodeStatementFile(await f.arrayBuffer());
+    const rows = parseCsv(text);
+    if (rows.length === 0) return setFileError("The file is empty.");
+    if (rows.length > MAX_IMPORT_ROWS + 1) {
+      return setFileError(`The file has more than ${MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Split it into smaller files.`);
+    }
+    setFile({ name: f.name, text });
+    setMapping(guessImportMapping(fields, rows));
+  }
+
+  function change(patch: Partial<ImportMapping>) {
+    setCheck(null);
+    setCheckError(null);
+    setMapping((m) => (m ? { ...m, ...patch } : m));
+  }
+
+  function runCheck() {
+    if (!file || !mapping) return;
+    startCheck(async () => {
+      const result = await checkRecordImportAction(kind, { text: file.text, mapping });
+      if ("error" in result) {
+        setCheck(null);
+        setCheckError(result.error);
+      } else {
+        setCheckError(null);
+        setCheck(result.check);
+      }
+    });
+  }
+
+  const header = mapping?.hasHeader ? cells[0] : undefined;
+  const columnName = (i: number) => {
+    const name = header?.[i]?.trim();
+    const sample = cells[mapping?.hasHeader ? 1 : 0]?.[i]?.trim();
+    return name ? name : `Column ${i + 1}${sample ? ` (${sample.slice(0, 20)})` : ""}`;
+  };
+  const columns = Array.from({ length: width }, (_, i) => i);
+  const shown = fields.filter((f) => mapping && (mapping.columns[f.key] ?? null) !== null);
+  const errors = check?.errors.length ? check.errors : (mapped?.errors ?? []);
+  const nameChosen = mapping !== null && fields.every((f) => !f.required || (mapping.columns[f.key] ?? null) !== null);
+  const ready = mapped !== null && nameChosen && mapped.errors.length === 0 && mapped.rows.length > 0 && !check?.errors.length;
+
+  return (
+    <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <FormError state={state} />
+      <Card className="p-4">
+        <label className={label} htmlFor="import-file">CSV file</label>
+        <input
+          id="import-file"
+          type="file"
+          accept=".csv,.txt,text/csv,text/plain"
+          onChange={(e) => void choose(e.target.files?.[0])}
+          className="block text-sm text-slate-700 file:mr-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+        />
+        <p className="mt-2 text-xs text-slate-500">
+          One {names.one} per row, up to {MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Columns it can hold:{" "}
+          {fields.map((f) => f.label).join(", ")}. Only the name is needed.{" "}
+          <a href={template} download={`${kind}-template.csv`} className="font-medium text-slate-700 underline">
+            Download an empty template
+          </a>
+        </p>
+        {fileError && <p role="alert" className="mt-2 text-sm text-red-700">{fileError}</p>}
+      </Card>
+
+      {file && mapping && mapped && (
+        <>
+          <input type="hidden" name="fileName" value={file.name} />
+          <input type="hidden" name="text" value={file.text} />
+          <input type="hidden" name="mapping" value={JSON.stringify(mapping)} />
+
+          <Card className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-900">Which column is which</h2>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={mapping.hasHeader} onChange={(e) => change({ hasHeader: e.target.checked })} /> The
+                first row holds column names
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {fields.map((f) => {
+                const value = mapping.columns[f.key] ?? null;
+                return (
+                  <div key={f.key}>
+                    <label className={label} htmlFor={`map-${f.key}`}>{f.label}</label>
+                    <select
+                      id={`map-${f.key}`}
+                      value={value === null ? "" : String(value)}
+                      onChange={(e) =>
+                        change({ columns: { ...mapping.columns, [f.key]: e.target.value === "" ? null : Number(e.target.value) } })
+                      }
+                      className={input}
+                    >
+                      <option value="">{f.required ? "Select a column…" : "Not in the file"}</option>
+                      {columns.map((i) => (
+                        <option key={i} value={i}>
+                          {columnName(i)}
+                        </option>
+                      ))}
+                    </select>
+                    {f.help && <p className="mt-1 text-xs text-slate-500">{f.help}</p>}
+                  </div>
+                );
+              })}
+              {kind === "items" && (
+                <div>
+                  <label className={label} htmlFor="map-decimal">Decimal mark</label>
+                  <select
+                    id="map-decimal"
+                    value={mapping.decimal}
+                    onChange={(e) => change({ decimal: e.target.value as "." | "," })}
+                    className={input}
+                  >
+                    <option value=".">Point (1,234.56)</option>
+                    <option value=",">Comma (1.234,56)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+              <div className="text-sm text-slate-700">
+                <span className="font-semibold text-slate-900">{mapped.rows.length}</span> row{mapped.rows.length === 1 ? "" : "s"} read
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                {check && check.errors.length === 0 && (
+                  <span role="status" className="text-slate-700">
+                    <span className="font-semibold text-emerald-700">{check.imported} new</span>
+                    {check.skipped > 0 && ` · ${check.skipped} already there, will be skipped`}
+                  </span>
+                )}
+                {checkError && <span role="alert" className="text-red-700">{checkError}</span>}
+                <button type="button" onClick={runCheck} disabled={checking || !nameChosen || mapped.rows.length === 0} className={btn.secondary}>
+                  {checking ? "Checking…" : "Check the file"}
+                </button>
+              </div>
+            </div>
+            {errors.length > 0 && (
+              <ul role="alert" className="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800">
+                {errors.slice(0, 8).map((e) => (
+                  <li key={`${e.row}-${e.message}`}>
+                    Row {e.row}: {e.message}
+                  </li>
+                ))}
+                {errors.length > 8 && <li>…and {errors.length - 8} more.</li>}
+                <li className="mt-1 text-red-700">Fix the file or the columns above. Nothing is imported while a row can&apos;t be saved.</li>
+              </ul>
+            )}
+            <table className="w-full">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className={th}>Row</th>
+                  {shown.map((f) => (
+                    <th key={f.key} className={th}>
+                      {f.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {mapped.rows.slice(0, 15).map((r) => (
+                  <tr key={r.row}>
+                    <td className={`${td} tabular-nums text-slate-400`}>{r.row}</td>
+                    {shown.map((f) => (
+                      <td key={f.key} className={`${td} ${f.key === "name" ? "font-medium text-slate-900" : ""}`}>
+                        {r.values[f.key]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {mapped.rows.length > 15 && (
+              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+                Showing the first 15 of {mapped.rows.length} rows.
+              </p>
+            )}
+            {!nameChosen && <p className="px-4 py-6 text-center text-sm text-slate-500">Choose the column that holds the name.</p>}
+          </Card>
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="max-w-2xl text-sm text-slate-500">
+              Each row becomes a new {names.one}, as if you had typed it in. {kind === "items" ? "An item" : `A ${names.one}`} that is
+              already there (same {kind === "items" ? "SKU or name" : "name"}) is skipped, never changed, so importing a file twice
+              adds nothing twice.
+            </p>
+            <button type="submit" disabled={!ready || pending} className={btn.primary}>
+              {pending
+                ? "Importing…"
+                : check && check.errors.length === 0
+                  ? `Import ${check.imported} ${check.imported === 1 ? names.one : names.many}`
+                  : `Import ${names.many}`}
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  );
+}

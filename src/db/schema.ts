@@ -57,7 +57,12 @@ export type CashFlowCategory = (typeof CASH_FLOW_CATEGORIES)[number];
 export const ENTRY_STATUSES = ["draft", "posted"] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
 
-export const MEMBER_ROLES = ["owner", "member"] as const;
+/**
+ * What a person may do in a company's books (see src/lib/auth/permissions.ts):
+ * owner (everything), accountant (the books, closing periods and accounting
+ * settings), member (day-to-day bookkeeping) and viewer (read only).
+ */
+export const MEMBER_ROLES = ["owner", "accountant", "member", "viewer"] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
 // ---------------------------------------------------------------------------
@@ -144,6 +149,10 @@ export const companies = mysqlTable("companies", {
   nextCreditNoteNumber: int("next_credit_note_number", { unsigned: true }).notNull().default(1),
   /** Next gapless customer refund number (RFD-0001). */
   nextRefundNumber: int("next_refund_number", { unsigned: true }).notNull().default(1),
+  /** Next gapless supplier credit note number (SCN-0001), assigned when it is posted. */
+  nextSupplierCreditNumber: int("next_supplier_credit_number", { unsigned: true }).notNull().default(1),
+  /** Next gapless supplier refund number (SRF-0001). */
+  nextSupplierRefundNumber: int("next_supplier_refund_number", { unsigned: true }).notNull().default(1),
   /** Multi-currency: where realised (settlement) and unrealised (revaluation) exchange differences post. */
   fxGainLossAccountId: idRef("fx_gain_loss_account_id").references((): AnyMySqlColumn => accounts.id, {
     onDelete: "restrict",
@@ -153,6 +162,10 @@ export const companies = mysqlTable("companies", {
   }),
   /** Next gapless revaluation number (REV-0001). */
   nextRevaluationNumber: int("next_revaluation_number", { unsigned: true }).notNull().default(1),
+  /** Opening balances: the equity account everything brought over from another system is balanced against. */
+  openingBalanceAccountId: idRef("opening_balance_account_id").references((): AnyMySqlColumn => accounts.id, {
+    onDelete: "restrict",
+  }),
   createdAt: createdAt(),
 });
 
@@ -394,6 +407,11 @@ export const invoices = mysqlTable(
     dueDate: date("due_date", { mode: "string" }).notNull(),
     reference: varchar("reference", { length: 100 }),
     notes: varchar("notes", { length: 2000 }),
+    /**
+     * An opening balance brought over from another system: one line on the
+     * opening balance account, no tax and no tax transactions. The due date may be before the issue date.
+     */
+    isOpening: boolean("is_opening").notNull().default(false),
     /** Where stocked items ship from (inventory feature only). */
     locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
     /** Stored totals (recomputed from the lines on every save). */
@@ -427,7 +445,7 @@ export const invoices = mysqlTable(
     uniqueIndex("invoices_recurring_run_uq").on(t.recurringInvoiceId, t.recurringDate),
     index("invoices_company_status_idx").on(t.companyId, t.status),
     index("invoices_customer_idx").on(t.customerId),
-    check("invoices_dates_chk", sql`${t.dueDate} >= ${t.issueDate}`),
+    check("invoices_dates_chk", sql`${t.dueDate} >= ${t.issueDate} OR ${t.isOpening}`),
     check(
       "invoices_status_chk",
       sql`(${t.status} = 'draft' AND ${t.invoiceNumber} IS NULL AND ${t.journalEntryId} IS NULL)
@@ -451,6 +469,8 @@ export const invoiceLines = mysqlTable(
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     /** quantity x unit price, rounded to cents. */
     amount: money("amount"),
     /** amount x tax rate, rounded to cents. */
@@ -602,6 +622,8 @@ export const items = mysqlTable(
     salePrice: qty("sale_price").notNull().default("0.0000"),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     revenueAccountId: idRef("revenue_account_id").references(() => accounts.id, { onDelete: "restrict" }),
     /** Stocked item (inventory feature). False for services and non-stock products. */
     trackStock: boolean("track_stock").notNull().default(false),
@@ -957,6 +979,11 @@ export const bills = mysqlTable(
     currency: currencyCode(),
     exchangeRate: fxRate("exchange_rate"),
     baseTotal: money("base_total"),
+    /**
+     * An opening balance brought over from another system: one line on the
+     * opening balance account, no tax and no tax transactions. The due date may be before the bill date.
+     */
+    isOpening: boolean("is_opening").notNull().default(false),
     /** Set for a bill created by posting a stock receipt on account. */
     receiptId: idRef("receipt_id").references(() => stockReceipts.id, { onDelete: "restrict" }),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
@@ -976,7 +1003,7 @@ export const bills = mysqlTable(
     uniqueIndex("bills_receipt_uq").on(t.receiptId),
     index("bills_company_status_idx").on(t.companyId, t.status),
     index("bills_supplier_idx").on(t.supplierId),
-    check("bills_dates_chk", sql`${t.dueDate} >= ${t.billDate}`),
+    check("bills_dates_chk", sql`${t.dueDate} >= ${t.billDate} OR ${t.isOpening}`),
     check(
       "bills_status_chk",
       sql`(${t.status} = 'draft' AND ${t.billNumber} IS NULL AND ${t.journalEntryId} IS NULL AND ${t.receiptId} IS NULL)
@@ -1004,6 +1031,8 @@ export const billLines = mysqlTable(
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     /** quantity x unit price, rounded to cents. */
     amount: money("amount"),
     /** amount x tax rate, rounded to cents. */
@@ -1075,11 +1104,17 @@ export const supplierPaymentAllocations = mysqlTable(
       .notNull()
       .references(() => bills.id, { onDelete: "restrict" }),
     amount: money("amount"),
-    /** Base currency: what this settled of the bill's booked value. */
+    /** Base currency: what this settled of the bill's booked value, and what it used of the payment's. Their difference is the realised exchange gain or loss. */
     baseAmount: money("base_amount"),
+    sourceBaseAmount: money("source_base_amount"),
+    /** The entry posting that difference, for credit applied after the payment was posted. */
+    fxEntryId: idRef("fx_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    /** When the money was applied: the payment date, or later for credit applied afterwards. */
+    appliedDate: date("applied_date", { mode: "string" }).notNull(),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
   },
   (t) => [
-    uniqueIndex("supplier_payment_allocations_payment_bill_uq").on(t.paymentId, t.billId),
+    index("supplier_payment_allocations_payment_idx").on(t.paymentId),
     index("supplier_payment_allocations_bill_idx").on(t.billId),
     check("supplier_payment_allocations_amount_chk", sql`${t.amount} > 0`),
   ],
@@ -1139,6 +1174,11 @@ export const creditNotes = mysqlTable(
     reference: varchar("reference", { length: 100 }),
     /** Reason, shown on the credit note. */
     notes: varchar("notes", { length: 2000 }),
+    /**
+     * An opening balance brought over from another system: one line on the
+     * opening balance account, no tax and no tax transactions.
+     */
+    isOpening: boolean("is_opening").notNull().default(false),
     /** Where returned goods go back into stock. */
     locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
     subtotal: money("subtotal"),
@@ -1191,6 +1231,8 @@ export const creditNoteLines = mysqlTable(
     quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     amount: money("amount"),
     taxAmount: money("tax_amount"),
     revenueAccountId: idRef("revenue_account_id")
@@ -1297,6 +1339,197 @@ export const customerRefunds = mysqlTable(
 );
 
 // ---------------------------------------------------------------------------
+// Supplier credit notes: the opposite of a bill. A draft touches no ledger.
+// Posting assigns a gapless number and posts Dr payable / Cr line accounts /
+// Cr sales tax (the reclaimed tax is given back). Posted credit notes are
+// corrected by voiding. Their amount settles bills (allocations) or is
+// refunded by the supplier; what is left is supplier credit, as is the part
+// of a supplier payment not applied to bills. Credit stays in Accounts Payable.
+// ---------------------------------------------------------------------------
+export const supplierCredits = mysqlTable(
+  "supplier_credits",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    supplierId: idRef("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "restrict" }),
+    /** The bill this credit note corrects, if any. */
+    billId: idRef("bill_id").references(() => bills.id, { onDelete: "restrict" }),
+    /** Assigned, gapless, when posted. NULL while draft. */
+    creditNumber: int("credit_number", { unsigned: true }),
+    status: mysqlEnum("status", BILL_STATUSES).notNull().default("draft"),
+    creditDate: date("credit_date", { mode: "string" }).notNull(),
+    /** The supplier's own credit note number. */
+    supplierReference: varchar("supplier_reference", { length: 100 }),
+    /**
+     * An opening balance brought over from another system: one line on the
+     * opening balance account, no tax and no tax transactions.
+     */
+    isOpening: boolean("is_opening").notNull().default(false),
+    notes: varchar("notes", { length: 2000 }),
+    subtotal: money("subtotal"),
+    taxTotal: money("tax_total"),
+    total: money("total"),
+    /** Foreign documents: the currency (NULL = base), the rate it was booked at (NULL for base currency, and on a draft that takes the rate table's when posted) and, once posted, the total in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate"),
+    baseTotal: money("base_total"),
+    journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    postedAt: datetime("posted_at", { mode: "date", fsp: 3 }),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    postedBy: idRef("posted_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`)
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("supplier_credits_company_number_uq").on(t.companyId, t.creditNumber),
+    index("supplier_credits_company_status_idx").on(t.companyId, t.status),
+    index("supplier_credits_supplier_idx").on(t.supplierId),
+    index("supplier_credits_bill_idx").on(t.billId),
+    check(
+      "supplier_credits_status_chk",
+      sql`(${t.status} = 'draft' AND ${t.creditNumber} IS NULL AND ${t.journalEntryId} IS NULL)
+        OR (${t.status} = 'posted' AND ${t.creditNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NULL)
+        OR (${t.status} = 'void' AND ${t.creditNumber} IS NOT NULL AND ${t.journalEntryId} IS NOT NULL AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+    check(
+      "supplier_credits_totals_chk",
+      sql`${t.total} = ${t.subtotal} + ${t.taxTotal} AND ${t.subtotal} >= 0 AND ${t.taxTotal} >= 0`,
+    ),
+  ],
+);
+
+export const supplierCreditLines = mysqlTable(
+  "supplier_credit_lines",
+  {
+    id: pk(),
+    creditId: idRef("credit_id")
+      .notNull()
+      .references(() => supplierCredits.id, { onDelete: "restrict" }),
+    lineNo: smallint("line_no", { unsigned: true }).notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    /** The expense (or asset) account the line is credited to: where the bill was debited. */
+    accountId: idRef("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
+    /** Percent, e.g. 12.0000 for 12%. */
+    taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+    taxAmount: money("tax_amount"),
+  },
+  (t) => [
+    uniqueIndex("supplier_credit_lines_credit_line_uq").on(t.creditId, t.lineNo),
+    check(
+      "supplier_credit_lines_values_chk",
+      sql`${t.quantity} > 0 AND ${t.unitPrice} >= 0 AND ${t.taxRate} >= 0 AND ${t.taxRate} <= 100 AND ${t.amount} >= 0 AND ${t.taxAmount} >= 0`,
+    ),
+  ],
+);
+
+/** Supplier credit note amounts settling bills. Insert-only; voiding the credit note frees them. */
+export const supplierCreditAllocations = mysqlTable(
+  "supplier_credit_allocations",
+  {
+    id: pk(),
+    creditId: idRef("credit_id")
+      .notNull()
+      .references(() => supplierCredits.id, { onDelete: "restrict" }),
+    billId: idRef("bill_id")
+      .notNull()
+      .references(() => bills.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+    /** Base currency: what this settled of the bill's booked value, and what it used of the credit note's. Their difference is the realised exchange gain or loss. */
+    baseAmount: money("base_amount"),
+    sourceBaseAmount: money("source_base_amount"),
+    /** The entry posting that difference. */
+    fxEntryId: idRef("fx_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    appliedDate: date("applied_date", { mode: "string" }).notNull(),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    index("supplier_credit_allocations_credit_idx").on(t.creditId),
+    index("supplier_credit_allocations_bill_idx").on(t.billId),
+    check("supplier_credit_allocations_amount_chk", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * Supplier refunds: unused supplier credit (from a payment or a credit note)
+ * paid back by the supplier. Posted at once (Dr bank / Cr payable); corrected
+ * by voiding.
+ */
+export const supplierRefunds = mysqlTable(
+  "supplier_refunds",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    refundNumber: int("refund_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", PAYMENT_STATUSES).notNull().default("posted"),
+    supplierId: idRef("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "restrict" }),
+    refundDate: date("refund_date", { mode: "string" }).notNull(),
+    /** The cash or bank account the money came into. */
+    depositAccountId: idRef("deposit_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    method: mysqlEnum("method", PAYMENT_METHODS).notNull().default("bank_transfer"),
+    reference: varchar("reference", { length: 100 }),
+    notes: varchar("notes", { length: 2000 }),
+    amount: money("amount"),
+    /** The currency of the amount (NULL = base), the rate, and what moved through the bank in base currency. */
+    currency: currencyCode(),
+    exchangeRate: fxRate("exchange_rate").notNull().default("1.00000000"),
+    baseAmount: money("base_amount"),
+    /** What the refunded credit was carried at in base currency; the difference to baseAmount is the exchange gain or loss. */
+    sourceBaseAmount: money("source_base_amount"),
+    /** The credit being refunded: exactly one of these. */
+    paymentId: idRef("payment_id").references(() => supplierPayments.id, { onDelete: "restrict" }),
+    creditId: idRef("credit_id").references(() => supplierCredits.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("supplier_refunds_company_number_uq").on(t.companyId, t.refundNumber),
+    index("supplier_refunds_supplier_idx").on(t.supplierId),
+    index("supplier_refunds_payment_idx").on(t.paymentId),
+    index("supplier_refunds_credit_idx").on(t.creditId),
+    check("supplier_refunds_amount_chk", sql`${t.amount} > 0`),
+    check("supplier_refunds_source_chk", sql`(${t.paymentId} IS NULL) <> (${t.creditId} IS NULL)`),
+    check(
+      "supplier_refunds_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL AND ${t.voidedAt} IS NULL)
+        OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL AND ${t.voidedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type SupplierCredit = typeof supplierCredits.$inferSelect;
+export type SupplierCreditLine = typeof supplierCreditLines.$inferSelect;
+export type SupplierRefund = typeof supplierRefunds.$inferSelect;
+
+// ---------------------------------------------------------------------------
 // Recurring invoices: schedules that create draft invoices. Run n of a
 // schedule falls on start date + n periods (clamped to month end), so dates
 // never drift. Drafts post nothing until someone issues them.
@@ -1357,6 +1590,8 @@ export const recurringInvoiceLines = mysqlTable(
     quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     revenueAccountId: idRef("revenue_account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "restrict" }),
@@ -1712,6 +1947,130 @@ export const fxRevaluationLines = mysqlTable(
 export type ExchangeRate = typeof exchangeRates.$inferSelect;
 export type FxRevaluation = typeof fxRevaluations.$inferSelect;
 export type FxRevaluationLine = typeof fxRevaluationLines.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Tax codes and the tax report.
+// A tax code names a rate ("VAT 12%"). A document line keeps the code and its
+// own copy of the rate, so a posted document never changes. Posting an
+// invoice, credit note or bill writes immutable tax_transactions rows (one per
+// tax code and rate, in base currency) in the same transaction as the journal
+// entry; voiding writes the mirror rows on the void date. The tax report sums
+// them and ties to the tax account. Triggers in the tax triggers migration
+// enforce the same rules.
+// ---------------------------------------------------------------------------
+export const taxCodes = mysqlTable(
+  "tax_codes",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    /** Short label picked on document lines, e.g. "VAT12". */
+    code: varchar("code", { length: 20 }).notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Percent, e.g. 12.0000 for 12%. Fixed once the code is on a posted document. */
+    rate: decimal("rate", { precision: 7, scale: 4, mode: "string" }).notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("tax_codes_company_code_uq").on(t.companyId, t.code),
+    check("tax_codes_rate_chk", sql`${t.rate} >= 0 AND ${t.rate} <= 100`),
+  ],
+);
+
+/** Sales are tax charged to customers (output tax); purchases are tax on bills, reclaimed (input tax). */
+export const TAX_SIDES = ["sale", "purchase"] as const;
+export type TaxSide = (typeof TAX_SIDES)[number];
+
+export const taxTransactions = mysqlTable(
+  "tax_transactions",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    /** The date of the journal entry: the document's date, or the void date for the mirror rows. */
+    taxDate: date("tax_date", { mode: "string" }).notNull(),
+    side: mysqlEnum("side", TAX_SIDES).notNull(),
+    taxCodeId: idRef("tax_code_id").references(() => taxCodes.id, { onDelete: "restrict" }),
+    /** The rate on the document's lines (percent). */
+    rate: decimal("rate", { precision: 7, scale: 4, mode: "string" }).notNull(),
+    /** Base currency, signed: invoices and bills positive, credit notes (customer and supplier) and voids negative. */
+    net: money("net"),
+    tax: money("tax"),
+    /** The account the tax was posted to (NULL when there is no tax). */
+    accountId: idRef("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+    creditNoteId: idRef("credit_note_id").references(() => creditNotes.id, { onDelete: "restrict" }),
+    billId: idRef("bill_id").references(() => bills.id, { onDelete: "restrict" }),
+    supplierCreditId: idRef("supplier_credit_id").references(() => supplierCredits.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("tax_transactions_company_date_idx").on(t.companyId, t.taxDate),
+    index("tax_transactions_entry_idx").on(t.journalEntryId),
+    index("tax_transactions_invoice_idx").on(t.invoiceId),
+    index("tax_transactions_credit_note_idx").on(t.creditNoteId),
+    index("tax_transactions_bill_idx").on(t.billId),
+    index("tax_transactions_supplier_credit_idx").on(t.supplierCreditId),
+    index("tax_transactions_code_idx").on(t.taxCodeId),
+    check("tax_transactions_rate_chk", sql`${t.rate} >= 0 AND ${t.rate} <= 100`),
+    check(
+      "tax_transactions_document_chk",
+      sql`(${t.invoiceId} IS NOT NULL) + (${t.creditNoteId} IS NOT NULL) + (${t.billId} IS NOT NULL) + (${t.supplierCreditId} IS NOT NULL) = 1
+        AND (${t.side} = 'purchase') = (${t.billId} IS NOT NULL OR ${t.supplierCreditId} IS NOT NULL)`,
+    ),
+    check("tax_transactions_account_chk", sql`${t.tax} = 0 OR ${t.accountId} IS NOT NULL`),
+  ],
+);
+
+export type TaxCode = typeof taxCodes.$inferSelect;
+export type TaxTransaction = typeof taxTransactions.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Opening balances: the account balances brought over from another system.
+// Posted at once as one journal entry, balanced against the company's opening
+// balance account; corrected by voiding. Receivables and payables come over
+// as opening invoices, bills and credit notes (`is_opening`), and stock as
+// opening stock, so they are never part of this entry.
+// ---------------------------------------------------------------------------
+export const OPENING_BALANCE_STATUSES = ["posted", "void"] as const;
+export type OpeningBalanceStatus = (typeof OPENING_BALANCE_STATUSES)[number];
+
+export const openingBalances = mysqlTable(
+  "opening_balances",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    status: mysqlEnum("status", OPENING_BALANCE_STATUSES).notNull().default("posted"),
+    openingDate: date("opening_date", { mode: "string" }).notNull(),
+    notes: varchar("notes", { length: 1000 }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("opening_balances_entry_uq").on(t.journalEntryId),
+    index("opening_balances_company_idx").on(t.companyId, t.openingDate),
+    check(
+      "opening_balances_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL) OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type OpeningBalance = typeof openingBalances.$inferSelect;
 
 // ---------------------------------------------------------------------------
 // File storage: attachments such as receipts and contracts. The bytes live in

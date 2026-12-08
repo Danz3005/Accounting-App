@@ -18,6 +18,7 @@ import {
   type PaymentInput,
 } from "@/lib/invoicing";
 import { matchToStatementRow } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -154,7 +155,7 @@ export async function recordPaymentAction(_: ActionState, form: FormData): Promi
   let backTo: string | null;
   try {
     const input = JSON.parse(text(form, "payload") || "{}") as PaymentInput;
-    const statementLine = Number(form.get("statementLine")) || null;
+    const statementLine = BANKING_ENABLED ? Number(form.get("statementLine")) || null : null;
     ({ paymentId, backTo } = await asMember(async ({ db, companyId }) => {
       const payment = await recordPayment(db, companyId, input);
       // Recorded from a bank statement row: match the row to the payment's bank line.

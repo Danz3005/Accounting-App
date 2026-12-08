@@ -10,7 +10,9 @@ import {
   journalEntries,
   stockReceiptLines,
   stockReceipts,
+  supplierCredits,
   suppliers,
+  taxCodes,
   users,
   type BillStatus,
   type Company,
@@ -26,17 +28,22 @@ import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, toDbAmount } from "@/lib/money";
 import { parseRate } from "@/lib/currency/convert";
 import { bookDocument, draftRate } from "@/lib/currency/posting";
+import { assertOpeningLines } from "@/lib/opening/rules";
+import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
+import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
+import { billPaidBaseSql, billPaidSql } from "./settled";
 
 // Supplier bills: what the company owes its suppliers.
 //
 // A draft is freely editable and touches no ledger. Posting assigns the next
 // gapless bill number and posts Dr each line's account / Dr sales tax (tax on
 // purchases is reclaimed) / Cr Accounts Payable. Posted bills are immutable
-// and corrected by voiding (a reversing entry); a bill with posted payments
-// can't be voided. A stock receipt posted on Accounts Payable gets a posted
+// and corrected by voiding (a reversing entry) or by a supplier credit note; a
+// bill with posted payments or credit notes can't be voided. A stock receipt posted on Accounts Payable gets a posted
 // bill sharing its journal entry: that bill has no lines of its own and is
 // voided only by voiding the receipt. What a bill has been paid is derived
-// from allocations of posted supplier payments; bills never change for it.
+// from allocations of posted supplier payments and credit notes (settled.ts);
+// bills never change for it.
 // A bill is in its supplier's currency: the ledger takes it at the bill's
 // rate, and the bill keeps that rate and its base value for good.
 
@@ -45,34 +52,31 @@ export function formatBillNumber(n: number | null | undefined): string {
   return n ? `BILL-${String(n).padStart(4, "0")}` : "Draft";
 }
 
+/** SCN-0001: a supplier credit note. */
+export function formatSupplierCreditNumber(n: number | null | undefined): string {
+  return n ? `SCN-${String(n).padStart(4, "0")}` : "Draft";
+}
+
 /** Accepts "BILL-0012", "bill12" or "12". */
 export function parseBillNumber(text: string): number | null {
   const m = /^(?:bill-?)?0*(\d{1,9})$/i.exec(text.trim());
   return m ? Number(m[1]) : null;
 }
 
-/** Amount paid per bill, counting posted supplier payments only. Use with `bills` in the FROM. */
-export const billPaidSql = sql<string>`COALESCE((
-  SELECT SUM(spa.amount) FROM supplier_payment_allocations spa
-  JOIN supplier_payments sp ON sp.id = spa.payment_id
-  WHERE spa.bill_id = bills.id AND sp.status = 'posted'), 0)`;
-
-/** The same in base currency: the booked value of the bill that has been paid. */
-export const billPaidBaseSql = sql<string>`COALESCE((
-  SELECT SUM(spa.base_amount) FROM supplier_payment_allocations spa
-  JOIN supplier_payments sp ON sp.id = spa.payment_id
-  WHERE spa.bill_id = bills.id AND sp.status = 'posted'), 0)`;
+export { billPaidBaseSql, billPaidSql } from "./settled";
 
 // ---------------------------------------------------------------------------
 // Input validation
 // ---------------------------------------------------------------------------
 
-const lineInput = z.object({
+export const billLineInput = z.object({
   description: z.string().trim().max(500).nullish(),
   accountId: z.coerce.number().int().nonnegative().nullish(),
   quantity: z.union([z.string(), z.number()]).nullish(),
   unitPrice: z.union([z.string(), z.number()]).nullish(),
   taxRate: z.union([z.string(), z.number()]).nullish(),
+  /** The tax code; its rate replaces any typed rate. */
+  taxCodeId: z.coerce.number().int().nonnegative().nullish(),
 });
 
 const billInput = z.object({
@@ -87,19 +91,20 @@ const billInput = z.object({
   notes: z.string().trim().max(2000).nullish(),
   /** Foreign-currency suppliers: the rate to book at; blank takes the rate table's when posted. */
   exchangeRate: z.union([z.string(), z.number()]).nullish(),
-  lines: z.array(lineInput).max(200, "A bill can have at most 200 lines"),
+  lines: z.array(billLineInput).max(200, "A bill can have at most 200 lines"),
 });
 
 export type BillInput = z.input<typeof billInput>;
-export type BillLineInput = z.input<typeof lineInput>;
+export type BillLineInput = z.input<typeof billLineInput>;
 
-interface NormalizedLine {
+export interface NormalizedBillLine {
   lineNo: number;
   description: string;
   accountId: number;
   quantity: string;
   unitPrice: string;
   taxRate: string;
+  taxCodeId: number | null;
   amount: string;
   taxAmount: string;
 }
@@ -117,9 +122,27 @@ export function normalizeBill(input: BillInput) {
   if (!parsed.success) throw new LedgerError("VALIDATION", parsed.error.issues[0].message);
   const d = parsed.data;
   if (d.dueDate && d.dueDate < d.billDate) throw new LedgerError("VALIDATION", "The due date cannot be before the bill date.");
+  const { lines, totals } = normalizeBillLines(d.lines);
+  return {
+    supplierId: d.supplierId,
+    billDate: d.billDate,
+    dueDate: d.dueDate || null,
+    supplierReference: d.supplierReference || null,
+    notes: d.notes || null,
+    exchangeRate: d.exchangeRate ?? null,
+    lines,
+    subtotal: toDbAmount(totals.subtotal),
+    taxTotal: toDbAmount(totals.taxTotal),
+    total: toDbAmount(totals.total),
+  };
+}
+type NormalizedBill = ReturnType<typeof normalizeBill>;
+
+/** The lines of a bill or supplier credit note, validated and computed. Blank lines are dropped. */
+export function normalizeBillLines(input: Array<z.output<typeof billLineInput>>) {
   const lineErrors: Record<number, string> = {};
-  const lines: NormalizedLine[] = [];
-  d.lines.forEach((l, i) => {
+  const lines: NormalizedBillLine[] = [];
+  input.forEach((l, i) => {
     if (isBlankLine(l)) return;
     const description = l.description?.trim() ?? "";
     const quantity = String(l.quantity ?? "").trim() === "" ? money(1) : parseQuantityLike(l.quantity);
@@ -143,27 +166,15 @@ export function normalizeBill(input: BillInput) {
       quantity: toDbAmount(quantity!),
       unitPrice: toDbAmount(unitPrice!),
       taxRate: toDbAmount(taxRate!),
+      taxCodeId: l.taxCodeId || null,
       amount: toDbAmount(amount),
       taxAmount: toDbAmount(taxAmount),
     });
   });
   if (Object.keys(lineErrors).length) throw new LedgerError("VALIDATION", "Some lines are invalid.", { lineErrors });
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line.");
-  const totals = invoiceTotals(lines);
-  return {
-    supplierId: d.supplierId,
-    billDate: d.billDate,
-    dueDate: d.dueDate || null,
-    supplierReference: d.supplierReference || null,
-    notes: d.notes || null,
-    exchangeRate: d.exchangeRate ?? null,
-    lines,
-    subtotal: toDbAmount(totals.subtotal),
-    taxTotal: toDbAmount(totals.taxTotal),
-    total: toDbAmount(totals.total),
-  };
+  return { lines, totals: invoiceTotals(lines) };
 }
-type NormalizedBill = ReturnType<typeof normalizeBill>;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -179,7 +190,7 @@ async function lockBill(tx: Tx, companyId: number, billId: number) {
   return row;
 }
 
-async function assertSupplier(tx: Tx, companyId: number, supplierId: number, opts: { active: boolean }) {
+export async function assertSupplier(tx: Tx, companyId: number, supplierId: number, opts: { active: boolean }) {
   const [s] = await tx
     .select()
     .from(suppliers)
@@ -193,9 +204,15 @@ async function assertSupplier(tx: Tx, companyId: number, supplierId: number, opt
  * A bill line can be debited to any active, postable account except control
  * accounts (stock comes in through receipts), Accounts Payable, Accounts
  * Receivable and the sales tax account (tax goes in the tax column), and
- * never to income or equity.
+ * never to income or equity. Supplier credit note lines follow the same rule.
  */
-async function assertLineAccounts(tx: Tx, companyId: number, company: Company, accountIds: number[]) {
+export async function assertLineAccounts(
+  tx: Tx,
+  companyId: number,
+  company: Company,
+  accountIds: number[],
+  doc: { line: string; plural: string } = { line: "bill line", plural: "Bills" },
+) {
   const ids = [...new Set(accountIds)];
   const rows = await tx
     .select()
@@ -212,10 +229,10 @@ async function assertLineAccounts(tx: Tx, companyId: number, company: Company, a
       throw new LedgerError("ACCOUNT_INVALID", `${name} is a control account. Stock is bought with a stock receipt.`);
     }
     if (a.type === "income" || a.type === "equity") {
-      throw new LedgerError("ACCOUNT_INVALID", `${name} is an ${a.type} account. Bills go to expense or asset accounts.`);
+      throw new LedgerError("ACCOUNT_INVALID", `${name} is an ${a.type} account. ${doc.plural} go to expense or asset accounts.`);
     }
     if (id === company.payableAccountId || id === company.receivableAccountId) {
-      throw new LedgerError("ACCOUNT_INVALID", `${name} can't be used on a bill line.`);
+      throw new LedgerError("ACCOUNT_INVALID", `${name} can't be used on a ${doc.line}.`);
     }
     if (id === company.salesTaxAccountId) {
       throw new LedgerError("ACCOUNT_INVALID", `${name} is the sales tax account. Enter tax as a rate on the line instead.`);
@@ -253,7 +270,7 @@ async function assertUniqueReference(
   }
 }
 
-async function replaceLines(tx: Tx, billId: number, lines: NormalizedLine[]) {
+async function replaceLines(tx: Tx, billId: number, lines: NormalizedBillLine[]) {
   await tx.delete(billLines).where(eq(billLines.billId, billId));
   await tx.insert(billLines).values(lines.map((l) => ({ billId, ...l })));
 }
@@ -276,19 +293,26 @@ async function validateDraft(tx: Tx, companyId: number, company: Company, data: 
  * number and posts the entry. Any failure (closed period, bad account) rolls
  * the whole transaction back, number included.
  */
-async function postWithinTx(tx: Tx, companyId: number, billId: number) {
+/** Posts a draft inside an open transaction (also used for opening bills, see src/lib/opening). */
+export async function postBillWithinTx(tx: Tx, companyId: number, billId: number) {
   const company = await lockCompany(tx, companyId);
   const bill = await lockBill(tx, companyId, billId);
   if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "This bill has already been posted.");
   const supplier = await assertSupplier(tx, companyId, bill.supplierId, { active: true });
   const lines = await tx.select().from(billLines).where(eq(billLines.billId, billId)).orderBy(asc(billLines.lineNo));
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line before posting.");
-  await assertLineAccounts(
-    tx,
-    companyId,
-    company,
-    lines.map((l) => l.accountId),
-  );
+  if (bill.isOpening) {
+    // A balance brought over from another system: against the opening balance account, no tax.
+    assertOpeningLines(company, lines);
+  } else {
+    await assertLineAccounts(
+      tx,
+      companyId,
+      company,
+      lines.map((l) => l.accountId),
+    );
+    await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
+  }
   await assertUniqueReference(tx, companyId, bill.supplierId, bill.supplierReference, billId);
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A bill total must be greater than zero.");
@@ -335,6 +359,21 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
     },
     { post: true, fx: true },
   );
+  // Tax on a bill is reclaimed: it is the purchases side of the tax report.
+  if (!bill.isOpening) {
+    await recordDocumentTax(tx, companyId, {
+      ref: { billId },
+      side: "purchase",
+      sign: 1,
+      date: bill.billDate,
+      journalEntryId: entry.id,
+      taxAccountId: company.salesTaxAccountId,
+      exchangeRate: booked.rate,
+      baseTotal: booked.baseTotal,
+      baseTax,
+      lines,
+    });
+  }
   await tx
     .update(bills)
     .set({
@@ -368,9 +407,29 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
   });
 }
 
-async function amountPaid(tx: Executor, billId: number): Promise<string> {
-  const [{ paid }] = await tx.select({ paid: billPaidSql }).from(bills).where(eq(bills.id, billId));
-  return paid;
+/**
+ * A bill can only be voided while nothing settles or corrects it: no posted
+ * payment or credit applied to it, and no posted supplier credit note on it.
+ */
+async function assertNotSettled(tx: Executor, bill: { id: number }, what: string, then: string) {
+  const [credit] = await tx
+    .select({ n: supplierCredits.creditNumber })
+    .from(supplierCredits)
+    .where(and(eq(supplierCredits.billId, bill.id), eq(supplierCredits.status, "posted")))
+    .limit(1);
+  if (credit) {
+    throw new LedgerError(
+      "VALIDATION",
+      `Credit note ${formatSupplierCreditNumber(credit.n)} corrects ${what}. Void the credit note first, ${then}.`,
+    );
+  }
+  const [{ paid }] = await tx.select({ paid: billPaidSql }).from(bills).where(eq(bills.id, bill.id));
+  if (money(paid).gt(0)) {
+    throw new LedgerError(
+      "VALIDATION",
+      `${formatMoney(paid)} has been paid or credited on ${what}. Void its payments and credit notes first, ${then}.`,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -384,9 +443,10 @@ export async function createBill(
   input: BillInput,
   opts: { post?: boolean } = {},
 ): Promise<BillDetail> {
-  const data = normalizeBill(input);
+  const normalized = normalizeBill(input);
   const id = await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, null);
     const [{ id }] = await tx
       .insert(bills)
@@ -414,7 +474,7 @@ export async function createBill(
       action: "create",
       details: { supplierId: data.supplierId, total: data.total, lines: data.lines.length },
     });
-    if (opts.post) await postWithinTx(tx, companyId, id);
+    if (opts.post) await postBillWithinTx(tx, companyId, id);
     return id;
   });
   return getBill(db, companyId, id);
@@ -428,11 +488,12 @@ export async function updateBillDraft(
   input: BillInput,
   opts: { post?: boolean } = {},
 ): Promise<BillDetail> {
-  const data = normalizeBill(input);
+  const normalized = normalizeBill(input);
   await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
     const bill = await lockBill(tx, companyId, billId);
     if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted bills cannot be edited. Void the bill instead.");
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, billId);
     await tx
       .update(bills)
@@ -457,13 +518,13 @@ export async function updateBillDraft(
       action: "update",
       details: { supplierId: data.supplierId, total: data.total, lines: data.lines.length },
     });
-    if (opts.post) await postWithinTx(tx, companyId, billId);
+    if (opts.post) await postBillWithinTx(tx, companyId, billId);
   });
   return getBill(db, companyId, billId);
 }
 
 export async function postBill(db: Executor, companyId: number, billId: number): Promise<BillDetail> {
-  await runTx(db, (tx) => postWithinTx(tx, companyId, billId));
+  await runTx(db, (tx) => postBillWithinTx(tx, companyId, billId));
   return getBill(db, companyId, billId);
 }
 
@@ -485,7 +546,7 @@ export async function deleteBillDraft(db: Executor, companyId: number, billId: n
   });
 }
 
-/** Voids a posted bill by reversing its entry on the given date. Not for receipt bills or bills with payments. */
+/** Voids a posted bill by reversing its entry on the given date. Not for receipt bills or bills with payments or credit notes. */
 export async function voidBill(db: Executor, companyId: number, billId: number, opts: { date: string }): Promise<BillDetail> {
   if (!isIsoDate(opts.date)) throw new LedgerError("VALIDATION", "Enter a valid void date.");
   await runTx(db, async (tx) => {
@@ -504,18 +565,18 @@ export async function voidBill(db: Executor, companyId: number, billId: number, 
       );
     }
     if (opts.date < bill.billDate) throw new LedgerError("VALIDATION", "The void date cannot be before the bill date.");
-    const paid = await amountPaid(tx, billId);
-    if (money(paid).gt(0)) {
-      throw new LedgerError(
-        "VALIDATION",
-        `${formatMoney(paid)} has been paid on this bill. Void its payments first, then void the bill.`,
-      );
-    }
+    await assertNotSettled(tx, bill, "this bill", "then void the bill");
     const label = formatBillNumber(bill.billNumber);
     const reversal = await reverseEntry(tx, companyId, bill.journalEntryId!, {
       date: opts.date,
       description: `Void of bill ${label}`,
       fromDocument: true,
+    });
+    await reverseDocumentTax(tx, companyId, {
+      ref: { billId },
+      entryId: bill.journalEntryId!,
+      reversalEntryId: reversal.id,
+      date: opts.date,
     });
     await tx
       .update(bills)
@@ -590,17 +651,11 @@ export async function createBillForReceipt(
   return id;
 }
 
-/** Before voiding a receipt: its bill (if any) must have no payments. Returns the bill to void. */
+/** Before voiding a receipt: its bill (if any) must have no payments or credit notes. Returns the bill to void. */
 export async function receiptBillForVoid(tx: Tx, receiptId: number) {
   const [bill] = await tx.select().from(bills).where(eq(bills.receiptId, receiptId)).for("update");
   if (!bill || bill.status !== "posted") return null;
-  const paid = await amountPaid(tx, bill.id);
-  if (money(paid).gt(0)) {
-    throw new LedgerError(
-      "VALIDATION",
-      `${formatMoney(paid)} has been paid on bill ${formatBillNumber(bill.billNumber)} for this receipt. Void those supplier payments first.`,
-    );
-  }
+  await assertNotSettled(tx, bill, `bill ${formatBillNumber(bill.billNumber)} for this receipt`, "then void the receipt");
   return bill;
 }
 
@@ -642,11 +697,14 @@ export async function getBill(db: Executor, companyId: number, billId: number) {
       quantity: billLines.quantity,
       unitPrice: billLines.unitPrice,
       taxRate: billLines.taxRate,
+      taxCodeId: billLines.taxCodeId,
+      taxCode: taxCodes.code,
       amount: billLines.amount,
       taxAmount: billLines.taxAmount,
     })
     .from(billLines)
     .innerJoin(accounts, eq(accounts.id, billLines.accountId))
+    .leftJoin(taxCodes, eq(taxCodes.id, billLines.taxCodeId))
     .where(eq(billLines.billId, billId))
     .orderBy(asc(billLines.lineNo));
   // A receipt bill shows the receipt's items instead of lines of its own.

@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { createItemAction, updateItemAction } from "@/app/actions/inventory";
 import { FormError } from "./action-form";
+import { formatTaxRate, taxCodeLabel } from "@/lib/tax/format";
+import type { TaxCodeOption } from "./tax-select";
 import { btn, input, label } from "./ui";
 
 export interface ItemFormValues {
@@ -11,7 +13,10 @@ export interface ItemFormValues {
   description: string;
   unit: string;
   salePrice: string;
+  /** A rate saved without a tax code (before tax codes); blank otherwise. */
   taxRate: string;
+  /** A tax code id, "" for no tax, or "rate" to keep the rate saved without a code. */
+  taxCodeId: string;
   revenueAccountId: string;
   trackStock: boolean;
   reorderLevel: string;
@@ -23,12 +28,15 @@ export function ItemForm({
   itemId = null,
   initial,
   revenueAccounts,
+  taxCodes = [],
   inventory,
   hasStock = false,
 }: {
   itemId?: number | null;
   initial?: ItemFormValues;
   revenueAccounts: Array<{ id: number; code: string; name: string }>;
+  /** The company's tax codes: new invoice lines for the item start with the one chosen here. */
+  taxCodes?: TaxCodeOption[];
   inventory: boolean;
   hasStock?: boolean;
 }) {
@@ -37,6 +45,8 @@ export function ItemForm({
   const [track, setTrack] = useState(Boolean(state?.values ? state.values.trackStock === "on" : initial?.trackStock));
   const key = JSON.stringify(state?.values ?? null);
   const str = (k: keyof ItemFormValues) => String(v[k] ?? "");
+  // Items saved with a rate before tax codes keep it until a code (or no tax) is chosen.
+  const bareRate = initial?.taxRate ?? "";
 
   return (
     <form key={key} action={action} className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
@@ -66,8 +76,20 @@ export function ItemForm({
           <input id="salePrice" name="salePrice" inputMode="decimal" defaultValue={str("salePrice")} placeholder="0.00" className={`${input} text-right`} />
         </div>
         <div>
-          <label className={label} htmlFor="taxRate">Tax %</label>
-          <input id="taxRate" name="taxRate" inputMode="decimal" defaultValue={str("taxRate")} placeholder="0" className={`${input} text-right`} />
+          <label className={label} htmlFor="taxCodeId">Tax</label>
+          <select id="taxCodeId" name="taxCodeId" defaultValue={str("taxCodeId")} className={input}>
+            <option value="">No tax</option>
+            {bareRate && <option value="rate">{formatTaxRate(bareRate)} (no tax code)</option>}
+            {taxCodes
+              .filter((c) => c.isActive || String(c.id) === initial?.taxCodeId)
+              .map((c) => (
+                <option key={c.id} value={c.id} title={c.name}>
+                  {taxCodeLabel(c)}
+                  {c.isActive ? "" : " · inactive"}
+                </option>
+              ))}
+          </select>
+          <input type="hidden" name="taxRate" value={bareRate} />
         </div>
         <div>
           <label className={label} htmlFor="unit">Unit</label>

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { creditNoteFromInvoice, getCreditNote } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
@@ -10,7 +10,7 @@ import { invoiceFormData } from "../../../invoices/form-data";
 export const metadata = { title: "Edit credit note" };
 
 export default async function EditCreditNotePage({ params }: PageProps<"/credit-notes/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const cn = await orNotFound(getCreditNote(db, companyId, id));
@@ -60,6 +60,7 @@ export default async function EditCreditNotePage({ params }: PageProps<"/credit-
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId,
             revenueAccountId: l.revenueAccountId,
             returnToStock: l.returnToStock,
           })),

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { getInvoice } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
 import { todayIso } from "@/lib/dates";
@@ -10,7 +10,7 @@ import { invoiceFormData } from "../../form-data";
 export const metadata = { title: "Edit invoice" };
 
 export default async function EditInvoicePage({ params }: PageProps<"/invoices/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const inv = await orNotFound(getInvoice(db, companyId, id));
@@ -43,6 +43,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId,
             revenueAccountId: l.revenueAccountId,
           })),
         }}

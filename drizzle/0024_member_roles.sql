@@ -1,0 +1,1 @@
+ALTER TABLE `company_members` MODIFY COLUMN `role` enum('owner','accountant','member','viewer') NOT NULL DEFAULT 'member';

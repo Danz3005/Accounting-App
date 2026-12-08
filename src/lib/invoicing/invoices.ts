@@ -12,6 +12,7 @@ import {
   journalEntries,
   locations,
   stockMoves,
+  taxCodes,
   users,
   type InvoiceStatus,
 } from "@/db/schema";
@@ -28,6 +29,9 @@ import { parseRate } from "@/lib/currency/convert";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
+import { assertOpeningLines } from "@/lib/opening/rules";
+import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
+import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
 import { invoicePaidSql } from "./payments";
 import { invoiceSettledBaseSql } from "./settled";
@@ -41,6 +45,8 @@ const lineInput = z.object({
   quantity: z.union([z.string(), z.number()]).nullish(),
   unitPrice: z.union([z.string(), z.number()]).nullish(),
   taxRate: z.union([z.string(), z.number()]).nullish(),
+  /** The tax code; its rate replaces any typed rate. */
+  taxCodeId: z.coerce.number().int().nonnegative().nullish(),
   revenueAccountId: z.coerce.number().int().nonnegative().nullish(),
   /** A catalog item (product or service), optional. */
   itemId: z.coerce.number().int().nonnegative().nullish(),
@@ -70,6 +76,7 @@ export interface NormalizedInvoiceLine {
   quantity: string;
   unitPrice: string;
   taxRate: string;
+  taxCodeId: number | null;
   amount: string;
   taxAmount: string;
   revenueAccountId: number;
@@ -98,6 +105,7 @@ const isBlankLine = (l: InvoiceLineInput) =>
  * Validates an invoice and computes its line amounts and totals. Completely
  * blank lines are dropped; every other line needs a description, a positive
  * quantity, a price, a tax rate between 0 and 100% and a revenue account.
+ * A line with a tax code gets that code's rate when it is saved (`applyTaxCodes`).
  */
 export function normalizeInvoice(input: InvoiceInput): NormalizedInvoice {
   const parsed = invoiceInput.safeParse(input);
@@ -157,6 +165,7 @@ export function normalizeLines(input: InvoiceLineInput[]) {
       quantity: toDbAmount(quantity!),
       unitPrice: toDbAmount(unitPrice!),
       taxRate: toDbAmount(taxRate!),
+      taxCodeId: l.taxCodeId || null,
       amount: toDbAmount(amount),
       taxAmount: toDbAmount(taxAmount),
       revenueAccountId: l.revenueAccountId!,
@@ -321,7 +330,8 @@ async function costStockLines(
  * account) / Cr Taxes Payable. If posting fails (closed period, bad
  * account), the whole transaction rolls back, number included.
  */
-async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
+/** Issues a draft inside an open transaction (also used for opening invoices, see src/lib/opening). */
+export async function issueInvoiceWithinTx(tx: Tx, companyId: number, invoiceId: number) {
   const company = await lockCompany(tx, companyId);
   const invoice = await lockInvoice(tx, companyId, invoiceId);
   if (invoice.status !== "draft") throw new LedgerError("IMMUTABLE", "This invoice has already been issued.");
@@ -333,11 +343,17 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
     .where(eq(invoiceLines.invoiceId, invoiceId))
     .orderBy(asc(invoiceLines.lineNo));
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line item before issuing.");
-  await assertRevenueAccounts(
-    tx,
-    companyId,
-    lines.map((l) => l.revenueAccountId),
-  );
+  if (invoice.isOpening) {
+    // A balance brought over from another system: against the opening balance account, no tax.
+    assertOpeningLines(company, lines.map((l) => ({ ...l, accountId: l.revenueAccountId })));
+  } else {
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      lines.map((l) => l.revenueAccountId),
+    );
+    await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
+  }
 
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "An invoice total must be greater than zero.");
@@ -407,6 +423,20 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
       stock.moves.map((m) => ({ ...m, kind: "sale" as const, invoiceId, journalEntryId: entry.id })),
     );
   }
+  if (!invoice.isOpening) {
+    await recordDocumentTax(tx, companyId, {
+      ref: { invoiceId },
+      side: "sale",
+      sign: 1,
+      date: invoice.issueDate,
+      journalEntryId: entry.id,
+      taxAccountId: company.salesTaxAccountId,
+      exchangeRate: booked.rate,
+      baseTotal: booked.baseTotal,
+      baseTax,
+      lines,
+    });
+  }
 
   await tx
     .update(invoices)
@@ -453,7 +483,7 @@ export async function createInvoice(
   const id = await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
     const id = await insertDraftWithinTx(tx, companyId, data);
-    if (opts.issue) await issueWithinTx(tx, companyId, id);
+    if (opts.issue) await issueInvoiceWithinTx(tx, companyId, id);
     return id;
   });
   return getInvoice(db, companyId, id);
@@ -467,9 +497,11 @@ export async function createInvoice(
 export async function insertDraftWithinTx(
   tx: Tx,
   companyId: number,
-  data: NormalizedInvoice,
+  input: NormalizedInvoice,
   recurring?: { recurringInvoiceId: number; recurringDate: string },
 ): Promise<number> {
+  // A schedule's draft is made even if a tax code was deactivated since: it is reviewed before issuing.
+  const data = await applyTaxCodes(tx, companyId, input, { requireActive: !recurring });
   const customer = await assertCustomer(tx, companyId, data.customerId, { active: true });
   await assertRevenueAccounts(
     tx,
@@ -527,13 +559,14 @@ export async function updateInvoiceDraft(
   input: InvoiceInput,
   opts: { issue?: boolean } = {},
 ): Promise<InvoiceDetail> {
-  const data = normalizeInvoice(input);
+  const normalized = normalizeInvoice(input);
   await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
     const invoice = await lockInvoice(tx, companyId, invoiceId);
     if (invoice.status !== "draft") {
       throw new LedgerError("IMMUTABLE", "Issued invoices cannot be edited. Void the invoice instead.");
     }
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const customer = await assertCustomer(tx, companyId, data.customerId, { active: true });
     await assertRevenueAccounts(
       tx,
@@ -569,13 +602,13 @@ export async function updateInvoiceDraft(
       action: "update",
       details: { customerId: data.customerId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, invoiceId);
+    if (opts.issue) await issueInvoiceWithinTx(tx, companyId, invoiceId);
   });
   return getInvoice(db, companyId, invoiceId);
 }
 
 export async function issueInvoice(db: Executor, companyId: number, invoiceId: number): Promise<InvoiceDetail> {
-  await runTx(db, (tx) => issueWithinTx(tx, companyId, invoiceId));
+  await runTx(db, (tx) => issueInvoiceWithinTx(tx, companyId, invoiceId));
   return getInvoice(db, companyId, invoiceId);
 }
 
@@ -649,6 +682,12 @@ export async function voidInvoice(
       description: `Void of invoice ${label}`,
       fromDocument: true,
     });
+    await reverseDocumentTax(tx, companyId, {
+      ref: { invoiceId },
+      entryId: invoice.journalEntryId!,
+      reversalEntryId: reversal.id,
+      date: opts.date,
+    });
     // The goods come back at exactly the cost they left at, matching the reversal.
     await insertMoves(
       tx,
@@ -689,6 +728,8 @@ export interface InvoiceDetail {
   invoiceNumber: number | null;
   label: string;
   status: InvoiceStatus;
+  /** A balance brought over from another system (no tax, posted against the opening balance account). */
+  isOpening: boolean;
   issueDate: string;
   dueDate: string;
   reference: string | null;
@@ -734,6 +775,9 @@ export interface InvoiceDetail {
     quantity: string;
     unitPrice: string;
     taxRate: string;
+    taxCodeId: number | null;
+    /** The tax code's short label, when the line has one. */
+    taxCode: string | null;
     amount: string;
     taxAmount: string;
     revenueAccountId: number;
@@ -764,6 +808,8 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
       quantity: invoiceLines.quantity,
       unitPrice: invoiceLines.unitPrice,
       taxRate: invoiceLines.taxRate,
+      taxCodeId: invoiceLines.taxCodeId,
+      taxCode: taxCodes.code,
       amount: invoiceLines.amount,
       taxAmount: invoiceLines.taxAmount,
       revenueAccountId: invoiceLines.revenueAccountId,
@@ -776,6 +822,7 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     .from(invoiceLines)
     .innerJoin(accounts, eq(accounts.id, invoiceLines.revenueAccountId))
     .leftJoin(items, eq(items.id, invoiceLines.itemId))
+    .leftJoin(taxCodes, eq(taxCodes.id, invoiceLines.taxCodeId))
     .where(eq(invoiceLines.invoiceId, invoiceId))
     .orderBy(asc(invoiceLines.lineNo));
 
@@ -807,6 +854,7 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     invoiceNumber: inv.invoiceNumber,
     label: formatInvoiceNumber(inv.invoiceNumber),
     status: inv.status,
+    isOpening: inv.isOpening,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
     reference: inv.reference,

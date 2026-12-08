@@ -12,7 +12,7 @@ import {
 import { formatDate } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { ActionButton, FormError } from "@/components/action-form";
-import { Amount, Badge, btn, Card, EmptyState, input, label, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, input, label, td, tdRight, th, thRight, ViewOnly } from "@/components/ui";
 import { MessageButton } from "../../../message-button";
 
 export interface WorkLine {
@@ -45,6 +45,7 @@ export function Workspace({
   notes,
   lines,
   unmatchedRows,
+  readOnly = false,
 }: {
   bankAccountId: number;
   reconciliationId: number;
@@ -55,6 +56,8 @@ export function Workspace({
   lines: WorkLine[];
   /** Imported statement rows up to the statement date that still need a match. */
   unmatchedRows: number;
+  /** For a role that can't change the books: the ticks are shown, nothing can be ticked or finished. */
+  readOnly?: boolean;
 }) {
   // Ticks changed here and not yet confirmed by a refreshed page.
   const [local, setLocal] = useState<Record<number, boolean>>({});
@@ -132,26 +135,30 @@ export function Workspace({
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-wrap items-start gap-2">
-          {hasMatched && (
-            <MessageButton action={tickBulkAction.bind(null, reconciliationId, "matched")} align="start" pendingLabel="Ticking…">
-              Tick matched to the statement
+        {readOnly ? (
+          <div />
+        ) : (
+          <div className="flex flex-wrap items-start gap-2">
+            {hasMatched && (
+              <MessageButton action={tickBulkAction.bind(null, reconciliationId, "matched")} align="start" pendingLabel="Ticking…">
+                Tick matched to the statement
+              </MessageButton>
+            )}
+            {hasCancelled && (
+              <MessageButton action={tickBulkAction.bind(null, reconciliationId, "cancelled")} align="start" pendingLabel="Ticking…">
+                Tick voided pairs
+              </MessageButton>
+            )}
+            <MessageButton action={tickBulkAction.bind(null, reconciliationId, "all")} align="start" pendingLabel="Ticking…">
+              Tick all
             </MessageButton>
-          )}
-          {hasCancelled && (
-            <MessageButton action={tickBulkAction.bind(null, reconciliationId, "cancelled")} align="start" pendingLabel="Ticking…">
-              Tick voided pairs
-            </MessageButton>
-          )}
-          <MessageButton action={tickBulkAction.bind(null, reconciliationId, "all")} align="start" pendingLabel="Ticking…">
-            Tick all
-          </MessageButton>
-          {totals.count > 0 && (
-            <MessageButton action={tickBulkAction.bind(null, reconciliationId, "none")} variant="ghost" align="start" pendingLabel="Unticking…">
-              Untick all
-            </MessageButton>
-          )}
-        </div>
+            {totals.count > 0 && (
+              <MessageButton action={tickBulkAction.bind(null, reconciliationId, "none")} variant="ghost" align="start" pendingLabel="Unticking…">
+                Untick all
+              </MessageButton>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-1">
           {(["all", "unticked"] as const).map((k) => (
             <button
@@ -196,6 +203,7 @@ export function Workspace({
                       <input
                         type="checkbox"
                         checked={checked}
+                        disabled={readOnly}
                         onChange={(e) => toggle([l.lineId], e.target.checked)}
                         aria-label={`Cleared: entry ${l.entryNumber}, ${formatMoney(money(l.moneyIn).plus(l.moneyOut).toFixed(4))}`}
                         className="h-4 w-4"
@@ -234,34 +242,38 @@ export function Workspace({
       </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <StatementDetails reconciliationId={reconciliationId} closingBalance={closingBalance} notes={notes} />
-        <Card className="space-y-3 p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Finish</h2>
-          <p className="text-sm text-slate-500">
-            {balanced
-              ? "The cleared balance agrees with the statement. Finishing locks this reconciliation and the entries it cleared."
-              : `Out by ${formatMoney(totals.difference.abs().toFixed(4))}. It can be finished only when the difference is zero.`}
-          </p>
-          <div className="flex flex-wrap items-start gap-3">
-            {balanced ? (
-              <ActionButton action={completeReconciliationAction.bind(null, reconciliationId)} variant="primary" pendingLabel="Finishing…">
-                Finish reconciliation
+        <ViewOnly when={readOnly}>
+          <StatementDetails reconciliationId={reconciliationId} closingBalance={closingBalance} notes={notes} />
+        </ViewOnly>
+        {!readOnly && (
+          <Card className="space-y-3 p-4">
+            <h2 className="text-sm font-semibold text-slate-900">Finish</h2>
+            <p className="text-sm text-slate-500">
+              {balanced
+                ? "The cleared balance agrees with the statement. Finishing locks this reconciliation and the entries it cleared."
+                : `Out by ${formatMoney(totals.difference.abs().toFixed(4))}. It can be finished only when the difference is zero.`}
+            </p>
+            <div className="flex flex-wrap items-start gap-3">
+              {balanced ? (
+                <ActionButton action={completeReconciliationAction.bind(null, reconciliationId)} variant="primary" pendingLabel="Finishing…">
+                  Finish reconciliation
+                </ActionButton>
+              ) : (
+                <button type="button" disabled className={btn.primary}>
+                  Finish reconciliation
+                </button>
+              )}
+              <ActionButton
+                action={discardReconciliationAction.bind(null, bankAccountId, reconciliationId)}
+                variant="danger"
+                confirm="Discard this reconciliation and its ticks? Nothing in the books changes."
+                pendingLabel="Discarding…"
+              >
+                Discard
               </ActionButton>
-            ) : (
-              <button type="button" disabled className={btn.primary}>
-                Finish reconciliation
-              </button>
-            )}
-            <ActionButton
-              action={discardReconciliationAction.bind(null, bankAccountId, reconciliationId)}
-              variant="danger"
-              confirm="Discard this reconciliation and its ticks? Nothing in the books changes."
-              pendingLabel="Discarding…"
-            >
-              Discard
-            </ActionButton>
-          </div>
-        </Card>
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   );

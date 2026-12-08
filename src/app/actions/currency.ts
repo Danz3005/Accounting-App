@@ -11,13 +11,12 @@ import {
   updateFxAccounts,
   voidRevaluation,
 } from "@/lib/currency";
-import { AuthError } from "@/lib/auth/errors";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
 // Currencies, the rate table and revaluation. Every action re-checks the
 // session and membership through asMember. Which currencies the company uses
-// and where exchange differences post is for owners; rates and revaluation
+// and where exchange differences post is for owners and accountants; rates and revaluation
 // are day-to-day bookkeeping.
 
 function revalidateBooks() {
@@ -26,16 +25,11 @@ function revalidateBooks() {
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
 
-function ownersOnly(role: string) {
-  if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change the company's currencies.");
-}
-
 export async function addCurrencyAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      ownersOnly(role);
+    await asMember(async ({ db, companyId }) => {
       await addCurrency(db, companyId, text(form, "currency"));
-    });
+    }, "accounting.settings");
   } catch (err) {
     return toState(err);
   }
@@ -45,10 +39,9 @@ export async function addCurrencyAction(_: ActionState, form: FormData): Promise
 
 export async function removeCurrencyAction(currency: string, _: ActionState): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      ownersOnly(role);
+    await asMember(async ({ db, companyId }) => {
       await removeCurrency(db, companyId, currency);
-    });
+    }, "accounting.settings");
   } catch (err) {
     return toState(err);
   }
@@ -58,13 +51,12 @@ export async function removeCurrencyAction(currency: string, _: ActionState): Pr
 
 export async function updateFxAccountsAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      ownersOnly(role);
+    await asMember(async ({ db, companyId }) => {
       await updateFxAccounts(db, companyId, {
         fxGainLossAccountId: Number(form.get("fxGainLossAccountId")) || 0,
         fxUnrealisedAccountId: Number(form.get("fxUnrealisedAccountId")) || 0,
       });
-    });
+    }, "accounting.settings");
   } catch (err) {
     return toState(err);
   }

@@ -25,7 +25,7 @@ function href(filter: InvoiceFilter, q: string) {
 }
 
 export default async function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
-  const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
@@ -46,9 +46,11 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
             <Link href="/invoices/settings" className={btn.secondary}>
               Settings
             </Link>
-            <Link href="/invoices/new" className={btn.primary}>
-              New invoice
-            </Link>
+            {canWrite && (
+              <Link href="/invoices/new" className={btn.primary}>
+                New invoice
+              </Link>
+            )}
           </>
         }
       />
@@ -116,7 +118,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
       <Card>
         {rows.length === 0 ? (
           <EmptyState title={q || filter !== "all" ? "No invoices match" : "No invoices yet"}>
-            {!q && filter === "all" && (
+            {!q && filter === "all" && canWrite && (
               <Link href="/invoices/new" className="font-medium text-slate-900 underline">
                 Create your first invoice
               </Link>

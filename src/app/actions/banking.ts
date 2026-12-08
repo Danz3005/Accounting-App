@@ -13,6 +13,7 @@ import {
   matchLine,
   postBankItem,
   previewImport,
+  recordBankMoney,
   removeImport,
   reopenReconciliation,
   setCleared,
@@ -23,15 +24,24 @@ import {
   updateBankAccount,
   updateReconciliation,
   type BankAccountInput,
+  type BankDirection,
+  type BankMoneyInput,
   type BulkTick,
   type ImportPreview,
 } from "@/lib/banking";
-import { AuthError } from "@/lib/auth/errors";
-import { asMember } from "./member";
+import { BANKING_ENABLED, BANKING_OFF_MESSAGE } from "@/lib/banking/enabled";
+import { LedgerError } from "@/lib/ledger/errors";
+import { asMember as asAnyMember } from "./member";
 import { toState, type ActionState } from "./state";
 
 // Banking: bank accounts, statement imports, matching and reconciliation.
-// Every action re-checks the session and membership through asMember.
+// Every action re-checks the session and membership through asMember, and is
+// refused while banking is switched off (src/lib/banking/enabled.ts).
+
+const asMember: typeof asAnyMember = async (fn, permission) => {
+  if (!BANKING_ENABLED) throw new LedgerError("FEATURE_DISABLED", BANKING_OFF_MESSAGE);
+  return asAnyMember(fn, permission);
+};
 
 function revalidateBooks() {
   revalidatePath("/", "layout");
@@ -214,6 +224,25 @@ export async function quickEntryAction(statementLineId: number, _: ActionState, 
   return { ok: true };
 }
 
+/** Spend or receive money on a bank account with no statement row: one posted journal entry. */
+export async function recordBankMoneyAction(
+  bankAccountId: number,
+  direction: BankDirection,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  let entryId: number;
+  try {
+    const input = JSON.parse(text(form, "payload") || "{}") as Omit<BankMoneyInput, "direction">;
+    entryId = (await asMember(({ db, companyId }) => recordBankMoney(db, companyId, bankAccountId, { ...input, direction }))).id;
+  } catch (err) {
+    if (err instanceof SyntaxError) return { error: "The form could not be read. Please try again." };
+    return toState(err);
+  }
+  revalidateBooks();
+  redirect(`/journal/${entryId}`);
+}
+
 // ---------------------------------------------------------------------------
 // Reconciliation
 // ---------------------------------------------------------------------------
@@ -284,13 +313,10 @@ export async function completeReconciliationAction(reconciliationId: number, _: 
   return { ok: true };
 }
 
-/** Reopening unlocks a finished reconciliation, so it is for owners only. */
+/** Reopening unlocks a finished reconciliation, so it is for owners and accountants only. */
 export async function reopenReconciliationAction(reconciliationId: number, _: ActionState): Promise<ActionState> {
   try {
-    await asMember(({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can reopen a completed reconciliation.");
-      return reopenReconciliation(db, companyId, reconciliationId);
-    });
+    await asMember(({ db, companyId }) => reopenReconciliation(db, companyId, reconciliationId), "reconciliation.reopen");
   } catch (err) {
     return toState(err);
   }

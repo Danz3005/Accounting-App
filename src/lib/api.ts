@@ -1,13 +1,16 @@
 import "server-only";
 import { getDb, type DB } from "@/db";
+import { AuthError } from "@/lib/auth/errors";
 import { getMembership } from "@/lib/auth/members";
+import { requirePermission, type Permission } from "@/lib/auth/permissions";
 import { getCurrentUser } from "@/lib/auth/session";
 import { runAs } from "@/lib/ledger/audit";
 import { LedgerError, type LedgerErrorCode } from "@/lib/ledger/errors";
 
 // Helpers for the JSON API in src/app/api. Like server actions, every route
 // re-checks the session and membership, then runs as that user so audit
-// rows record who did it.
+// rows record who did it. Reads are open to every role; writes need
+// "books.write", like server actions.
 
 export interface ApiContext {
   db: DB;
@@ -24,13 +27,21 @@ class ApiAuthError extends Error {
   }
 }
 
-/** Runs fn for the signed-in member of a company, as that user. */
-export async function asApiMember<T>(fn: (ctx: ApiContext) => Promise<T>): Promise<T> {
+/**
+ * Runs fn for the signed-in member of a company, as that user. `need` is the
+ * permission the request takes: changing the books by default, so a viewer
+ * is refused. Pass null for requests that only read.
+ */
+export async function asApiMember<T>(
+  fn: (ctx: ApiContext) => Promise<T>,
+  need: Permission | null = "books.write",
+): Promise<T> {
   const user = await getCurrentUser({ renew: true });
   if (!user) throw new ApiAuthError(401, "Sign in first.");
   const db = getDb();
   const membership = await getMembership(db, user.id);
   if (!membership) throw new ApiAuthError(403, "You do not have access to these books.");
+  if (need) requirePermission(membership.role, need);
   return runAs({ userId: user.id, email: user.email }, () =>
     fn({ db, companyId: membership.company.id, userId: user.id }),
   );
@@ -54,6 +65,10 @@ const STATUS_BY_CODE: Partial<Record<LedgerErrorCode, number>> = {
 export function apiError(err: unknown): Response {
   if (err instanceof ApiAuthError) {
     return Response.json({ error: err.message }, { status: err.status });
+  }
+  if (err instanceof AuthError) {
+    const status = err.code === "FORBIDDEN" ? 403 : err.code === "NOT_FOUND" ? 404 : 400;
+    return Response.json({ error: err.message }, { status });
   }
   if (err instanceof LedgerError) {
     return Response.json({ error: err.message }, { status: STATUS_BY_CODE[err.code] ?? 400 });

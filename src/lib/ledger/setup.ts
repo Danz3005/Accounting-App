@@ -53,6 +53,7 @@ async function setUpWithin(db: Executor, opts: SetupOptions): Promise<Company> {
     payableAccountId: idsByCode.get("2010") ?? null,
     defaultDepositAccountId: idsByCode.get("1020") ?? null,
     defaultPaymentAccountId: idsByCode.get("1020") ?? null,
+    openingBalanceAccountId: idsByCode.get("3990") ?? null,
   };
   await db.update(companies).set(settings).where(eq(companies.id, company.id));
   // The starter chart's cash and bank accounts are reconciled and count as cash.

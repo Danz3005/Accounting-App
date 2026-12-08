@@ -22,7 +22,6 @@ import {
   type StockCountInput,
   type TransferInput,
 } from "@/lib/inventory";
-import { AuthError } from "@/lib/auth/errors";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -51,15 +50,16 @@ function fail(err: unknown): ActionState {
 
 export async function enableInventoryAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change features.");
-      await enableInventory(db, companyId, {
-        inventoryAccountId: id(form, "inventoryAccountId"),
-        cogsAccountId: id(form, "cogsAccountId"),
-        adjustmentAccountId: id(form, "adjustmentAccountId"),
-        payableAccountId: id(form, "payableAccountId"),
-      });
-    });
+    await asMember(
+      ({ db, companyId }) =>
+        enableInventory(db, companyId, {
+          inventoryAccountId: id(form, "inventoryAccountId"),
+          cogsAccountId: id(form, "cogsAccountId"),
+          adjustmentAccountId: id(form, "adjustmentAccountId"),
+          payableAccountId: id(form, "payableAccountId"),
+        }),
+      "features.manage",
+    );
   } catch (err) {
     return fail(err);
   }
@@ -69,10 +69,7 @@ export async function enableInventoryAction(_: ActionState, form: FormData): Pro
 
 export async function disableInventoryAction(_: ActionState): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change features.");
-      await disableInventory(db, companyId);
-    });
+    await asMember(({ db, companyId }) => disableInventory(db, companyId), "features.manage");
   } catch (err) {
     return fail(err);
   }
@@ -108,7 +105,9 @@ function itemFromForm(form: FormData): ItemInput {
     description: text(form, "description"),
     unit: text(form, "unit"),
     salePrice: text(form, "salePrice"),
-    taxRate: text(form, "taxRate"),
+    // "rate" keeps a rate saved without a tax code; a code or "No tax" replaces it.
+    taxRate: text(form, "taxCodeId") === "rate" ? text(form, "taxRate") : "",
+    taxCodeId: Number(form.get("taxCodeId")) || null,
     revenueAccountId: id(form, "revenueAccountId"),
     trackStock: form.get("trackStock") === "on",
     reorderLevel: text(form, "reorderLevel"),
@@ -125,7 +124,7 @@ export async function createItemAction(_: ActionState, form: FormData): Promise<
   try {
     itemId = (await asMember(({ db, companyId }) => createItem(db, companyId, input))).id;
   } catch (err) {
-    return { ...fail(err), values: itemValues(input) };
+    return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
   revalidateBooks();
   redirect(`/items/${itemId}`);
@@ -138,7 +137,7 @@ export async function updateItemAction(itemId: number, _: ActionState, form: For
       updateItem(db, companyId, itemId, { ...input, isActive: form.get("isActive") === "on" }),
     );
   } catch (err) {
-    return { ...fail(err), values: itemValues(input) };
+    return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
   revalidateBooks();
   return { ok: true };

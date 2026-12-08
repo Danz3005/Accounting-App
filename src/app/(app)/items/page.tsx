@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
+import { importedMessage } from "@/lib/imports/fields";
 import { listItems } from "@/lib/catalog/items";
 import { formatQty } from "@/lib/inventory/moves";
 import { formatMoney, money } from "@/lib/money";
@@ -8,8 +9,9 @@ import { Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRigh
 export const metadata = { title: "Products & Services" };
 
 export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
-  const { db, companyId, inventory } = await ledgerContext();
+  const { db, companyId, inventory, canWrite } = await ledgerContext();
   const sp = await searchParams;
+  const imported = importedMessage("items", sp);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const rows = await listItems(db, companyId, { search: q });
 
@@ -21,12 +23,24 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         actions={
           <>
             <ExportLink href={`/export/items${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
-            <Link href="/items/new" className={btn.primary}>
-              New item
-            </Link>
+            {canWrite && (
+              <>
+                <Link href="/items/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/items/new" className={btn.primary}>
+                  New item
+                </Link>
+              </>
+            )}
           </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
       <form action="/items" className="mb-4 flex gap-2">
         <input type="search" name="q" defaultValue={q} placeholder="Search name or SKU" aria-label="Search items" className={`${input} w-72`} />
         <button type="submit" className={btn.secondary}>
@@ -36,7 +50,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
       <Card>
         {rows.length === 0 ? (
           <EmptyState title={q ? "No items match" : "No items yet"}>
-            {!q && (
+            {!q && canWrite && (
               <Link href="/items/new" className="font-medium text-slate-900 underline">
                 Add a product or service
               </Link>

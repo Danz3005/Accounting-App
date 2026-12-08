@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { bankingContext } from "@/lib/context";
 import { BANK_ACCOUNT_KIND_LABELS, listBankAccounts } from "@/lib/banking";
 import { formatDate } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Bank accounts" };
 
 export default async function BankingPage() {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await bankingContext();
   const accounts = await listBankAccounts(db, companyId);
 
   return (
@@ -16,9 +16,11 @@ export default async function BankingPage() {
         title="Bank accounts"
         subtitle="Cash and bank accounts, checked against their statements. These accounts are the cash in the cash flow statement."
         actions={
-          <Link href="/banking/new" className={btn.primary}>
-            Add bank account
-          </Link>
+          canWrite && (
+            <Link href="/banking/new" className={btn.primary}>
+              Add bank account
+            </Link>
+          )
         }
       />
       <Card className="overflow-x-auto">
@@ -79,12 +81,22 @@ export default async function BankingPage() {
                   </td>
                   <td className={`${tdRight} tabular-nums`}>{a.uncleared}</td>
                   <td className={`${td} whitespace-nowrap text-right`}>
+                    {a.isActive && canWrite && (
+                      <>
+                        <Link href={`/banking/${a.id}/spend`} className={btn.ghost}>
+                          Spend
+                        </Link>
+                        <Link href={`/banking/${a.id}/receive`} className={btn.ghost}>
+                          Receive
+                        </Link>
+                      </>
+                    )}
                     {a.openReconciliationId ? (
                       <Link href={`/banking/${a.id}/reconcile/${a.openReconciliationId}`} className={btn.ghost}>
-                        Continue reconciling
+                        {canWrite ? "Continue reconciling" : "View reconciliation"}
                       </Link>
                     ) : (
-                      a.isActive && (
+                      a.isActive && canWrite && (
                         <Link href={`/banking/${a.id}/reconcile/new`} className={btn.ghost}>
                           Reconcile
                         </Link>

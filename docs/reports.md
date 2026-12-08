@@ -2,7 +2,7 @@
 
 What each report shows, how it is calculated and what it is checked against.
 
-**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`
+**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/tax/report.ts`, `src/lib/exports.ts`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
@@ -15,8 +15,8 @@ What each report shows, how it is calculated and what it is checked against.
   - It is rebuilt from history: an invoice voided later still counts, and payments or credit made, applied or voided later don't.
   - Unused customer credit on that date is a negative **Credit** column, so each customer's total is what they owed net.
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
-  - Each customer's page shows their own aging.
-- **Aged payables** works the same way for suppliers: rebuilt as of the date, checked against Accounts Payable, and shown per supplier on their page.
+  - Each customer's page shows their own aging, and each row links to that customer's statement of account ending on the report's date (see [Invoicing](invoicing.md#customer-statements)).
+- **Aged payables** works the same way for suppliers: rebuilt as of the date, net of supplier credit not yet used on that date, checked against Accounts Payable, and shown per supplier on their page.
 - **Cash flow** (Reports → Cash Flow) explains the change in cash over any date range, by the indirect method.
   - **Cash** is every account registered under Banking → Bank Accounts.
   - **Operating:** net profit (the same figure as the P&L), then one line per operating account whose balance changed ("Increase in Accounts Receivable"). **Investing** and **Financing:** one line per account. Amounts in brackets reduce cash.
@@ -24,7 +24,8 @@ What each report shows, how it is calculated and what it is checked against.
   - **It always ties:** the net change equals the change in the cash and bank accounts, and the page shows the check.
   - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
   - **Compare** adds the previous period, as on the P&L.
-- **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
+- **Tax report** (Reports → Tax Report): sales and purchases by tax code for any date range, the net tax to pay or reclaim, and a check against the tax account. See [Sales tax](tax.md).
+- **Audit log** (Settings → Audit log, owners and accountants): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.
   - The journal export lists every line of every entry.

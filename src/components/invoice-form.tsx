@@ -10,6 +10,7 @@ import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
 import { effectiveRate, RateField, type FxData } from "./rate-field";
+import { taxChoice, TaxSelect, type TaxCodeOption } from "./tax-select";
 import { btn, input, label } from "./ui";
 
 export interface CustomerOption {
@@ -33,6 +34,7 @@ export interface CatalogItemOption {
   unit: string;
   salePrice: string;
   taxRate: string;
+  taxCodeId: number | null;
   revenueAccountId: number | null;
   /** Quantity per location id for stocked items (inventory on); null otherwise. */
   stock: Record<number, string> | null;
@@ -50,7 +52,9 @@ interface Line {
   description: string;
   quantity: string;
   unitPrice: string;
+  /** The rate the totals are computed with: the tax code's, or a bare rate from before tax codes. */
   taxRate: string;
+  taxCodeId: string;
   revenueAccountId: string;
   returnToStock: boolean;
 }
@@ -106,6 +110,7 @@ export interface InvoiceFormInitial {
     quantity: string;
     unitPrice: string;
     taxRate: string;
+    taxCodeId?: number | null;
     revenueAccountId: number;
     returnToStock?: boolean;
   }>;
@@ -152,6 +157,7 @@ export function InvoiceForm({
   customers,
   revenueAccounts,
   items = [],
+  taxCodes = [],
   locations = [],
   invoiceId = null,
   initial,
@@ -166,6 +172,8 @@ export function InvoiceForm({
   revenueAccounts: RevenueAccountOption[];
   /** Catalog items to pick from on each line. */
   items?: CatalogItemOption[];
+  /** The company's tax codes, picked on each line. */
+  taxCodes?: TaxCodeOption[];
   /** Ship-from locations; empty when inventory is off. */
   locations?: LocationOption[];
   invoiceId?: number | null;
@@ -194,6 +202,7 @@ export function InvoiceForm({
     quantity: "1",
     unitPrice: "",
     taxRate: "",
+    taxCodeId: "",
     revenueAccountId: defaultAccount,
     returnToStock: false,
   });
@@ -220,7 +229,7 @@ export function InvoiceForm({
           description: l.description,
           quantity: editable(l.quantity),
           unitPrice: editable(l.unitPrice, 2),
-          taxRate: money(l.taxRate).isZero() ? "" : editable(l.taxRate),
+          ...taxChoice(taxCodes, l),
           revenueAccountId: String(l.revenueAccountId),
           returnToStock: Boolean(l.returnToStock),
         }))
@@ -303,6 +312,7 @@ export function InvoiceForm({
     quantity: l.quantity,
     unitPrice: l.unitPrice,
     taxRate: l.taxRate,
+    taxCodeId: Number(l.taxCodeId) || null,
     revenueAccountId: Number(l.revenueAccountId) || null,
     ...(isCredit ? { returnToStock: returning(l) } : {}),
   }));
@@ -363,7 +373,9 @@ export function InvoiceForm({
       itemId,
       description: it.description || it.name,
       unitPrice: price,
-      taxRate: money(it.taxRate).isZero() ? "" : editable(it.taxRate),
+      // The item's tax code, even one deactivated since: it shows as inactive and an invoice
+      // must pick another, so a retired rate is never charged without a code.
+      ...taxChoice(taxCodes, it),
       ...(it.revenueAccountId && revenueAccounts.some((a) => a.id === it.revenueAccountId)
         ? { revenueAccountId: String(it.revenueAccountId) }
         : {}),
@@ -638,13 +650,13 @@ export function InvoiceForm({
         )}
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[860px]">
+        <table className="w-full min-w-[920px]">
           <thead className="bg-slate-50">
             <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <th className="px-3 py-2">Description</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th>
               <th className="w-32 px-3 py-2 text-right">Unit price{currency ? ` (${currency})` : ""}</th>
-              <th className="w-24 px-3 py-2 text-right">Tax %</th>
+              <th className="w-40 px-3 py-2">Tax</th>
               <th className="w-52 px-3 py-2">Revenue account</th>
               <th className="w-32 px-3 py-2 text-right">Amount</th>
               <th className="w-10 px-2 py-2" />
@@ -687,7 +699,6 @@ export function InvoiceForm({
                     [
                       ["quantity", "1"],
                       ["unitPrice", "0.00"],
-                      ["taxRate", "0"],
                     ] as const
                   ).map(([field, placeholder]) => {
                     const value = l[field];
@@ -695,7 +706,7 @@ export function InvoiceForm({
                     return (
                       <td key={field} className="px-3 py-2">
                         <input
-                          aria-label={`Line ${i + 1} ${field === "unitPrice" ? "unit price" : field === "taxRate" ? "tax rate" : "quantity"}`}
+                          aria-label={`Line ${i + 1} ${field === "unitPrice" ? "unit price" : "quantity"}`}
                           inputMode="decimal"
                           autoComplete="off"
                           value={value}
@@ -725,6 +736,14 @@ export function InvoiceForm({
                       </td>
                     );
                   })}
+                  <td className="px-3 py-2">
+                    <TaxSelect
+                      codes={taxCodes}
+                      value={l}
+                      onChange={(tax) => update(l.key, tax)}
+                      ariaLabel={`Line ${i + 1} tax`}
+                    />
+                  </td>
                   <td className="px-3 py-2">
                     <select
                       aria-label={`Line ${i + 1} revenue account`}
@@ -766,6 +785,15 @@ export function InvoiceForm({
           <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
             + Add line
           </button>
+          {taxCodes.length === 0 && (
+            <p className="mt-1 px-2 text-xs text-slate-500">
+              To charge tax, add your tax codes in{" "}
+              <Link href="/settings/tax-codes" className="underline">
+                Settings → Tax codes
+              </Link>
+              .
+            </p>
+          )}
         </div>
       </div>
 

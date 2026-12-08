@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { previewRevaluation } from "@/lib/currency";
 import { addDays, formatDate, isIsoDate, lastDayOfMonth, todayIso } from "@/lib/dates";
 import { btn, Card, EmptyState, input, label, PageHeader } from "@/components/ui";
@@ -17,7 +17,7 @@ function lastMonthEnd(today: string) {
 }
 
 export default async function NewRevaluationPage({ searchParams }: PageProps<"/revaluation/new">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company } = await writeContext();
   const sp = await searchParams;
   const chosen = typeof sp.date === "string" && isIsoDate(sp.date) ? sp.date : null;
   let date = chosen ?? lastMonthEnd(todayIso());

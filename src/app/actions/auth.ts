@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { MEMBER_ROLES } from "@/db/schema";
 import { registrationOpen, safeNext } from "@/lib/auth/constants";
 import { AuthError } from "@/lib/auth/errors";
-import { addMember, claimUnownedCompanies, getMembership, removeMember } from "@/lib/auth/members";
+import { addMember, changeMemberRole, claimUnownedCompanies, getMembership, removeMember } from "@/lib/auth/members";
 import { requireUser, signIn, signOut } from "@/lib/auth/session";
 import { authenticate, countUsers, registerUser } from "@/lib/auth/users";
 import { runAs } from "@/lib/ledger/audit";
@@ -76,6 +76,22 @@ export async function addMemberAction(_: ActionState, form: FormData): Promise<A
     return toState(err);
   }
   revalidatePath("/members");
+  return { ok: true };
+}
+
+export async function changeMemberRoleAction(userId: number, _: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const role = String(form.get("role"));
+    if (!(MEMBER_ROLES as readonly string[]).includes(role)) return { error: "Choose a role." };
+    const { db, user, companyId } = await asOwnerContext();
+    await runAs({ userId: user.id, email: user.email }, () =>
+      changeMemberRole(db, companyId, user.id, userId, role as (typeof MEMBER_ROLES)[number]),
+    );
+  } catch (err) {
+    return toState(err);
+  }
+  // Roles decide what every page shows.
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 

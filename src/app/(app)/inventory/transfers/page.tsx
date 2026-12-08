@@ -8,7 +8,7 @@ import { InventoryTabs } from "../subnav";
 export const metadata = { title: "Stock transfers" };
 
 export default async function TransfersPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const rows = await listTransfers(db, companyId);
   return (
     <>
@@ -16,9 +16,11 @@ export default async function TransfersPage() {
         title="Stock transfers"
         subtitle="Stock moved between your locations."
         actions={
-          <Link href="/inventory/transfers/new" className={btn.primary}>
-            New transfer
-          </Link>
+          canWrite && (
+            <Link href="/inventory/transfers/new" className={btn.primary}>
+              New transfer
+            </Link>
+          )
         }
       />
       <InventoryTabs current="/inventory/transfers" />

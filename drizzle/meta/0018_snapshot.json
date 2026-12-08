@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "362caf77-e5df-4844-8034-79cbe09ac315",
+  "id": "5b265d36-880a-4b64-ba56-86734e9e51cb",
   "prevId": "14549ffd-9010-4d6b-b11c-a8e881c9e5c3",
   "tables": {
     "accounts": {
@@ -1077,6 +1077,13 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "amount": {
           "name": "amount",
           "type": "decimal(19,4)",
@@ -1124,6 +1131,19 @@
           "tableTo": "accounts",
           "columnsFrom": [
             "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "bill_lines_tax_code_id_tax_codes_id_fk": {
+          "name": "bill_lines_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "bill_lines",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
           ],
           "columnsTo": [
             "id"
@@ -2232,6 +2252,13 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "amount": {
           "name": "amount",
           "type": "decimal(19,4)",
@@ -2288,6 +2315,19 @@
           "tableTo": "credit_notes",
           "columnsFrom": [
             "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "credit_note_lines_tax_code_id_tax_codes_id_fk": {
+          "name": "credit_note_lines_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "credit_note_lines",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
           ],
           "columnsTo": [
             "id"
@@ -3732,173 +3772,6 @@
         }
       }
     },
-    "files": {
-      "name": "files",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "int unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP(3)"
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "varchar(300)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "enum('pending','ready','deleted')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "entity_type": {
-          "name": "entity_type",
-          "type": "enum('journal_entry','invoice','credit_note','bill','customer','supplier')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "files_entity_idx": {
-          "name": "files_entity_idx",
-          "columns": [
-            "company_id",
-            "entity_type",
-            "entity_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "files_company_id_companies_id_fk": {
-          "name": "files_company_id_companies_id_fk",
-          "tableFrom": "files",
-          "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "files_uploaded_by_users_id_fk": {
-          "name": "files_uploaded_by_users_id_fk",
-          "tableFrom": "files",
-          "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "files_deleted_by_users_id_fk": {
-          "name": "files_deleted_by_users_id_fk",
-          "tableFrom": "files",
-          "tableTo": "users",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "files_id": {
-          "name": "files_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "files_storage_key_unique": {
-          "name": "files_storage_key_unique",
-          "columns": [
-            "storage_key"
-          ]
-        }
-      },
-      "checkConstraint": {}
-    },
     "fiscal_periods": {
       "name": "fiscal_periods",
       "columns": {
@@ -4413,6 +4286,13 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "amount": {
           "name": "amount",
           "type": "decimal(19,4)",
@@ -4461,6 +4341,19 @@
           "tableTo": "invoices",
           "columnsFrom": [
             "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "invoice_lines_tax_code_id_tax_codes_id_fk": {
+          "name": "invoice_lines_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "invoice_lines",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
           ],
           "columnsTo": [
             "id"
@@ -5009,6 +4902,13 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "revenue_account_id": {
           "name": "revenue_account_id",
           "type": "bigint unsigned",
@@ -5089,6 +4989,19 @@
           "tableTo": "companies",
           "columnsFrom": [
             "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "items_tax_code_id_tax_codes_id_fk": {
+          "name": "items_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "items",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
           ],
           "columnsTo": [
             "id"
@@ -5746,6 +5659,13 @@
           "autoincrement": false,
           "default": "'0.0000'"
         },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "revenue_account_id": {
           "name": "revenue_account_id",
           "type": "bigint unsigned",
@@ -5772,6 +5692,19 @@
         }
       },
       "foreignKeys": {
+        "recurring_invoice_lines_tax_code_id_tax_codes_id_fk": {
+          "name": "recurring_invoice_lines_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "recurring_invoice_lines",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "recurring_invoice_lines_revenue_account_id_accounts_id_fk": {
           "name": "recurring_invoice_lines_revenue_account_id_accounts_id_fk",
           "tableFrom": "recurring_invoice_lines",
@@ -7900,6 +7833,369 @@
       },
       "uniqueConstraints": {},
       "checkConstraint": {}
+    },
+    "tax_codes": {
+      "name": "tax_codes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rate": {
+          "name": "rate",
+          "type": "decimal(7,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "tax_codes_company_code_uq": {
+          "name": "tax_codes_company_code_uq",
+          "columns": [
+            "company_id",
+            "code"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "tax_codes_company_id_companies_id_fk": {
+          "name": "tax_codes_company_id_companies_id_fk",
+          "tableFrom": "tax_codes",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "tax_codes_id": {
+          "name": "tax_codes_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "tax_codes_rate_chk": {
+          "name": "tax_codes_rate_chk",
+          "value": "`tax_codes`.`rate` >= 0 AND `tax_codes`.`rate` <= 100"
+        }
+      }
+    },
+    "tax_transactions": {
+      "name": "tax_transactions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_date": {
+          "name": "tax_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "side": {
+          "name": "side",
+          "type": "enum('sale','purchase')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_code_id": {
+          "name": "tax_code_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rate": {
+          "name": "rate",
+          "type": "decimal(7,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "net": {
+          "name": "net",
+          "type": "decimal(19,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.0000'"
+        },
+        "tax": {
+          "name": "tax",
+          "type": "decimal(19,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.0000'"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "journal_entry_id": {
+          "name": "journal_entry_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "credit_note_id": {
+          "name": "credit_note_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bill_id": {
+          "name": "bill_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "tax_transactions_company_date_idx": {
+          "name": "tax_transactions_company_date_idx",
+          "columns": [
+            "company_id",
+            "tax_date"
+          ],
+          "isUnique": false
+        },
+        "tax_transactions_entry_idx": {
+          "name": "tax_transactions_entry_idx",
+          "columns": [
+            "journal_entry_id"
+          ],
+          "isUnique": false
+        },
+        "tax_transactions_invoice_idx": {
+          "name": "tax_transactions_invoice_idx",
+          "columns": [
+            "invoice_id"
+          ],
+          "isUnique": false
+        },
+        "tax_transactions_credit_note_idx": {
+          "name": "tax_transactions_credit_note_idx",
+          "columns": [
+            "credit_note_id"
+          ],
+          "isUnique": false
+        },
+        "tax_transactions_bill_idx": {
+          "name": "tax_transactions_bill_idx",
+          "columns": [
+            "bill_id"
+          ],
+          "isUnique": false
+        },
+        "tax_transactions_code_idx": {
+          "name": "tax_transactions_code_idx",
+          "columns": [
+            "tax_code_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tax_transactions_company_id_companies_id_fk": {
+          "name": "tax_transactions_company_id_companies_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_tax_code_id_tax_codes_id_fk": {
+          "name": "tax_transactions_tax_code_id_tax_codes_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "tax_codes",
+          "columnsFrom": [
+            "tax_code_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_account_id_accounts_id_fk": {
+          "name": "tax_transactions_account_id_accounts_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_journal_entry_id_journal_entries_id_fk": {
+          "name": "tax_transactions_journal_entry_id_journal_entries_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "journal_entries",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_invoice_id_invoices_id_fk": {
+          "name": "tax_transactions_invoice_id_invoices_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_credit_note_id_credit_notes_id_fk": {
+          "name": "tax_transactions_credit_note_id_credit_notes_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "credit_notes",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tax_transactions_bill_id_bills_id_fk": {
+          "name": "tax_transactions_bill_id_bills_id_fk",
+          "tableFrom": "tax_transactions",
+          "tableTo": "bills",
+          "columnsFrom": [
+            "bill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "tax_transactions_id": {
+          "name": "tax_transactions_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "tax_transactions_rate_chk": {
+          "name": "tax_transactions_rate_chk",
+          "value": "`tax_transactions`.`rate` >= 0 AND `tax_transactions`.`rate` <= 100"
+        },
+        "tax_transactions_document_chk": {
+          "name": "tax_transactions_document_chk",
+          "value": "(`tax_transactions`.`invoice_id` IS NOT NULL) + (`tax_transactions`.`credit_note_id` IS NOT NULL) + (`tax_transactions`.`bill_id` IS NOT NULL) = 1\n        AND (`tax_transactions`.`side` = 'purchase') = (`tax_transactions`.`bill_id` IS NOT NULL)"
+        },
+        "tax_transactions_account_chk": {
+          "name": "tax_transactions_account_chk",
+          "value": "`tax_transactions`.`tax` = 0 OR `tax_transactions`.`account_id` IS NOT NULL"
+        }
+      }
     },
     "users": {
       "name": "users",

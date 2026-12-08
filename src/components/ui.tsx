@@ -46,6 +46,20 @@ export function PageHeader({
   );
 }
 
+/**
+ * Shows a form to someone who may not change it: every field is disabled, so
+ * the details stay readable, and its buttons are gone. Server actions refuse
+ * the save anyway; this only keeps the screen honest.
+ */
+export function ViewOnly({ when, children }: { when: boolean; children: ReactNode }) {
+  if (!when) return <>{children}</>;
+  return (
+    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_textarea]:bg-slate-50">
+      {children}
+    </fieldset>
+  );
+}
+
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   // A table wider than the card scrolls inside it, so the page itself never scrolls sideways.
   return <div className={`overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;
@@ -127,6 +141,14 @@ export function CreditNoteStatusBadge({ status, unused }: { status: "draft" | "i
   if (status === "void") return <Badge>Void</Badge>;
   if (unused !== undefined && money(unused).gt(0)) return <Badge tone="blue">Unused credit</Badge>;
   return <Badge tone="green">Issued</Badge>;
+}
+
+/** Posted supplier credit notes with credit left to apply or get refunded show "Unused credit". */
+export function SupplierCreditStatusBadge({ status, unused }: { status: "draft" | "posted" | "void"; unused?: string }) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (status === "void") return <Badge>Void</Badge>;
+  if (unused !== undefined && money(unused).gt(0)) return <Badge tone="blue">Unused credit</Badge>;
+  return <Badge tone="green">Posted</Badge>;
 }
 
 export function RecurringStatusBadge({ status }: { status: "active" | "paused" | "finished" }) {

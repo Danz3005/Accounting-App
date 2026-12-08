@@ -1,11 +1,11 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { CustomerForm } from "@/components/customer-form";
 import { PageHeader } from "@/components/ui";
 
 export const metadata = { title: "New customer" };
 
 export default async function NewCustomerPage({ searchParams }: PageProps<"/customers/new">) {
-  const { company, foreignCurrencies } = await ledgerContext();
+  const { company, foreignCurrencies } = await writeContext();
   const fromInvoice = (await searchParams).returnTo === "invoice";
   return (
     <>

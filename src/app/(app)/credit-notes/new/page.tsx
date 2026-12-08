@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { creditNoteFromInvoice } from "@/lib/invoicing";
 import { orNotFound } from "@/lib/load";
@@ -10,7 +10,7 @@ import { invoiceFormData } from "../../invoices/form-data";
 export const metadata = { title: "New credit note" };
 
 export default async function NewCreditNotePage({ searchParams }: PageProps<"/credit-notes/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
   const invoiceId = Number(sp.invoice);

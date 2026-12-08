@@ -14,7 +14,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
   const asOf = typeof sp.asOf === "string" && isIsoDate(sp.asOf) ? sp.asOf : todayIso();
   const detail = sp.detail === "1";
   const ar = await agedPayables(db, companyId, { asOf });
-  const cols = AGING_BUCKETS.length + 2;
+  const cols = AGING_BUCKETS.length + 3;
 
   return (
     <>
@@ -60,6 +60,9 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                     {AGING_BUCKET_LABELS[b]}
                   </th>
                 ))}
+                <th className={thRight} title="Payments and supplier credit notes not yet applied to a bill">
+                  Credit
+                </th>
                 <th className={thRight}>Total</th>
               </tr>
             </thead>
@@ -79,6 +82,9 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                       <Amount value={c.buckets[b]} blankZero />
                     </td>
                   ))}
+                  <td className={tdRight}>
+                    {!money(c.credit).isZero() && <Amount value={money(c.credit).neg().toFixed(4)} />}
+                  </td>
                   <td className={`${tdRight} font-medium`}>
                     <Amount value={c.total} />
                   </td>
@@ -103,6 +109,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                         </td>
                       ))}
                       <td className={tdRight} />
+                      <td className={tdRight} />
                     </tr>
                   ))}
               </tbody>
@@ -110,7 +117,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
             <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
               {!money(ar.revaluation).isZero() && (
                 <tr className="font-normal">
-                  <td className={td} colSpan={AGING_BUCKETS.length + 1}>
+                  <td className={td} colSpan={AGING_BUCKETS.length + 2}>
                     Revaluation of foreign payables on this date 
                     <span className="text-xs text-slate-500">(unrealised, undone the next day)</span>
                   </td>
@@ -126,6 +133,9 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                     <Amount value={ar.totals[b]} />
                   </td>
                 ))}
+                <td className={tdRight}>
+                  {!money(ar.credit).isZero() && <Amount value={money(ar.credit).neg().toFixed(4)} />}
+                </td>
                 <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
                   <Amount value={ar.total} />
                 </td>
@@ -133,8 +143,9 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
               {!ar.matches && (
                 <tr className="text-xs font-normal text-slate-500">
                   <td className={td} colSpan={cols}>
-                    The ledger&apos;s Accounts Payable differs from unpaid bills, usually because of a manual journal
-                    entry to that account (for example a supplier paid by journal entry instead of a supplier payment).
+                    The ledger&apos;s Accounts Payable differs from unpaid bills less supplier credit, usually because of
+                    a manual journal entry to that account (for example a supplier paid by journal entry instead of a
+                    supplier payment).
                   </td>
                 </tr>
               )}

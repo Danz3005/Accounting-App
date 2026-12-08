@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { bankingContext } from "@/lib/context";
 import {
   BANK_ACCOUNT_KIND_LABELS,
   getBankAccount,
@@ -7,12 +7,10 @@ import {
   listImports,
   listReconciliations,
   listStatementLines,
+  quickEntryAccounts,
   suggestMatches,
   type StatementFilter,
 } from "@/lib/banking";
-import { getInvoiceSettings } from "@/lib/invoicing";
-import { ACCOUNT_TYPE_LABELS, listAccounts } from "@/lib/ledger";
-import { getPurchaseSettings } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import {
@@ -34,21 +32,19 @@ const FILTERS: Array<{ key: StatementFilter; label: string }> = [
 ];
 
 export default async function BankAccountPage({ params, searchParams }: PageProps<"/banking/[id]">) {
-  const { db, companyId, company } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await bankingContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.show)?.key ?? "review";
   const bank = await orNotFound(getBankAccount(db, companyId, id));
 
-  const [summaries, lines, suggestions, reconciliations, imports, accounts, invoiceSettings, purchaseSettings] = await Promise.all([
+  const [summaries, lines, suggestions, reconciliations, imports, quickAccounts] = await Promise.all([
     listBankAccounts(db, companyId),
     listStatementLines(db, companyId, id, { filter, limit: 500 }),
     suggestMatches(db, companyId, id),
     listReconciliations(db, companyId, id),
     listImports(db, companyId, id),
-    listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
-    getInvoiceSettings(db, companyId),
-    getPurchaseSettings(db, companyId),
+    quickEntryAccounts(db, companyId, bank),
   ]);
   const summary = summaries.find((s) => s.id === id)!;
   const rows: StatementRowView[] = lines.map((l) => {
@@ -56,12 +52,6 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
     return { ...l, suggested: s?.suggested ?? null, candidates: s?.candidates ?? [] };
   });
   const clearSuggestions = [...suggestions.values()].filter((s) => s.suggested).length;
-  // Quick entry: any account an ordinary journal entry could use, except this bank account and the
-  // receivable and payable accounts, which only move through payments.
-  const blocked = new Set([bank.accountId, invoiceSettings.receivableAccountId, purchaseSettings.payableAccountId]);
-  const quickAccounts = accounts
-    .filter((a) => !a.isControl && !blocked.has(a.id))
-    .map((a) => ({ id: a.id, code: a.code, name: a.name, group: ACCOUNT_TYPE_LABELS[a.type] }));
   const imported = typeof sp.imported === "string" ? Number(sp.imported) : null;
   const skipped = typeof sp.skipped === "string" ? Number(sp.skipped) : 0;
   const hasHistory = reconciliations.length > 0 || imports.length > 0;
@@ -86,20 +76,30 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
           .join(" · ")}
         actions={
           <>
-            <Link href={`/banking/${id}/edit`} className={btn.secondary}>
-              Edit
-            </Link>
-            {bank.isActive && (
-              <Link href={`/banking/${id}/import`} className={btn.secondary}>
-                Import statement
+            {canWrite && (
+              <Link href={`/banking/${id}/edit`} className={btn.secondary}>
+                Edit
               </Link>
+            )}
+            {bank.isActive && canWrite && (
+              <>
+                <Link href={`/banking/${id}/spend`} className={btn.secondary}>
+                  Spend money
+                </Link>
+                <Link href={`/banking/${id}/receive`} className={btn.secondary}>
+                  Receive money
+                </Link>
+                <Link href={`/banking/${id}/import`} className={btn.secondary}>
+                  Import statement
+                </Link>
+              </>
             )}
             {summary.openReconciliationId ? (
               <Link href={`/banking/${id}/reconcile/${summary.openReconciliationId}`} className={btn.primary}>
-                Continue reconciling
+                {canWrite ? "Continue reconciling" : "View reconciliation"}
               </Link>
             ) : (
-              bank.isActive && (
+              bank.isActive && canWrite && (
                 <Link href={`/banking/${id}/reconcile/new`} className={btn.primary}>
                   Reconcile
                 </Link>
@@ -159,7 +159,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
           ))}
         </div>
         <div className="flex items-start gap-2">
-          {clearSuggestions > 0 && (
+          {clearSuggestions > 0 && canWrite && (
             <MessageButton action={acceptSuggestionsAction.bind(null, id)} pendingLabel="Matching…">
               Match all {clearSuggestions} suggested
             </MessageButton>
@@ -179,10 +179,16 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
             }
           >
             {imports.length === 0 &&
-              "Import the bank's CSV file to match its rows to the books, or reconcile by ticking entries by hand."}
+              "Import the bank's statement file (CSV, OFX, QFX or QIF) to match its rows to the books, or reconcile by ticking entries by hand."}
           </EmptyState>
         ) : (
-          <StatementTable rows={rows} accounts={quickAccounts} currency={bank.currency} baseCurrency={company.baseCurrency} />
+          <StatementTable
+            rows={rows}
+            accounts={quickAccounts}
+            currency={bank.currency}
+            baseCurrency={company.baseCurrency}
+            readOnly={!canWrite}
+          />
         )}
       </Card>
 
@@ -259,7 +265,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
                         {i.rowsSkipped > 0 && <div className="text-xs text-slate-500">{i.rowsSkipped} skipped</div>}
                       </td>
                       <td className={`${td} text-right`}>
-                        {Number(i.matched) === 0 && (
+                        {Number(i.matched) === 0 && canWrite && (
                           <ActionButton
                             action={removeImportAction.bind(null, i.id)}
                             variant="ghost"
@@ -279,27 +285,29 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
         </section>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-start gap-3 border-t border-slate-200 pt-4">
-        {bank.isActive ? (
-          <ActionButton
-            action={setBankAccountActiveAction.bind(null, id, false)}
-            confirm="Deactivate this bank account? It can no longer be reconciled or imported into. Its history stays."
-          >
-            Deactivate
-          </ActionButton>
-        ) : (
-          <ActionButton action={setBankAccountActiveAction.bind(null, id, true)}>Reactivate</ActionButton>
-        )}
-        {!hasHistory && (
-          <ActionButton
-            action={deleteBankAccountAction.bind(null, id)}
-            variant="danger"
-            confirm="Remove this bank account? The ledger account and its entries stay; it just stops counting as a bank account."
-          >
-            Remove
-          </ActionButton>
-        )}
-      </div>
+      {canWrite && (
+        <div className="mt-8 flex flex-wrap items-start gap-3 border-t border-slate-200 pt-4">
+          {bank.isActive ? (
+            <ActionButton
+              action={setBankAccountActiveAction.bind(null, id, false)}
+              confirm="Deactivate this bank account? It can no longer be reconciled or imported into. Its history stays."
+            >
+              Deactivate
+            </ActionButton>
+          ) : (
+            <ActionButton action={setBankAccountActiveAction.bind(null, id, true)}>Reactivate</ActionButton>
+          )}
+          {!hasHistory && (
+            <ActionButton
+              action={deleteBankAccountAction.bind(null, id)}
+              variant="danger"
+              confirm="Remove this bank account? The ledger account and its entries stay; it just stops counting as a bank account."
+            >
+              Remove
+            </ActionButton>
+          )}
+        </div>
+      )}
     </>
   );
 }

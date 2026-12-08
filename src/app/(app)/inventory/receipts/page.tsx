@@ -8,7 +8,7 @@ import { InventoryTabs } from "../subnav";
 export const metadata = { title: "Stock receipts" };
 
 export default async function ReceiptsPage() {
-  const { db, companyId } = await inventoryContext();
+  const { db, companyId, canWrite } = await inventoryContext();
   const receipts = await listReceipts(db, companyId);
   return (
     <>
@@ -16,18 +16,22 @@ export default async function ReceiptsPage() {
         title="Stock receipts"
         subtitle="Stock received from suppliers."
         actions={
-          <Link href="/inventory/receipts/new" className={btn.primary}>
-            Receive stock
-          </Link>
+          canWrite && (
+            <Link href="/inventory/receipts/new" className={btn.primary}>
+              Receive stock
+            </Link>
+          )
         }
       />
       <InventoryTabs current="/inventory/receipts" />
       <Card className="overflow-x-auto">
         {receipts.length === 0 ? (
           <EmptyState title="No receipts yet">
-            <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
-              Receive your first delivery
-            </Link>
+            {canWrite && (
+              <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
+                Receive your first delivery
+              </Link>
+            )}
           </EmptyState>
         ) : (
           <table className="w-full">

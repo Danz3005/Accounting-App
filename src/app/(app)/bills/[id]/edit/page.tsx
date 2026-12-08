@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
 import { getBill } from "@/lib/purchasing";
@@ -10,7 +10,7 @@ import { billFormData } from "../../form-data";
 export const metadata = { title: "Edit bill" };
 
 export default async function EditBillPage({ params }: PageProps<"/bills/[id]/edit">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const id = parseId((await params).id);
   const bill = await orNotFound(getBill(db, companyId, id));
@@ -41,6 +41,7 @@ export default async function EditBillPage({ params }: PageProps<"/bills/[id]/ed
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId,
           })),
         }}
       />

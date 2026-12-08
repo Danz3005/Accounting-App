@@ -1,4 +1,4 @@
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { todayIso } from "@/lib/dates";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui";
 export const metadata = { title: "New journal entry" };
 
 export default async function NewEntryPage() {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const { db, companyId } = ctx;
   const accounts = await listAccounts(db, companyId, { activeOnly: true, postableOnly: true });
   return (

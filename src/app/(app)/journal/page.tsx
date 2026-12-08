@@ -13,7 +13,7 @@ const FILTERS = [
 ] as const;
 
 export default async function JournalPage({ searchParams }: PageProps<"/journal">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const status = sp.status === "draft" || sp.status === "posted" ? sp.status : undefined;
   const entries = await listEntries(db, companyId, { status, limit: 500 });
@@ -26,9 +26,11 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
         actions={
           <>
             <ExportLink href="/export/journal" />
-            <Link href="/journal/new" className={btn.primary}>
-              New journal entry
-            </Link>
+            {canWrite && (
+              <Link href="/journal/new" className={btn.primary}>
+                New journal entry
+              </Link>
+            )}
           </>
         }
       />

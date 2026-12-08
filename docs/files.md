@@ -15,7 +15,7 @@ The bytes of each file live in S3-compatible storage: Garage in development, Ama
 
 ## The API
 
-Every request needs a signed-in member of the company. Errors are JSON, `{ "error": "message" }`, with a status: 400 bad input, 401 not signed in, 403 no access, 404 not found (also for another company's files), 409 a rule refused it.
+Every request needs a signed-in member of the company. Listing and downloading are open to every role, viewers included; uploading, confirming and removing need a role that can change the books (bookkeeper, accountant or owner). Errors are JSON, `{ "error": "message" }`, with a status: 400 bad input, 401 not signed in, 403 no access, 404 not found (also for another company's files), 409 a rule refused it.
 
 | Request | Body or query | Answer |
 |---|---|---|

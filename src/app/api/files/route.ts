@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       throw new LedgerError("VALIDATION", "Choose what the files are attached to.");
     }
     const entityId = parseId(params.get("entityId"));
-    const rows = await asApiMember(({ db, companyId }) => listFiles(db, companyId, entityType, entityId));
+    const rows = await asApiMember(({ db, companyId }) => listFiles(db, companyId, entityType, entityId), null);
     return Response.json(rows);
   } catch (err) {
     return apiError(err);

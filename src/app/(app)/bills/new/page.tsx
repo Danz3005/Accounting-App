@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { writeContext } from "@/lib/context";
 import { todayIso } from "@/lib/dates";
 import { BillForm } from "@/components/bill-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -8,7 +8,7 @@ import { billFormData } from "../form-data";
 export const metadata = { title: "New bill" };
 
 export default async function NewBillPage({ searchParams }: PageProps<"/bills/new">) {
-  const ctx = await ledgerContext();
+  const ctx = await writeContext();
   const data = await billFormData(ctx);
   const requested = Number((await searchParams).supplier);
   const supplierId = data.suppliers.some((s) => s.id === requested) ? requested : null;

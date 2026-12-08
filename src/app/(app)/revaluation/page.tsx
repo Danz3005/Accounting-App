@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Revaluation" };
 
 export default async function RevaluationsPage() {
-  const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const revaluations = await listRevaluations(db, companyId);
   return (
     <>
@@ -15,7 +15,7 @@ export default async function RevaluationsPage() {
         title="Revaluation"
         subtitle={`Restates open foreign receivables, payables and bank balances at a period-end rate. The difference is an unrealised gain or loss in ${company.baseCurrency}.`}
         actions={
-          multiCurrency && (
+          multiCurrency && canWrite && (
             <Link href="/revaluation/new" className={btn.primary}>
               New revaluation
             </Link>

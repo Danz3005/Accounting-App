@@ -8,7 +8,7 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td
 export const metadata = { title: "Supplier payments" };
 
 export default async function SupplierPaymentsPage({ searchParams }: PageProps<"/supplier-payments">) {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const payments = await listSupplierPayments(db, companyId, { search: q });
@@ -21,9 +21,11 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
         actions={
           <>
             <ExportLink href={`/export/supplier-payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
-            <Link href="/supplier-payments/new" className={btn.primary}>
-              Pay supplier
-            </Link>
+            {canWrite && (
+              <Link href="/supplier-payments/new" className={btn.primary}>
+                Pay supplier
+              </Link>
+            )}
           </>
         }
       />
@@ -43,7 +45,7 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
       <Card className="overflow-x-auto">
         {payments.length === 0 ? (
           <EmptyState title={q ? "No payments match" : "No payments yet"}>
-            {!q && (
+            {!q && canWrite && (
               <Link href="/supplier-payments/new" className="font-medium text-slate-900 underline">
                 Record your first supplier payment
               </Link>
@@ -59,6 +61,9 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                 <th className={th}>Method</th>
                 <th className={th}>Reference</th>
                 <th className={thRight}>Amount</th>
+                <th className={thRight} title="Not applied to a bill or refunded: supplier credit">
+                  Unused
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -81,6 +86,7 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                   <td className={tdRight}>
                     <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
+                  <td className={tdRight}>{p.status === "posted" && <Amount currency={p.currency} value={p.unused} blankZero />}</td>
                 </tr>
               ))}
             </tbody>
