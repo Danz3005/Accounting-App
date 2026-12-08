@@ -1,4 +1,4 @@
-import { HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3 = new S3Client({
@@ -34,4 +34,13 @@ export async function getStoredFileSize(storageKey: string): Promise<number | nu
     if ((err as { name?: string }).name === "NotFound") return null;
     throw err;
   }
+}
+
+export async function createDownloadUrl(storageKey: string, fileName: string) {
+  const command = new GetObjectCommand({
+    Bucket: process.env.S3_BUCKET,
+    Key: storageKey,
+    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  });
+  return getSignedUrl(s3, command, { expiresIn: 300 });
 }

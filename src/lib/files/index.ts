@@ -6,7 +6,7 @@ import type { Executor } from "@/db";
 import { files } from "@/db/schema";
 import { LedgerError } from "@/lib/ledger/errors";
 import { and, eq } from "drizzle-orm";
-import { createUploadUrl, getStoredFileSize } from "./storage";
+import { createDownloadUrl, createUploadUrl, getStoredFileSize } from "./storage";
 
 
 const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
@@ -69,4 +69,17 @@ export async function confirmUpload(db: Executor, companyId: number, fileId: num
 
   await db.update(files).set({ status: "ready" }).where(eq(files.id, fileId));
   return { ...file, status: "ready" as const };
+}
+
+export async function getDownloadUrl(db: Executor, companyId: number, fileId: number) {
+  const [file] = await db
+    .select()
+    .from(files)
+    .where(and(eq(files.id, fileId), eq(files.companyId, companyId)));
+
+  if (!file || file.status !== "ready") {
+    throw new LedgerError("NOT_FOUND", "File not found.");
+  }
+
+  return createDownloadUrl(file.storageKey, file.fileName);
 }
