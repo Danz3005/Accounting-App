@@ -202,16 +202,20 @@ export async function applyTaxCodes<L extends TaxedLine, D extends { lines: L[];
 /**
  * Before posting: a draft saved under a rate that its tax code no longer has
  * must be saved again, so the document never shows one rate and its code another.
+ * Invoices and bills pass `requireActive`: a code deactivated since the draft
+ * was saved (or on a draft a schedule made) must be replaced first.
  */
 export async function assertTaxCodeRates(
   db: Executor,
   companyId: number,
   lines: Array<{ taxCodeId: number | null; taxRate: string }>,
+  opts: { requireActive?: boolean } = {},
 ): Promise<void> {
   const codes = await loadTaxCodes(
     db,
     companyId,
     lines.map((l) => l.taxCodeId),
+    opts,
   );
   for (const l of lines) {
     const code = l.taxCodeId ? codes.get(l.taxCodeId) : undefined;

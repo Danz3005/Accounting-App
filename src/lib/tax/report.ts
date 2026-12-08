@@ -55,7 +55,7 @@ export interface TaxReport {
   /** Balance owed on those accounts the day before `from`, and on `to`. */
   opening: string;
   closing: string;
-  /** Entries on those accounts that are not document tax: payments to the tax office, manual entries. */
+  /** Lines on those accounts that are not a document's tax line: payments to the tax office, manual entries. */
   other: string;
   /** closing - (opening + netTax + other). Zero when the report ties to the ledger. */
   difference: string;
@@ -151,10 +151,12 @@ export async function taxReport(db: Executor, companyId: number, opts: { from: s
     };
     opening = await balance(lt(journalEntries.entryDate, opts.from));
     closing = await balance(lte(journalEntries.entryDate, opts.to));
+    // Everything but the documents' own tax lines: an entry's line on the account its tax rows name.
+    // A bill may still debit an account that used to be the tax account; that line is not tax.
     other = await balance(
       gte(journalEntries.entryDate, opts.from),
       lte(journalEntries.entryDate, opts.to),
-      sql`NOT EXISTS (SELECT 1 FROM tax_transactions tt WHERE tt.journal_entry_id = journal_entries.id)`,
+      sql`NOT EXISTS (SELECT 1 FROM tax_transactions tt WHERE tt.journal_entry_id = ${journalEntries.id} AND tt.account_id = ${journalLines.accountId})`,
     );
   }
   const difference = closing.minus(opening.plus(netTax).plus(other));

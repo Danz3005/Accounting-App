@@ -10,7 +10,7 @@ import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
 import { effectiveRate, RateField, type FxData } from "./rate-field";
-import { taxChoice, taxRateText, TaxSelect, type TaxCodeOption } from "./tax-select";
+import { taxChoice, TaxSelect, type TaxCodeOption } from "./tax-select";
 import { btn, input, label } from "./ui";
 
 export interface CustomerOption {
@@ -373,10 +373,9 @@ export function InvoiceForm({
       itemId,
       description: it.description || it.name,
       unitPrice: price,
-      // The item's tax code if it is still active; otherwise the rate saved on the item.
-      ...(taxCodes.some((c) => c.id === it.taxCodeId && c.isActive)
-        ? taxChoice(taxCodes, it)
-        : { taxCodeId: "", taxRate: taxRateText(it.taxRate) }),
+      // The item's tax code, even one deactivated since: it shows as inactive and an invoice
+      // must pick another, so a retired rate is never charged without a code.
+      ...taxChoice(taxCodes, it),
       ...(it.revenueAccountId && revenueAccounts.some((a) => a.id === it.revenueAccountId)
         ? { revenueAccountId: String(it.revenueAccountId) }
         : {}),

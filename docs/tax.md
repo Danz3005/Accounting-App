@@ -10,9 +10,10 @@ The app handles one kind of tax: a percentage added to a line (VAT, GST, sales t
 
 - **Tax codes** (Settings → Tax codes, owners only) are the rates a company uses: a short code (`VAT12`), a name and a rate from 0 to 100 %. A zero-rated or exempt code is a code at 0 %, so those sales show on their own line of the report.
   - A code that is no longer used is made **inactive**: it stays on its documents but can't be picked on new invoices or bills. Codes are never deleted.
+  - A draft invoice or bill that still has an inactive code can't be issued or posted: open it and pick another code first. This also holds for drafts a recurring schedule creates from a code deactivated since.
   - **The rate is fixed once a posted document uses the code.** A new rate is a new code (`VAT13`); make the old one inactive. Before that the rate can be corrected; a draft saved at the old rate must be opened and saved again before it can be issued or posted.
 - **On a document**, each line of an invoice, credit note, bill or recurring invoice picks a tax code or **No tax**. The line keeps its own copy of the rate. Amounts are as before: tax = line amount x rate, rounded half up to cents per line.
-  - A product or service can have a default tax code; picking the item on a line fills it in.
+  - A product or service can have a default tax code; picking the item on a line fills it in. If that code was deactivated, the line shows it as inactive and an invoice needs another code before it can be saved.
   - A credit note may use an inactive code, so an old invoice can still be credited at the rate it was charged at.
   - Stock receipts carry no tax. To record tax on stock bought, enter it on a bill.
 - **Posting is unchanged.** Invoices credit the tax account (Invoices → Settings; 2100 Taxes Payable for new companies), bills and credit notes debit it. There is one tax account, not one per code.
@@ -23,7 +24,7 @@ The app handles one kind of tax: a percentage added to a line (VAT, GST, sales t
 - **Tax report** (Reports → Tax Report) for any date range; the default is this year to date.
   - **Sales** and **Purchases**, one line per tax code, with the net amount and the tax. Lines saved without a code are grouped by rate ("No tax", "8% (no tax code)").
   - **Net tax** = tax on sales − tax on purchases. Positive is owed to the tax office, negative is reclaimable.
-  - **It ties to the ledger:** balance of the tax account at the start + net tax + other entries = balance at the end, and the page shows the check. *Other entries* are postings to the tax account that are not document tax, such as a payment to the tax office (a journal entry or bank item: Dr Taxes Payable / Cr bank).
+  - **It ties to the ledger:** balance of the tax account at the start + net tax + other entries = balance at the end, and the page shows the check. *Other entries* are postings to the tax account that are not document tax, such as a payment to the tax office (a journal entry or bank item: Dr Taxes Payable / Cr bank). If the tax account was changed, the report covers the old and the new account, and a bill line debited to the old account counts as an other entry.
   - Below is every document in the range, with links. Both parts export as CSV.
   - The report is on an **accrual (invoice) basis**: tax counts on the document date, not when it is paid.
 - **Documents from before tax codes** keep their typed rates. The migration wrote their tax rows from the posted entries, without a code, so the report covers them and ties from the first day.

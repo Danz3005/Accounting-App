@@ -346,7 +346,7 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
     companyId,
     lines.map((l) => l.revenueAccountId),
   );
-  await assertTaxCodeRates(tx, companyId, lines);
+  await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
 
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "An invoice total must be greater than zero.");

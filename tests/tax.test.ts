@@ -18,13 +18,14 @@ import {
   getRecurring,
   issueInvoice,
   updateInvoiceDraft,
+  updateInvoiceSettings,
   voidCreditNote,
   voidInvoice,
   type InvoiceInput,
 } from "@/lib/invoicing";
 import { accountBalances, createEntry, LedgerError } from "@/lib/ledger";
 import { money } from "@/lib/money";
-import { createBill, createSupplier, getBill, voidBill } from "@/lib/purchasing";
+import { createBill, createSupplier, getBill, postBill, voidBill } from "@/lib/purchasing";
 import { createTaxCode, lineTaxLabel, listTaxCodes, listTaxTransactions, taxCodeLabel, taxReport, updateTaxCode } from "@/lib/tax";
 import { db, freshCompany } from "./helpers";
 
@@ -113,22 +114,44 @@ describe("tax codes", () => {
     ]);
   });
 
-  it("can't be another company's, and an inactive one can't go on a new invoice or bill", async () => {
-    const { companyId, invoice, line, vat, supplier, acct } = await setup();
+  it("can't be another company's, and an inactive one can't be saved, issued or posted on an invoice or bill", async () => {
+    const { companyId, customer, sales, invoice, line, vat, supplier, acct } = await setup();
     const other = await setup();
     await expectLedgerError(createInvoice(db, companyId, invoice([line("100", other.vat.id)])), "VALIDATION");
+
+    // Drafts saved while the code was still active.
+    const power = {
+      supplierId: supplier.id,
+      billDate: "2026-03-05",
+      lines: [{ description: "Power", accountId: acct("5300"), quantity: "1", unitPrice: "100", taxCodeId: vat.id }],
+    };
+    const draftInvoice = await createInvoice(db, companyId, invoice([line("100", vat.id)]));
+    const draftBill = await createBill(db, companyId, power);
+    const issued = await createInvoice(db, companyId, invoice([line("200", vat.id)]), { issue: true });
 
     await updateTaxCode(db, companyId, vat.id, { code: "VAT12", name: "VAT standard rate", rate: "12", isActive: false });
     const err = await expectLedgerError(createInvoice(db, companyId, invoice([line("100", vat.id)])), "VALIDATION");
     expect(err.message).toMatch(/VAT12 is inactive/);
-    await expectLedgerError(
-      createBill(db, companyId, {
-        supplierId: supplier.id,
-        billDate: "2026-03-05",
-        lines: [{ description: "Power", accountId: acct("5300"), quantity: "1", unitPrice: "100", taxCodeId: vat.id }],
-      }),
-      "VALIDATION",
+    await expectLedgerError(createBill(db, companyId, power), "VALIDATION");
+
+    // The earlier drafts can't be issued or posted with it either: another code must be picked first.
+    expect((await expectLedgerError(issueInvoice(db, companyId, draftInvoice.id), "VALIDATION")).message).toMatch(/VAT12 is inactive/);
+    expect((await expectLedgerError(postBill(db, companyId, draftBill.id), "VALIDATION")).message).toMatch(/VAT12 is inactive/);
+    expect(await getInvoice(db, companyId, draftInvoice.id)).toMatchObject({ status: "draft" });
+
+    // A credit note still takes it, to credit an invoice at the rate it was charged at.
+    const cn = await createCreditNote(
+      db,
+      companyId,
+      {
+        customerId: customer.id,
+        invoiceId: issued.id,
+        issueDate: "2026-03-20",
+        lines: [{ description: "Discount", quantity: "1", unitPrice: "50", taxCodeId: vat.id, revenueAccountId: sales }],
+      },
+      { issue: true },
     );
+    expect(cn).toMatchObject({ status: "issued", taxTotal: "6.0000" });
   });
 
   it("keep their rate once on a posted document; before that a changed rate asks for the draft to be saved again", async () => {
@@ -179,6 +202,8 @@ describe("tax codes", () => {
     const draft = await getInvoice(db, companyId, run.created[0].invoiceId);
     expect(draft).toMatchObject({ status: "draft", taxTotal: "65.0000", total: "565.0000" });
     expect(draft.lines[0]).toMatchObject({ taxCode: "VAT12", taxRate: "13.0000" });
+    // It is a draft to review: it can't be issued until its line has an active code.
+    await expectLedgerError(issueInvoice(db, companyId, draft.id), "VALIDATION");
   });
 });
 
@@ -328,6 +353,38 @@ describe("the tax report", () => {
       ["2026-04-05", "INV-0001", true, "-120.00"],
     ]);
     expect((await getBill(db, companyId, bill.id)).lines[0]).toMatchObject({ taxCode: "VAT12", taxRate: "12.0000" });
+  });
+
+  it("still ties after the tax account changes and a bill is debited to the old one", async () => {
+    const { companyId, invoice, line, vat, supplier, acct, receivable, tax, report } = await setup();
+    await createInvoice(db, companyId, invoice([line("1000", vat.id)]), { issue: true });
+    const newTax = acct("2500");
+    await updateInvoiceSettings(db, companyId, { receivableAccountId: receivable, salesTaxAccountId: newTax });
+    // The old tax account is an ordinary liability now: this line settles it and is not tax.
+    await createBill(
+      db,
+      companyId,
+      {
+        supplierId: supplier.id,
+        billDate: "2026-04-10",
+        lines: [
+          { description: "March tax, paid by our agent", accountId: tax, quantity: "1", unitPrice: "120" },
+          { description: "Agent's fee", accountId: acct("5300"), quantity: "1", unitPrice: "50", taxCodeId: vat.id },
+        ],
+      },
+      { post: true },
+    );
+    const r = await report();
+    expect(r.accounts.map((a) => a.code)).toEqual(["2100", "2500"]);
+    // 120 charged on the invoice less 6 reclaimed on the fee; the 120 debit to the old account is an other entry.
+    expect(r).toMatchObject({ netTax: "114.0000", other: "-120.0000", closing: "-6.0000", difference: "0.0000", reconciles: true });
+    expect(await report({ from: "2026-04-01", to: "2026-04-30" })).toMatchObject({
+      netTax: "-6.0000",
+      opening: "120.0000",
+      other: "-120.0000",
+      closing: "-6.0000",
+      reconciles: true,
+    });
   });
 
   it("is in base currency: a foreign document's tax rows add up to what was booked", async () => {

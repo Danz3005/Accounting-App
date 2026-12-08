@@ -297,7 +297,7 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
     lines.map((l) => l.accountId),
   );
   await assertUniqueReference(tx, companyId, bill.supplierId, bill.supplierReference, billId);
-  await assertTaxCodeRates(tx, companyId, lines);
+  await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A bill total must be greater than zero.");
   if (!company.payableAccountId) {
