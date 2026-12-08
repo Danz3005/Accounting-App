@@ -21,6 +21,7 @@ import {
   postBankItem,
   previewImport,
   reconciliationReport,
+  recordBankMoney,
   removeImport,
   reopenReconciliation,
   setCleared,
@@ -31,9 +32,11 @@ import {
   unmatchLine,
   updateBankAccount,
   updateReconciliation,
+  type BankMoneyInput,
   type CsvMapping,
 } from "@/lib/banking";
 import { parseCsv } from "@/lib/csv";
+import { addCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import { createCustomer, createInvoice, receivablesCheck, recordPayment, voidPayment } from "@/lib/invoicing";
 import {
@@ -666,5 +669,142 @@ describe("quick entry from a statement row", () => {
     const entry = await getEntry(db, companyId, payment.journalEntry!.id);
     expect(entry.reversedBy).not.toBeNull();
     expect((await listBankAccounts(db, companyId)).find((b) => b.id === bank.id)!.balance).toBe("0.0000");
+  });
+});
+
+describe("spend and receive money", () => {
+  it("posts money out and money in as one entry, split over several accounts", async () => {
+    const { companyId, bank, cash, acct, rent } = await setup();
+    const spent = await recordBankMoney(db, companyId, bank.id, {
+      direction: "out",
+      date: "2026-01-08",
+      description: "Office move",
+      reference: "CHQ 104",
+      lines: [
+        { accountId: rent, amount: "1,000.00", memo: "January" },
+        { accountId: acct("5900"), amount: "20" },
+      ],
+    });
+    expect(spent).toMatchObject({ status: "posted", entryDate: "2026-01-08", description: "Office move", reference: "CHQ 104" });
+    expect(spent.entryNumber).not.toBeNull();
+    expect(spent.lines.map((l) => [l.accountId, l.debit, l.credit, l.memo])).toEqual([
+      [rent, "1000.0000", "0.0000", "January"],
+      [acct("5900"), "20.0000", "0.0000", null],
+      [cash, "0.0000", "1020.0000", null],
+    ]);
+
+    const received = await recordBankMoney(db, companyId, bank.id, {
+      direction: "in",
+      date: "2026-01-31",
+      description: "Bank interest",
+      lines: [{ accountId: acct("4900"), amount: "3.20" }],
+    });
+    expect(received.lines.map((l) => [l.accountId, l.debit, l.credit])).toEqual([
+      [cash, "3.2000", "0.0000"],
+      [acct("4900"), "0.0000", "3.2000"],
+    ]);
+    const balance = async () => (await listBankAccounts(db, companyId)).find((b) => b.id === bank.id)!.balance;
+    expect(await balance()).toBe("-1016.8000");
+    expect((await trialBalance(db, companyId)).balanced).toBe(true);
+
+    // It is an ordinary entry: a mistake is corrected by reversing it.
+    await reverseEntry(db, companyId, spent.id, { date: "2026-01-09" });
+    expect(await balance()).toBe("3.2000");
+  });
+
+  it("refuses receivables, payables, control accounts, the bank account itself, incomplete lines and closed periods", async () => {
+    const { companyId, bank, petty, cash, acct, rent, receivable } = await setup();
+    const spend = (lines: Array<{ accountId?: number | null; amount?: string }>, over: Record<string, unknown> = {}) =>
+      recordBankMoney(db, companyId, bank.id, { direction: "out", date: "2026-02-10", description: "Something", lines, ...over } as BankMoneyInput);
+    await getPool().query("UPDATE accounts SET is_control = 1 WHERE id = ?", [acct("1200")]);
+    for (const accountId of [receivable, acct("2010"), acct("1200"), cash, acct("5000")]) {
+      await expectLedgerError(spend([{ accountId, amount: "40" }]), "ACCOUNT_INVALID");
+    }
+    // The form is told which line is wrong.
+    const second = await expectLedgerError(spend([{ accountId: rent, amount: "10" }, { accountId: receivable, amount: "30" }]), "ACCOUNT_INVALID");
+    expect(second.details?.lineErrors).toEqual({ 1: expect.stringMatching(/recorded as a payment/) });
+
+    await expectLedgerError(spend([]), "VALIDATION");
+    const incomplete = await expectLedgerError(
+      spend([{ accountId: rent, amount: "0" }, { accountId: rent, amount: "-5" }, { accountId: rent, amount: "abc" }, { accountId: null, amount: "5" }, { accountId: rent, amount: "5" }]),
+      "VALIDATION",
+    );
+    expect(Object.keys(incomplete.details?.lineErrors as object)).toEqual(["0", "1", "2", "3"]);
+    await expectLedgerError(spend([{ accountId: rent, amount: "5" }], { description: "  " }), "VALIDATION");
+    await expectLedgerError(spend([{ accountId: rent, amount: "5" }], { date: "10/02/2026" }), "VALIDATION");
+    await expectLedgerError(spend([{ accountId: rent, amount: "5" }], { direction: "sideways" }), "VALIDATION");
+
+    await updateBankAccount(db, companyId, petty.id, { kind: "cash", isActive: false });
+    await expectLedgerError(
+      recordBankMoney(db, companyId, petty.id, { direction: "out", date: "2026-02-10", description: "Stamps", lines: [{ accountId: rent, amount: "5" }] }),
+      "VALIDATION",
+    );
+    const february = await findPeriodForDate(db, companyId, "2026-02-10");
+    await closePeriod(db, companyId, february!.id);
+    await expectLedgerError(spend([{ accountId: rent, amount: "5" }]), "PERIOD_CLOSED");
+    // Nothing was posted.
+    expect((await trialBalance(db, companyId)).rows).toHaveLength(0);
+  });
+
+  it("records a transfer to another bank account, and is offered as the match when the statement row arrives", async () => {
+    const { companyId, bank, petty, load, rows, cash, acct } = await setup();
+    const entry = await recordBankMoney(db, companyId, bank.id, {
+      direction: "out",
+      date: "2026-01-12",
+      description: "Cash for the till",
+      lines: [{ accountId: acct("1010"), amount: "100" }],
+    });
+    const { id } = await startReconciliation(db, companyId, petty.id, { statementDate: "2026-01-31", closingBalance: "100" });
+    const rec = await getReconciliation(db, companyId, id);
+    expect(rec.lines.map((l) => [l.entryId, l.moneyIn])).toEqual([[entry.id, "100.0000"]]);
+
+    await load(csv([["2026-01-13", "ATM withdrawal", "-100.00"]]));
+    const [row] = await rows();
+    const suggestion = (await suggestMatches(db, companyId, bank.id)).get(row.id)!;
+    expect(suggestion.suggested?.lineId).toBe(entry.lines.find((l) => l.accountId === cash)!.id);
+  });
+
+  it("books a foreign bank account's money in base at the table's rate, and still balances after rounding", async () => {
+    const { companyId, acct, rent, cash } = await setup();
+    await addCurrency(db, companyId, "EUR");
+    await setRate(db, companyId, { currency: "EUR", date: "2026-02-01", rate: "1.10" });
+    const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
+    const eurBank = await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+    const spend = (date: string, lines: Array<{ accountId: number; amount: string }>) =>
+      recordBankMoney(db, companyId, eurBank.id, { direction: "out", date, description: "Euro costs", lines });
+
+    // No rate on or before the date: the error says which one to add.
+    const noRate = await expectLedgerError(spend("2026-01-15", [{ accountId: rent, amount: "100" }]), "VALIDATION");
+    expect(noRate.message).toMatch(/no EUR exchange rate/);
+
+    // 0.33 + 0.33 + 0.34 EUR = 1.00 EUR = 1.10; the parts round to 0.36, 0.36 and 0.37, so one cent goes to the largest.
+    const entry = await spend("2026-02-10", [
+      { accountId: rent, amount: "0.33" },
+      { accountId: acct("5900"), amount: "0.33" },
+      { accountId: acct("5300"), amount: "0.34" },
+    ]);
+    expect(entry.lines.map((l) => [l.accountId, l.debit, l.credit, l.currency, l.foreignAmount])).toEqual([
+      [rent, "0.3600", "0.0000", null, null],
+      [acct("5900"), "0.3600", "0.0000", null, null],
+      [acct("5300"), "0.3800", "0.0000", null, null],
+      [eurLedger.id, "0.0000", "1.1000", "EUR", "1.0000"],
+    ]);
+    expect((await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)).toMatchObject({
+      balance: "-1.0000",
+      baseBalance: "-1.1000",
+    });
+
+    // Into a base-currency account the euros arrive at their base value.
+    const toBase = await spend("2026-02-10", [{ accountId: cash, amount: "5" }]);
+    expect(toBase.lines.map((l) => [l.accountId, l.debit, l.credit, l.foreignAmount])).toEqual([
+      [cash, "5.5000", "0.0000", null],
+      [eurLedger.id, "0.0000", "5.5000", "5.0000"],
+    ]);
+    // Paying a euro account from a base one needs both amounts, so it goes through the journal form.
+    const base = (await listBankAccounts(db, companyId)).find((b) => b.accountId === cash)!;
+    await expectLedgerError(
+      recordBankMoney(db, companyId, base.id, { direction: "out", date: "2026-02-10", description: "To euros", lines: [{ accountId: eurLedger.id, amount: "5" }] }),
+      "ACCOUNT_INVALID",
+    );
   });
 });

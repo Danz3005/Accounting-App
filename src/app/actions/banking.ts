@@ -13,6 +13,7 @@ import {
   matchLine,
   postBankItem,
   previewImport,
+  recordBankMoney,
   removeImport,
   reopenReconciliation,
   setCleared,
@@ -23,6 +24,8 @@ import {
   updateBankAccount,
   updateReconciliation,
   type BankAccountInput,
+  type BankDirection,
+  type BankMoneyInput,
   type BulkTick,
   type ImportPreview,
 } from "@/lib/banking";
@@ -211,6 +214,25 @@ export async function quickEntryAction(statementLineId: number, _: ActionState, 
   }
   revalidateBooks();
   return { ok: true };
+}
+
+/** Spend or receive money on a bank account with no statement row: one posted journal entry. */
+export async function recordBankMoneyAction(
+  bankAccountId: number,
+  direction: BankDirection,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  let entryId: number;
+  try {
+    const input = JSON.parse(text(form, "payload") || "{}") as Omit<BankMoneyInput, "direction">;
+    entryId = (await asMember(({ db, companyId }) => recordBankMoney(db, companyId, bankAccountId, { ...input, direction }))).id;
+  } catch (err) {
+    if (err instanceof SyntaxError) return { error: "The form could not be read. Please try again." };
+    return toState(err);
+  }
+  revalidateBooks();
+  redirect(`/journal/${entryId}`);
 }
 
 // ---------------------------------------------------------------------------

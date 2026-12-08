@@ -1,14 +1,21 @@
 # Banking
 
-Bank accounts, statement import, matching and bank reconciliation.
+Bank accounts, spending and receiving money, statement import, matching and bank reconciliation.
 
 **Code:** `src/lib/banking`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
-Banking checks the books against the bank. Nothing here changes the ledger by itself: reconciling posts nothing, and imported statement rows are the bank's side of the story, never ledger data.
+Banking checks the books against the bank. Reconciling posts nothing, and imported statement rows are the bank's side of the story, never ledger data. The ledger only changes when you record money yourself: *Spend money*, *Receive money*, or *Add it to the books* on a statement row.
 
 - **Bank accounts** (Banking → Bank Accounts) are cash and bank accounts, each linked to one ledger account: an active, postable asset that is not Accounts Receivable or a control account. New companies get 1010 Cash on Hand and 1020 Bank Account. The ledger account can't be changed; an account with history is deactivated, not removed.
+- **Spend or receive money** (Spend money / Receive money on a bank account) records money that has no bill, invoice or statement row behind it: a cash purchase, a bank fee, interest, drawings, money the owner puts in.
+  - Enter the date, a description, an optional reference, and one or more lines of account, amount and note. Several lines split one payment over several accounts.
+  - It posts one ordinary journal entry at once: money out is Dr each line's account / Cr the bank account for the total; money in is the other way round. You land on the entry. To correct a mistake, reverse it there (*Correct this entry*).
+  - **Accounts:** any active, postable account except a control account, the bank account itself, Accounts Receivable and Accounts Payable. Customer and supplier money goes through payments, so receivables and payables only ever move there. Another bank account records a transfer.
+  - **No tax is recorded.** A purchase with tax to reclaim is entered as a bill, so the tax report stays complete.
+  - **Foreign bank account:** amounts are typed in the account's currency and booked in the base currency at the exchange rate table's rate on the date (a missing rate is refused, naming the rate to add). With several lines the rounding cent goes to the largest one. A transfer to an account kept in a different currency needs both amounts, so it goes through a journal entry.
+  - When the bank statement is imported later, the row is suggested as a match for this entry like any other.
 - **Import a statement** (Import statement on a bank account): choose the file from your online banking, check the preview, import. Three kinds of file are read, told apart by their content (not their name):
   - **OFX / QFX** (banks often call it "Money" or "Quicken"; versions 1 and 2, bank and credit card statements). Needs no setup. The page shows the account, currency, period and closing balance the file states. A file in another currency than the bank account is refused; a file for another account number only gets a warning. A file with several accounts is refused: download one account at a time.
   - **QIF.** The file doesn't say how its dates and numbers are written, so you confirm the date order (the page warns when both day/month orders fit) and the decimal mark. Only the bank, cash and card sections are read; categories and investment transactions are left out.
