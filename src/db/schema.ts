@@ -1599,6 +1599,7 @@ export const files = mysqlTable("files", {
   uploadedBy: idRef("uploaded_by").references(() => users.id, { onDelete: "restrict" }),
   createdAt: createdAt(),
   storageKey: varchar("storage_key", { length: 300 }).notNull().unique(),
+  status: mysqlEnum("status", ["pending", "ready"]).notNull().default("pending"),
 })
 
 export type BankAccount = typeof bankAccounts.$inferSelect;

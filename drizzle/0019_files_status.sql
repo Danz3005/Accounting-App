@@ -1,0 +1,1 @@
+ALTER TABLE `files` ADD `status` enum('pending','ready') DEFAULT 'pending' NOT NULL;
