@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Executor } from "@/db";
 import { files } from "@/db/schema";
 import { LedgerError } from "@/lib/ledger/errors";
+import { createUploadUrl } from "./storage";
 
 const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -42,5 +43,7 @@ export async function saveFileRecord(
         })
         .$returningId();
 
-    return { id, storageKey };
+    const uploadUrl = await createUploadUrl(storageKey, data.mimeType, data.fileSize);
+
+    return { id, storageKey, uploadUrl };
 }
