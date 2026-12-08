@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { getPool } from "@/db";
-import { createItem, updateItem } from "@/lib/catalog/items";
+import { createItem, getItem, updateItem } from "@/lib/catalog/items";
 import { addCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import {
@@ -204,6 +204,47 @@ describe("tax codes", () => {
     expect(draft.lines[0]).toMatchObject({ taxCode: "VAT12", taxRate: "13.0000" });
     // It is a draft to review: it can't be issued until its line has an active code.
     await expectLedgerError(issueInvoice(db, companyId, draft.id), "VALIDATION");
+  });
+
+  it("give a corrected rate to the catalog items and schedules that carry the code, and to no one else's", async () => {
+    const { companyId, customer, sales, vat, reduced } = await setup();
+    const other = await setup();
+    const item = await createItem(db, companyId, { name: "Support hour", salePrice: "80", taxCodeId: vat.id });
+    const untouched = await createItem(db, companyId, { name: "Book", salePrice: "20", taxCodeId: reduced.id });
+    const theirs = await createItem(db, other.companyId, { name: "Support hour", salePrice: "80", taxCodeId: other.vat.id });
+    const schedule = await createRecurring(db, companyId, {
+      customerId: customer.id,
+      name: "Retainer",
+      frequency: "monthly",
+      intervalCount: 1,
+      startDate: "2026-01-15",
+      dueDays: 14,
+      lines: [
+        { description: "Retainer", quantity: "1", unitPrice: "500", taxCodeId: vat.id, revenueAccountId: sales },
+        { description: "Manual", quantity: "1", unitPrice: "100", taxCodeId: reduced.id, revenueAccountId: sales },
+      ],
+    });
+    expect(schedule).toMatchObject({ total: "665.0000" });
+
+    await updateTaxCode(db, companyId, vat.id, { code: "VAT12", name: "VAT standard rate", rate: "15" });
+    expect(await getItem(db, companyId, item.id)).toMatchObject({ taxCodeId: vat.id, taxRate: "15.0000" });
+    expect(await getItem(db, companyId, untouched.id)).toMatchObject({ taxRate: "5.0000" });
+    expect(await getItem(db, other.companyId, theirs.id)).toMatchObject({ taxRate: "12.0000" });
+    const after = await getRecurring(db, companyId, schedule.id);
+    expect(after.lines.map((l) => l.taxRate)).toEqual(["15.0000", "5.0000"]);
+    expect(after).toMatchObject({ taxTotal: "80.0000", total: "680.0000" });
+
+    // A change that leaves the rate alone leaves them alone too.
+    await updateTaxCode(db, companyId, vat.id, { code: "VAT15", name: "VAT", rate: "15", isActive: false });
+    expect(await getItem(db, companyId, item.id)).toMatchObject({ taxRate: "15.0000" });
+  });
+
+  it("an issued invoice is refused as issued, whatever tax code the edit carries", async () => {
+    const { companyId, invoice, line, vat } = await setup();
+    const issued = await createInvoice(db, companyId, invoice([line("100", vat.id)]), { issue: true });
+    await updateTaxCode(db, companyId, vat.id, { code: "VAT12", name: "VAT standard rate", rate: "12", isActive: false });
+    const err = await expectLedgerError(updateInvoiceDraft(db, companyId, issued.id, invoice([line("100", vat.id)])), "IMMUTABLE");
+    expect(err.message).toMatch(/Issued invoices cannot be edited/);
   });
 });
 

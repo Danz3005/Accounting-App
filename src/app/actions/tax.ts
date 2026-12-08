@@ -16,13 +16,15 @@ const text = (form: FormData, key: string) => String(form.get(key) ?? "");
 /** Adds a tax code (taxCodeId null) or changes one. */
 export async function saveTaxCodeAction(taxCodeId: number | null, _: ActionState, form: FormData): Promise<ActionState> {
   const input = { code: text(form, "code"), name: text(form, "name"), rate: text(form, "rate") };
+  const isActive = form.get("isActive") === "on";
   try {
     await asMember(async ({ db, companyId }) => {
-      if (taxCodeId) await updateTaxCode(db, companyId, taxCodeId, { ...input, isActive: form.get("isActive") === "on" });
+      if (taxCodeId) await updateTaxCode(db, companyId, taxCodeId, { ...input, isActive });
       else await createTaxCode(db, companyId, input);
     }, "accounting.settings");
   } catch (err) {
-    return { ...toState(err), values: input };
+    // The tick goes back with the rest, or a failed save would show the stored one again.
+    return { ...toState(err), values: { ...input, isActive: isActive ? "on" : "" } };
   }
   revalidatePath("/", "layout");
   if (taxCodeId) redirect("/settings/tax-codes");
