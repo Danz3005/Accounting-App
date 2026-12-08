@@ -12,6 +12,7 @@ import { inventoryValuation } from "@/lib/inventory/reports";
 import { listLocations } from "@/lib/inventory/locations";
 import { AGING_BUCKET_LABELS, agedReceivables } from "@/lib/invoicing/aging";
 import { listCreditNotes, type CreditNoteFilter } from "@/lib/invoicing/credit-notes";
+import { customerStatement, statementPeriod } from "@/lib/invoicing/customer-statement";
 import { listRefunds } from "@/lib/invoicing/credits";
 import { listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
 import { listRecurring } from "@/lib/invoicing/recurring";
@@ -379,6 +380,25 @@ const EXPORTS: Record<string, Exporter> = {
           ? []
           : [["", "Revaluation (undone the next day)", "", "", "", "", "", "", csvMoney(ar.revaluation)]],
       ),
+    };
+  },
+
+  // One customer's statement of account, in that customer's currency.
+  "customer-statement": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const customerId = Number(params.get("customer"));
+    if (!Number.isSafeInteger(customerId) || customerId <= 0) throw new ExportNotFound();
+    const { from, to } = statementPeriod({ from: params.get("from"), to: params.get("to") }, todayIso());
+    const st = await customerStatement(db, companyId, customerId, { from, to });
+    const currency = currencyCell(ctx, st.currency);
+    return {
+      name: `statement-${slug(st.customer.name)}-${from}-to-${to}`,
+      headers: ["Date", "Type", "Number", "Details", "Charges", "Credits", "Balance", ...currencyHeader(ctx)],
+      rows: [
+        [from, "Balance brought forward", "", "", "", "", csvMoney(st.openingBalance), ...currency],
+        ...st.lines.map((l) => [l.date, l.type, l.label, l.details, side(l.charge), side(l.credit), csvMoney(l.balance), ...currency]),
+        [to, "Closing balance", "", "", csvMoney(st.charges), csvMoney(st.credits), csvMoney(st.closingBalance), ...currency],
+      ],
     };
   },
 

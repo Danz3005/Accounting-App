@@ -15,7 +15,7 @@ What each report shows, how it is calculated and what it is checked against.
   - It is rebuilt from history: an invoice voided later still counts, and payments or credit made, applied or voided later don't.
   - Unused customer credit on that date is a negative **Credit** column, so each customer's total is what they owed net.
   - The total is checked against Accounts Receivable on that date; a manual journal entry to that account shows as a difference.
-  - Each customer's page shows their own aging.
+  - Each customer's page shows their own aging, and each row links to that customer's statement of account ending on the report's date (see [Invoicing](invoicing.md#customer-statements)).
 - **Aged payables** works the same way for suppliers: rebuilt as of the date, net of supplier credit not yet used on that date, checked against Accounts Payable, and shown per supplier on their page.
 - **Cash flow** (Reports → Cash Flow) explains the change in cash over any date range, by the indirect method.
   - **Cash** is every account registered under Banking → Bank Accounts.

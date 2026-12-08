@@ -21,6 +21,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Refunds (`recordRefund`, gapless `next_refund_number`) pay unused credit back from one source: Dr AR / Cr a non-control asset (not AR), never above the unused credit; void via `voidRefund`. `reverseEntry` refuses refund entries.
 - Invoices are never updated for payments: amount settled = payment allocations of posted payments + credit note allocations of issued credit notes (`invoiceSettledSql`); Paid / Partially paid is derived. Payments, allocations and refunds are immutable; correct by `voidPayment` (posts the reversal; `reverseEntry` refuses payment entries otherwise). A payment with posted refunds can't be voided.
 - An invoice with posted payments can't be voided; void the payments first. AR stays a normal account; the dashboard compares its balance to unpaid invoices less unused credit (`receivablesCheck`), and aged receivables shows the credit as of the date.
+- A customer statement (`customer-statement.ts`) is a read-only view rebuilt from the documents in the customer's currency: invoices and refunds are charges, payments and credit notes are credits, a void is its own line on the void date, applied credit is not a line. Its closing balance must equal that customer's aged receivables on the same date (`agrees`).
 - Triggers in `drizzle/0008_payment_triggers.sql` and `drizzle/0013_credit_triggers.sql` duplicate these rules.
 
 ## Credit notes (`src/lib/invoicing/credit-notes.ts`)
@@ -34,7 +35,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Schedules only ever create draft invoices (`createDueInvoices`, one `runTx` per schedule); nothing is issued or posted automatically. Run dates count from the start date (`runDate`), and `invoices_recurring_run_uq` stops a date being created twice.
 - `npm run recurring` (`scripts/recurring.ts`) runs every company, for cron. Start date and frequency are fixed once a schedule has run; resuming a paused schedule skips the missed dates.
 - Email is sent outside any database transaction and only for issued documents. Every attempt is logged in `document_emails` (sent or failed) with an audit row. Without `SMTP_HOST` and `MAIL_FROM` sending is refused (`mailAvailable`).
-- PDF routes (`/invoices/[id]/pdf`, `/credit-notes/[id]/pdf`) check access like pages (`ledgerContext()`). `pdfkit` stays in `serverExternalPackages`.
+- PDF routes (`/invoices/[id]/pdf`, `/credit-notes/[id]/pdf`, `/customers/[id]/statement/pdf`) check access like pages (`ledgerContext()`). `pdfkit` stays in `serverExternalPackages`.
 
 ## Purchasing rules (`src/lib/purchasing`)
 - Suppliers are for every company (no `requireFeature`). Bills mirror invoices: drafts touch no ledger; posting (inside `runTx`, company row locked) assigns the gapless `companies.next_bill_number` and posts Dr line accounts / Dr sales tax account (tax is reclaimed) / Cr `companies.payable_account_id`. Same rounding as `calc.ts`.
