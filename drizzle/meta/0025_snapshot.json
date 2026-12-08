@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "17663a20-4956-4aeb-b81d-7c775e7cc9b8",
+  "id": "90eb1a9f-663f-400c-bff1-b9571ce55980",
   "prevId": "6dbe3484-1d22-4484-a7ed-a61793b61506",
   "tables": {
     "accounts": {
@@ -3824,173 +3824,6 @@
         }
       }
     },
-    "files": {
-      "name": "files",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "int unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP(3)"
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "varchar(300)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "enum('pending','ready','deleted')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "entity_type": {
-          "name": "entity_type",
-          "type": "enum('journal_entry','invoice','credit_note','bill','customer','supplier')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "files_entity_idx": {
-          "name": "files_entity_idx",
-          "columns": [
-            "company_id",
-            "entity_type",
-            "entity_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "files_company_id_companies_id_fk": {
-          "name": "files_company_id_companies_id_fk",
-          "tableFrom": "files",
-          "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "files_uploaded_by_users_id_fk": {
-          "name": "files_uploaded_by_users_id_fk",
-          "tableFrom": "files",
-          "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "files_deleted_by_users_id_fk": {
-          "name": "files_deleted_by_users_id_fk",
-          "tableFrom": "files",
-          "tableTo": "users",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "files_id": {
-          "name": "files_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "files_storage_key_unique": {
-          "name": "files_storage_key_unique",
-          "columns": [
-            "storage_key"
-          ]
-        }
-      },
-      "checkConstraint": {}
-    },
     "fiscal_periods": {
       "name": "fiscal_periods",
       "columns": {
@@ -6813,7 +6646,7 @@
         },
         "kind": {
           "name": "kind",
-          "type": "enum('receipt','receipt_void','sale','sale_void','adjustment','transfer_out','transfer_in','return','return_void')",
+          "type": "enum('receipt','receipt_void','sale','sale_void','adjustment','transfer_out','transfer_in','return','return_void','supplier_return','supplier_return_void')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -6863,6 +6696,13 @@
         },
         "credit_note_id": {
           "name": "credit_note_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "supplier_credit_id": {
+          "name": "supplier_credit_id",
           "type": "bigint unsigned",
           "primaryKey": false,
           "notNull": false,
@@ -6926,6 +6766,13 @@
           "name": "stock_moves_credit_note_idx",
           "columns": [
             "credit_note_id"
+          ],
+          "isUnique": false
+        },
+        "stock_moves_supplier_credit_idx": {
+          "name": "stock_moves_supplier_credit_idx",
+          "columns": [
+            "supplier_credit_id"
           ],
           "isUnique": false
         }
@@ -7028,6 +6875,19 @@
           "tableTo": "credit_notes",
           "columnsFrom": [
             "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "stock_moves_supplier_credit_id_supplier_credits_id_fk": {
+          "name": "stock_moves_supplier_credit_id_supplier_credits_id_fk",
+          "tableFrom": "stock_moves",
+          "tableTo": "supplier_credits",
+          "columnsFrom": [
+            "supplier_credit_id"
           ],
           "columnsTo": [
             "id"
@@ -7980,6 +7840,21 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'0.0000'"
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "return_from_stock": {
+          "name": "return_from_stock",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {
@@ -8031,6 +7906,19 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "supplier_credit_lines_item_id_items_id_fk": {
+          "name": "supplier_credit_lines_item_id_items_id_fk",
+          "tableFrom": "supplier_credit_lines",
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8075,6 +7963,13 @@
         },
         "bill_id": {
           "name": "bill_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "location_id": {
+          "name": "location_id",
           "type": "bigint unsigned",
           "primaryKey": false,
           "notNull": false,
@@ -8301,6 +8196,19 @@
           "tableTo": "bills",
           "columnsFrom": [
             "bill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "supplier_credits_location_id_locations_id_fk": {
+          "name": "supplier_credits_location_id_locations_id_fk",
+          "tableFrom": "supplier_credits",
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
           ],
           "columnsTo": [
             "id"

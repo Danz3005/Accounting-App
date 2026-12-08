@@ -180,8 +180,22 @@
     {
       "idx": 25,
       "version": "5",
-      "when": 1796721147029,
-      "tag": "0025_file_storage",
+      "when": 1796720591756,
+      "tag": "0025_supplier_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796720613012,
+      "tag": "0026_supplier_return_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1796723040755,
+      "tag": "0027_file_storage",
       "breakpoints": true
     }
   ]

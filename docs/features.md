@@ -44,6 +44,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Supplier payments (BP-0001…): pay several bills at once, partial payments; posts Dr Accounts Payable / Cr bank; void to correct.
 - [x] Supplier credit: prepayments and overpayments stay as credit, to apply to bills later or get refunded (SRF-0001…).
 - [x] Supplier credit notes (SCN-0001…) go draft → posted → void: credit part or all of a bill, or give standalone credit; posting does Dr Accounts Payable / Cr expense or asset per line / Cr Taxes Payable.
+- [x] With Inventory on, a supplier credit note line can send goods back from stock (see Inventory).
 - [x] Paid / Partially paid / Overdue on bills; dashboard check that Accounts Payable matches unpaid bills less supplier credit.
 - [x] Bills settings: payable account and default "pay from" account.
 
@@ -91,6 +92,7 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 - [x] Perpetual inventory at weighted-average cost.
 - [x] Stock receipts (draft, post, void), transfers between locations, adjustments, opening stock and stock counts.
 - [x] Invoices block overselling, post cost of goods sold, and show the gross margin.
+- [x] Returns to suppliers on supplier credit notes: goods leave stock at average cost, the difference to what the supplier credits goes to Inventory adjustments, and voiding puts them back.
 - [x] The Inventory account is locked to manual journal entries.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
@@ -101,6 +103,5 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 
 ## Not built yet
 - [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
-- [ ] Returning goods to a supplier from a supplier credit note (use a stock adjustment for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
 - [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.

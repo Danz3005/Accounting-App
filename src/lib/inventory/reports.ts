@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Executor } from "@/db";
 import {
   companies,
+  creditNotes,
   invoices,
   items,
   locations,
@@ -9,6 +10,7 @@ import {
   stockMoves,
   stockReceipts,
   stockTransfers,
+  supplierCredits,
 } from "@/db/schema";
 import { LedgerError } from "@/lib/ledger/errors";
 import { isIsoDate } from "@/lib/dates";
@@ -122,6 +124,10 @@ export async function itemMovements(db: Executor, companyId: number, itemId: num
       adjustmentNumber: stockAdjustments.adjustmentNumber,
       transferId: stockMoves.transferId,
       transferNumber: stockTransfers.transferNumber,
+      creditNoteId: stockMoves.creditNoteId,
+      creditNoteNumber: creditNotes.creditNoteNumber,
+      supplierCreditId: stockMoves.supplierCreditId,
+      supplierCreditNumber: supplierCredits.creditNumber,
     })
     .from(stockMoves)
     .innerJoin(locations, eq(locations.id, stockMoves.locationId))
@@ -129,6 +135,8 @@ export async function itemMovements(db: Executor, companyId: number, itemId: num
     .leftJoin(invoices, eq(invoices.id, stockMoves.invoiceId))
     .leftJoin(stockAdjustments, eq(stockAdjustments.id, stockMoves.adjustmentId))
     .leftJoin(stockTransfers, eq(stockTransfers.id, stockMoves.transferId))
+    .leftJoin(creditNotes, eq(creditNotes.id, stockMoves.creditNoteId))
+    .leftJoin(supplierCredits, eq(supplierCredits.id, stockMoves.supplierCreditId))
     .where(and(eq(stockMoves.companyId, companyId), eq(stockMoves.itemId, itemId)))
     .orderBy(asc(stockMoves.id));
   let q = money(0);
@@ -136,13 +144,18 @@ export async function itemMovements(db: Executor, companyId: number, itemId: num
   return rows.map((r) => {
     q = q.plus(r.quantity);
     v = v.plus(r.value);
-    const doc = r.receiptId
-      ? { label: docNumber("RCV", r.receiptNumber), href: `/inventory/receipts/${r.receiptId}` }
-      : r.invoiceId
-        ? { label: docNumber("INV", r.invoiceNumber), href: `/invoices/${r.invoiceId}` }
-        : r.adjustmentId
-          ? { label: docNumber("ADJ", r.adjustmentNumber), href: `/inventory/adjustments/${r.adjustmentId}` }
-          : { label: docNumber("TRF", r.transferNumber), href: `/inventory/transfers/${r.transferId}` };
+    // A return names its credit note (a customer return also carries the invoice it came from).
+    const doc = r.supplierCreditId
+      ? { label: docNumber("SCN", r.supplierCreditNumber), href: `/supplier-credits/${r.supplierCreditId}` }
+      : r.creditNoteId
+        ? { label: docNumber("CN", r.creditNoteNumber), href: `/credit-notes/${r.creditNoteId}` }
+        : r.receiptId
+          ? { label: docNumber("RCV", r.receiptNumber), href: `/inventory/receipts/${r.receiptId}` }
+          : r.invoiceId
+            ? { label: docNumber("INV", r.invoiceNumber), href: `/invoices/${r.invoiceId}` }
+            : r.adjustmentId
+              ? { label: docNumber("ADJ", r.adjustmentNumber), href: `/inventory/adjustments/${r.adjustmentId}` }
+              : { label: docNumber("TRF", r.transferNumber), href: `/inventory/transfers/${r.transferId}` };
     return { ...r, doc, runningQuantity: toDbAmount(q), runningValue: toDbAmount(v) };
   });
 }
