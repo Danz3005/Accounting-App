@@ -79,7 +79,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const owing = money(inv.balanceDue).gt(0);
   const hasPaid = money(inv.amountPaid).gt(0);
   const overdue = inv.status === "issued" && owing && inv.dueDate < today;
-  const showTax = inv.lines.some((l) => !money(l.taxRate).isZero());
+  const showTax = inv.lines.some((l) => l.taxCode !== null || !money(l.taxRate).isZero());
   // The invoice is in its customer's currency; the books (and the cost of goods) are in the base currency.
   const code = inv.currency ?? company.baseCurrency;
   const subtotalBase = inv.currency && inv.exchangeRate ? toBase(inv.subtotal, inv.exchangeRate) : money(inv.subtotal);
@@ -282,7 +282,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
                 {showTax && (
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                    {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                   </td>
                 )}
                 <td className="py-2.5 pl-3 text-right tabular-nums">

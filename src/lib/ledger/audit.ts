@@ -51,6 +51,7 @@ export const AUDIT_ENTITY_TYPES = [
   "bank_statement_import",
   "exchange_rate",
   "fx_revaluation",
+  "tax_code",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -78,6 +79,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   bank_statement_import: "Statement import",
   exchange_rate: "Exchange rate",
   fx_revaluation: "Revaluation",
+  tax_code: "Tax code",
 };
 
 export async function writeAudit(
@@ -147,6 +149,8 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return "/settings/currencies";
     case "fx_revaluation":
       return `/revaluations/${entityId}`;
+    case "tax_code":
+      return "/settings/tax-codes";
     default:
       return null;
   }

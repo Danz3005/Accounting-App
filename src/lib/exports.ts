@@ -31,6 +31,9 @@ import { agedPayables } from "@/lib/purchasing/aging";
 import { listBills, type BillFilter } from "@/lib/purchasing/bills";
 import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
 import { listSuppliers } from "@/lib/purchasing/suppliers";
+import { listTaxCodes } from "@/lib/tax/codes";
+import { formatTaxRate } from "@/lib/tax/format";
+import { listTaxTransactions, taxReport } from "@/lib/tax/report";
 
 // CSV versions of the reports and lists. Each takes the same query
 // parameters as its page and returns a file name and the CSV text.
@@ -266,6 +269,67 @@ const EXPORTS: Record<string, Exporter> = {
           l.match?.description ?? "",
         ];
       }),
+    };
+  },
+
+  // Tax by tax code for a period, with the tie to the tax account.
+  "tax-report": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const r = await taxReport(db, companyId, { from, to });
+    const section = (title: string, s: typeof r.sales): CsvValue[][] => [
+      ...s.rows.map((row): CsvValue[] => [title, row.code ?? "", row.name, csvQty(row.rate), csvMoney(row.net), csvMoney(row.tax)]),
+      [title, "", `Total ${title.toLowerCase()}`, "", csvMoney(s.net), csvMoney(s.tax)],
+    ];
+    const line = (text: string, value: string): CsvValue[] => ["", "", text, "", "", csvMoney(value)];
+    return {
+      name: `tax-report-${from}-to-${to}`,
+      headers: ["Section", "Tax code", "Name", "Rate %", "Net", "Tax"],
+      rows: [
+        ...section("Sales", r.sales),
+        ...section("Purchases", r.purchases),
+        line("Net tax for the period (sales less purchases)", r.netTax),
+        line(`Tax account balance before ${from}`, r.opening),
+        line("Other entries on the tax account (payments, manual entries)", r.other),
+        line(`Tax account balance on ${to}`, r.closing),
+        ...(r.reconciles ? [] : [line("Difference to the ledger", r.difference)]),
+      ],
+    };
+  },
+
+  // Every tax row behind the report: one per document, tax code and rate.
+  "tax-transactions": async ({ db, companyId, params }) => {
+    const today = todayIso();
+    let from = date(params, "from") ?? `${today.slice(0, 4)}-01-01`;
+    let to = date(params, "to") ?? today;
+    if (from > to) [from, to] = [to, from];
+    const rows = await listTaxTransactions(db, companyId, { from, to, limit: 100_000 });
+    return {
+      name: `tax-transactions-${from}-to-${to}`,
+      headers: ["Date", "Side", "Document", "Void", "Customer / supplier", "Tax code", "Name", "Rate %", "Net", "Tax"],
+      rows: rows.map((t) => [
+        t.date,
+        t.side === "sale" ? "Sales" : "Purchases",
+        t.document,
+        t.isVoid ? "yes" : "",
+        t.party,
+        t.code ?? "",
+        t.name,
+        csvQty(t.rate),
+        csvMoney(t.net),
+        csvMoney(t.tax),
+      ]),
+    };
+  },
+
+  "tax-codes": async ({ db, companyId }) => {
+    const list = await listTaxCodes(db, companyId);
+    return {
+      name: "tax-codes",
+      headers: ["Code", "Name", "Rate", "Active"],
+      rows: list.map((c) => [c.code, c.name, formatTaxRate(c.rate), c.isActive ? "yes" : "no"]),
     };
   },
 
@@ -646,7 +710,11 @@ const EXPORTS: Record<string, Exporter> = {
   },
 
   items: async ({ db, companyId, params, inventory }) => {
-    const list = await listItems(db, companyId, { search: params.get("q") ?? undefined });
+    const [list, codes] = await Promise.all([
+      listItems(db, companyId, { search: params.get("q") ?? undefined }),
+      listTaxCodes(db, companyId),
+    ]);
+    const codeOf = new Map(codes.map((c) => [c.id, c.code]));
     return {
       name: "products-and-services",
       headers: [
@@ -654,6 +722,7 @@ const EXPORTS: Record<string, Exporter> = {
         "Name",
         "Unit",
         "Sale price",
+        "Tax code",
         "Tax %",
         ...(inventory ? ["Track stock", "On hand", "Stock value", "Reorder level"] : []),
         "Active",
@@ -663,6 +732,7 @@ const EXPORTS: Record<string, Exporter> = {
         i.name,
         i.unit,
         csvMoney(i.salePrice),
+        i.taxCodeId ? (codeOf.get(i.taxCodeId) ?? "") : "",
         csvQty(i.taxRate),
         ...(inventory
           ? [i.trackStock ? "yes" : "no", i.trackStock ? csvQty(i.quantityOnHand) : "", i.trackStock ? csvMoney(i.inventoryValue) : "", csvQty(i.reorderLevel)]

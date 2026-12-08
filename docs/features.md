@@ -24,7 +24,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Customers: create, edit, deactivate.
 - [x] Invoices go draft → issued → void, with gapless numbers (INV-0001…) assigned at issue.
 - [x] Issuing posts Dr Accounts Receivable / Cr revenue per line / Cr sales tax.
-- [x] Per-line tax, totals rounded half up to cents, print/PDF view.
+- [x] A tax code per line, totals rounded half up to cents, print/PDF view.
 - [x] Invoice list with status filters (incl. unpaid / paid), search, balance column, and outstanding and overdue totals.
 - [x] Customer payments (PAY-0001…): apply one payment across several invoices, partial payments; posts Dr bank / Cr Accounts Receivable; void to correct.
 - [x] Customer credit: deposits and overpayments stay as credit, to apply to invoices later or refund (RFD-0001…).
@@ -42,6 +42,11 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Supplier payments (BP-0001…): pay several bills at once, partial payments, no overpayment; posts Dr Accounts Payable / Cr bank; void to correct.
 - [x] Paid / Partially paid / Overdue on bills; dashboard check that Accounts Payable matches unpaid bills.
 - [x] Bills settings: payable account and default "pay from" account.
+
+## Sales tax
+- [x] Tax codes per company (Settings → Tax codes): code, name and rate; the rate is fixed once a posted document uses it.
+- [x] A tax code on every invoice, credit note, bill and recurring invoice line, with a default per product or service.
+- [x] Tax report for any date range: sales and purchases by tax code, net tax to pay or reclaim, tied to the tax account.
 
 ## Reports
 - [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
@@ -78,4 +83,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ## Not built yet
+- [ ] Supplier credits (credit notes from suppliers and refunds of overpaid bills).
+- [ ] Opening balances when moving from another system.
+- [ ] More roles than owner and member (for example, who may close periods).
 - [ ] Bank feeds and other import formats (OFX, QIF); CSV import of anything but bank statements.

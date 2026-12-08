@@ -71,6 +71,7 @@ import { createEntry } from "../src/lib/ledger/entries";
 import { createBill } from "../src/lib/purchasing/bills";
 import { openBills, recordSupplierPayment } from "../src/lib/purchasing/supplier-payments";
 import { createSupplier } from "../src/lib/purchasing/suppliers";
+import { createTaxCode, listTaxCodes } from "../src/lib/tax";
 
 const START = "2026-06-01";
 const END = "2026-12-03"; // last day with activity (today is 2026-12-04)
@@ -161,6 +162,17 @@ const SERVICES = [
 ];
 
 const GOODS_TAX = "8";
+const GOODS_TAX_CODE = "GST8";
+/** The demo tax code, set by ensureTaxCode before any document is built. */
+let goodsTaxCodeId: number | null = null;
+
+/** The 8% tax code the demo documents use, created on the first run. */
+async function ensureTaxCode(db: Executor, companyId: number) {
+  const existing = (await listTaxCodes(db, companyId)).find((c) => c.code === GOODS_TAX_CODE);
+  const code = existing ?? (await createTaxCode(db, companyId, { code: GOODS_TAX_CODE, name: "Goods and services tax", rate: GOODS_TAX }));
+  // A code someone changed is left alone: the lines then keep the typed rate.
+  goodsTaxCodeId = code.isActive && money(code.rate).eq(GOODS_TAX) ? code.id : null;
+}
 
 // ---------------------------------------------------------------------------
 
@@ -205,6 +217,7 @@ async function main() {
       return;
     }
     await runAs(actor, async () => {
+      await ensureTaxCode(db, companyId);
       if (!extras) await seedCreditsAndRecurring(db, companyId);
       if (!banking) await seedBanking(db, companyId);
       if (!currencies) await seedCurrencies(db, companyId);
@@ -214,6 +227,7 @@ async function main() {
   }
 
   await runAs(actor, async () => {
+    await ensureTaxCode(db, companyId);
     await seed(db, companyId);
     await seedCreditsAndRecurring(db, companyId);
     await seedBanking(db, companyId);
@@ -407,7 +421,7 @@ async function seedCreditsAndRecurring(db: Executor, companyId: number) {
         reference: "PO-LB-2291",
         locationId: SHOP,
         lines: [
-          { itemId: returned.id, description: returned.name, quantity: "4", unitPrice: returned.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES },
+          { itemId: returned.id, description: returned.name, quantity: "4", unitPrice: returned.salePrice, taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId, revenueAccountId: SALES },
           { itemId: training.id, description: training.name, quantity: "2", unitPrice: training.salePrice, taxRate: "0", revenueAccountId: SERVICE },
         ],
       },
@@ -429,7 +443,7 @@ async function seedCreditsAndRecurring(db: Executor, companyId: number) {
             description: `${returned.name} (returned)`,
             quantity: "2",
             unitPrice: returned.salePrice,
-            taxRate: GOODS_TAX,
+            taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId,
             revenueAccountId: SALES,
             returnToStock: true,
           },
@@ -546,7 +560,7 @@ async function seedCreditsAndRecurring(db: Executor, companyId: number) {
     startDate: "2026-11-30",
     dueDays: 15,
     locationId: SHOP,
-    lines: [{ itemId: beans.id, description: beans.name, quantity: "10", unitPrice: beans.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES }],
+    lines: [{ itemId: beans.id, description: beans.name, quantity: "10", unitPrice: beans.salePrice, taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId, revenueAccountId: SALES }],
   });
   console.log(
     `${returned ? 2 : 1} credit notes, a deposit applied, an overpayment refunded and 3 recurring schedules (${run.created.length} invoices created).`,
@@ -714,7 +728,7 @@ async function seed(db: Executor, companyId: number) {
       name: s.name,
       unit: s.unit,
       salePrice: s.salePrice,
-      taxRate: GOODS_TAX,
+      taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId,
       revenueAccountId: SALES,
       trackStock: true,
       reorderLevel: String(s.reorder),
@@ -854,7 +868,7 @@ async function seed(db: Executor, companyId: number) {
       const q = Math.min(qty, have);
       if (q <= 0) return false;
       shop.set(itemId[s.key], have - q);
-      lines.push({ itemId: itemId[s.key], description: s.name, quantity: String(q), unitPrice: s.salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES });
+      lines.push({ itemId: itemId[s.key], description: s.name, quantity: String(q), unitPrice: s.salePrice, taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId, revenueAccountId: SALES });
       return true;
     };
     const service = (key: string, qty: number) => {
@@ -945,8 +959,8 @@ async function seed(db: Executor, companyId: number) {
           billDate: day,
           supplierReference: `SPW-${month.replace("-", "")}`,
           lines: [
-            { description: `Electricity ${month}`, accountId: UTILITIES, unitPrice: vary("220.00", 0.15), taxRate: "8" },
-            { description: `Water and sewerage ${month}`, accountId: UTILITIES, unitPrice: vary("65.00", 0.1), taxRate: "8" },
+            { description: `Electricity ${month}`, accountId: UTILITIES, unitPrice: vary("220.00", 0.15), taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId },
+            { description: `Water and sewerage ${month}`, accountId: UTILITIES, unitPrice: vary("65.00", 0.1), taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId },
           ],
         },
         { post: true },
@@ -1094,7 +1108,7 @@ async function seed(db: Executor, companyId: number) {
     reference: "Quote for spring refit",
     locationId: SHOP,
     lines: [
-      { itemId: itemId.machine, description: STOCKED[0].name, quantity: "2", unitPrice: STOCKED[0].salePrice, taxRate: GOODS_TAX, revenueAccountId: SALES },
+      { itemId: itemId.machine, description: STOCKED[0].name, quantity: "2", unitPrice: STOCKED[0].salePrice, taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId, revenueAccountId: SALES },
       { itemId: itemId.install, description: SERVICES[0].name, quantity: "2", unitPrice: SERVICES[0].salePrice, taxRate: "0", revenueAccountId: SERVICE },
     ],
   });
@@ -1103,7 +1117,7 @@ async function seed(db: Executor, companyId: number) {
     billDate: END,
     supplierReference: "SPW-202612-EST",
     notes: "Estimated December bill, to check against the real one.",
-    lines: [{ description: "Electricity December (estimate)", accountId: UTILITIES, unitPrice: "235.00", taxRate: "8" }],
+    lines: [{ description: "Electricity December (estimate)", accountId: UTILITIES, unitPrice: "235.00", taxRate: GOODS_TAX, taxCodeId: goodsTaxCodeId }],
   });
   await createEntry(db, companyId, {
     date: END,

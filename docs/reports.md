@@ -2,7 +2,7 @@
 
 What each report shows, how it is calculated and what it is checked against.
 
-**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/exports.ts`
+**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/tax/report.ts`, `src/lib/exports.ts`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
@@ -24,6 +24,7 @@ What each report shows, how it is calculated and what it is checked against.
   - **It always ties:** the net change equals the change in the cash and bank accounts, and the page shows the check.
   - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
   - **Compare** adds the previous period, as on the P&L.
+- **Tax report** (Reports → Tax Report): sales and purchases by tax code for any date range, the net tax to pay or reclaim, and a check against the tax account. See [Sales tax](tax.md).
 - **Audit log** (Settings → Audit log, owners only): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.

@@ -8,6 +8,7 @@ import {
   items,
   locations,
   recurringInvoiceLines,
+  taxCodes,
   recurringInvoices,
   RECURRING_FREQUENCIES,
   type RecurringFrequency,
@@ -19,6 +20,7 @@ import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, toDbAmount } from "@/lib/money";
+import { loadTaxCodes } from "@/lib/tax/codes";
 import { formatInvoiceNumber, invoiceTotals, lineAmounts } from "./calc";
 import {
   assertCustomer,
@@ -133,7 +135,14 @@ async function validateSchedule(tx: Tx, companyId: number, d: NormalizedSchedule
   return resolveLocation(tx, companyId, d.locationId ?? null);
 }
 
-async function replaceLines(tx: Tx, scheduleId: number, lines: NormalizedSchedule["lines"]) {
+async function replaceLines(tx: Tx, companyId: number, scheduleId: number, lines: NormalizedSchedule["lines"]) {
+  // A line with a tax code shows that code's rate; each draft takes the code's rate of the day it is made.
+  const codes = await loadTaxCodes(
+    tx,
+    companyId,
+    lines.map((l) => l.taxCodeId),
+    { requireActive: true },
+  );
   await tx.delete(recurringInvoiceLines).where(eq(recurringInvoiceLines.recurringInvoiceId, scheduleId));
   await tx.insert(recurringInvoiceLines).values(
     lines.map((l) => ({
@@ -142,7 +151,8 @@ async function replaceLines(tx: Tx, scheduleId: number, lines: NormalizedSchedul
       description: l.description,
       quantity: l.quantity,
       unitPrice: l.unitPrice,
-      taxRate: l.taxRate,
+      taxRate: (l.taxCodeId ? codes.get(l.taxCodeId)?.rate : undefined) ?? l.taxRate,
+      taxCodeId: l.taxCodeId,
       revenueAccountId: l.revenueAccountId,
       itemId: l.itemId,
     })),
@@ -194,7 +204,7 @@ export async function createRecurring(db: Executor, companyId: number, input: Re
         createdBy: currentActor()?.userId ?? null,
       })
       .$returningId();
-    await replaceLines(tx, id, d.lines);
+    await replaceLines(tx, companyId, id, d.lines);
     await writeAudit(tx, {
       companyId,
       entityType: "recurring_invoice",
@@ -246,7 +256,7 @@ export async function updateRecurring(db: Executor, companyId: number, id: numbe
         locationId,
       })
       .where(eq(recurringInvoices.id, id));
-    await replaceLines(tx, id, d.lines);
+    await replaceLines(tx, companyId, id, d.lines);
     await writeAudit(tx, {
       companyId,
       entityType: "recurring_invoice",
@@ -475,10 +485,12 @@ export async function getRecurring(db: Executor, companyId: number, id: number) 
       accountCode: accounts.code,
       accountName: accounts.name,
       itemName: items.name,
+      taxCode: taxCodes.code,
     })
     .from(recurringInvoiceLines)
     .innerJoin(accounts, eq(accounts.id, recurringInvoiceLines.revenueAccountId))
     .leftJoin(items, eq(items.id, recurringInvoiceLines.itemId))
+    .leftJoin(taxCodes, eq(taxCodes.id, recurringInvoiceLines.taxCodeId))
     .where(eq(recurringInvoiceLines.recurringInvoiceId, id))
     .orderBy(asc(recurringInvoiceLines.lineNo));
   const [location] = s.locationId
@@ -499,7 +511,7 @@ export async function getRecurring(db: Executor, companyId: number, id: number) 
     .orderBy(desc(invoices.recurringDate));
   const withAmounts = lines.map((l) => {
     const { amount, taxAmount } = lineAmounts(money(l.line.quantity), money(l.line.unitPrice), money(l.line.taxRate));
-    return { ...l.line, accountCode: l.accountCode, accountName: l.accountName, itemName: l.itemName, amount: toDbAmount(amount), taxAmount: toDbAmount(taxAmount) };
+    return { ...l.line, accountCode: l.accountCode, accountName: l.accountName, itemName: l.itemName, taxCode: l.taxCode, amount: toDbAmount(amount), taxAmount: toDbAmount(taxAmount) };
   });
   const totals = invoiceTotals(withAmounts);
   return {

@@ -8,6 +8,7 @@ import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
 import { effectiveRate, RateField, type FxData } from "./rate-field";
+import { taxChoice, TaxSelect, type TaxCodeOption } from "./tax-select";
 import { btn, input, label } from "./ui";
 
 export interface BillSupplierOption {
@@ -31,7 +32,9 @@ interface Line {
   accountId: string;
   quantity: string;
   unitPrice: string;
+  /** The rate the totals are computed with: the tax code's, or a bare rate from before tax codes. */
   taxRate: string;
+  taxCodeId: string;
 }
 
 export interface BillFormInitial {
@@ -42,7 +45,14 @@ export interface BillFormInitial {
   notes: string;
   /** Foreign-currency suppliers: the rate saved on the draft (blank = the rate table's when posted). */
   exchangeRate?: string | null;
-  lines: Array<{ description: string; accountId: number; quantity: string; unitPrice: string; taxRate: string }>;
+  lines: Array<{
+    description: string;
+    accountId: number;
+    quantity: string;
+    unitPrice: string;
+    taxRate: string;
+    taxCodeId?: number | null;
+  }>;
 }
 
 let nextKey = 1;
@@ -71,6 +81,7 @@ const isBlank = (l: Line) => !l.description.trim() && !l.quantity.trim() && !l.u
 export function BillForm({
   suppliers,
   accounts,
+  taxCodes = [],
   billId = null,
   initial,
   defaultDate,
@@ -80,6 +91,8 @@ export function BillForm({
   suppliers: BillSupplierOption[];
   /** Accounts a bill line may be debited to (expense and asset accounts). */
   accounts: BillAccountOption[];
+  /** The company's tax codes, picked on each line. */
+  taxCodes?: TaxCodeOption[];
   billId?: number | null;
   initial?: BillFormInitial;
   defaultDate: string;
@@ -90,7 +103,7 @@ export function BillForm({
 }) {
   const formId = useId();
   const [state, action, pending] = useActionState(saveBillAction.bind(null, billId), null);
-  const blankLine = (): Line => ({ key: nextKey++, description: "", accountId: "", quantity: "1", unitPrice: "", taxRate: "" });
+  const blankLine = (): Line => ({ key: nextKey++, description: "", accountId: "", quantity: "1", unitPrice: "", taxRate: "", taxCodeId: "" });
   const termsOf = (id: string) => suppliers.find((s) => String(s.id) === id)?.paymentTermsDays ?? 30;
 
   const [supplierId, setSupplierId] = useState(initial?.supplierId ? String(initial.supplierId) : "");
@@ -112,7 +125,7 @@ export function BillForm({
           accountId: String(l.accountId),
           quantity: editable(l.quantity),
           unitPrice: editable(l.unitPrice, 2),
-          taxRate: money(l.taxRate).isZero() ? "" : editable(l.taxRate),
+          ...taxChoice(taxCodes, l),
         }))
       : [blankLine()],
   );
@@ -160,6 +173,7 @@ export function BillForm({
       quantity: l.quantity,
       unitPrice: l.unitPrice,
       taxRate: l.taxRate,
+      taxCodeId: Number(l.taxCodeId) || null,
     })),
   });
 
@@ -267,14 +281,14 @@ export function BillForm({
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[860px]">
+        <table className="w-full min-w-[920px]">
           <thead className="bg-slate-50">
             <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <th className="px-3 py-2">Description</th>
               <th className="w-56 px-3 py-2">Account</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th>
               <th className="w-32 px-3 py-2 text-right">Unit price</th>
-              <th className="w-24 px-3 py-2 text-right">Tax %</th>
+              <th className="w-40 px-3 py-2">Tax</th>
               <th className="w-32 px-3 py-2 text-right">Amount</th>
               <th className="w-10 px-2 py-2" />
             </tr>
@@ -319,7 +333,6 @@ export function BillForm({
                     [
                       ["quantity", "1"],
                       ["unitPrice", "0.00"],
-                      ["taxRate", "0"],
                     ] as const
                   ).map(([field, placeholder]) => {
                     const value = l[field];
@@ -327,7 +340,7 @@ export function BillForm({
                     return (
                       <td key={field} className="px-3 py-2">
                         <input
-                          aria-label={`Line ${i + 1} ${field === "unitPrice" ? "unit price" : field === "taxRate" ? "tax rate" : "quantity"}`}
+                          aria-label={`Line ${i + 1} ${field === "unitPrice" ? "unit price" : "quantity"}`}
                           inputMode="decimal"
                           autoComplete="off"
                           value={value}
@@ -338,6 +351,14 @@ export function BillForm({
                       </td>
                     );
                   })}
+                  <td className="px-3 py-2">
+                    <TaxSelect
+                      codes={taxCodes}
+                      value={l}
+                      onChange={(tax) => update(l.key, tax)}
+                      ariaLabel={`Line ${i + 1} tax`}
+                    />
+                  </td>
                   <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-slate-900">
                     {c.amount ? formatMoney(c.amount) : ""}
                     {c.taxAmount && c.taxAmount.gt(0) && (
@@ -364,6 +385,15 @@ export function BillForm({
           <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
             + Add line
           </button>
+          {taxCodes.length === 0 && (
+            <p className="mt-1 px-2 text-xs text-slate-500">
+              To reclaim tax, add your tax codes in{" "}
+              <Link href="/settings/tax-codes" className="underline">
+                Settings → Tax codes
+              </Link>
+              .
+            </p>
+          )}
         </div>
       </div>
 

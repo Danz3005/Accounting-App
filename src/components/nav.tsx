@@ -58,6 +58,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/reports/cash-flow", label: "Cash Flow" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
       { href: "/reports/aged-payables", label: "Aged Payables" },
+      { href: "/reports/tax", label: "Tax Report" },
       { href: "/reports/trial-balance", label: "Trial Balance" },
       { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
     ],

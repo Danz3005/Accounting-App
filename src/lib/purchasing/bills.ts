@@ -11,6 +11,7 @@ import {
   stockReceiptLines,
   stockReceipts,
   suppliers,
+  taxCodes,
   users,
   type BillStatus,
   type Company,
@@ -26,6 +27,8 @@ import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, toDbAmount } from "@/lib/money";
 import { parseRate } from "@/lib/currency/convert";
 import { bookDocument, draftRate } from "@/lib/currency/posting";
+import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
+import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 
 // Supplier bills: what the company owes its suppliers.
 //
@@ -73,6 +76,8 @@ const lineInput = z.object({
   quantity: z.union([z.string(), z.number()]).nullish(),
   unitPrice: z.union([z.string(), z.number()]).nullish(),
   taxRate: z.union([z.string(), z.number()]).nullish(),
+  /** The tax code; its rate replaces any typed rate. */
+  taxCodeId: z.coerce.number().int().nonnegative().nullish(),
 });
 
 const billInput = z.object({
@@ -100,6 +105,7 @@ interface NormalizedLine {
   quantity: string;
   unitPrice: string;
   taxRate: string;
+  taxCodeId: number | null;
   amount: string;
   taxAmount: string;
 }
@@ -143,6 +149,7 @@ export function normalizeBill(input: BillInput) {
       quantity: toDbAmount(quantity!),
       unitPrice: toDbAmount(unitPrice!),
       taxRate: toDbAmount(taxRate!),
+      taxCodeId: l.taxCodeId || null,
       amount: toDbAmount(amount),
       taxAmount: toDbAmount(taxAmount),
     });
@@ -290,6 +297,7 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
     lines.map((l) => l.accountId),
   );
   await assertUniqueReference(tx, companyId, bill.supplierId, bill.supplierReference, billId);
+  await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A bill total must be greater than zero.");
   if (!company.payableAccountId) {
@@ -335,6 +343,19 @@ async function postWithinTx(tx: Tx, companyId: number, billId: number) {
     },
     { post: true, fx: true },
   );
+  // Tax on a bill is reclaimed: it is the purchases side of the tax report.
+  await recordDocumentTax(tx, companyId, {
+    ref: { billId },
+    side: "purchase",
+    sign: 1,
+    date: bill.billDate,
+    journalEntryId: entry.id,
+    taxAccountId: company.salesTaxAccountId,
+    exchangeRate: booked.rate,
+    baseTotal: booked.baseTotal,
+    baseTax,
+    lines,
+  });
   await tx
     .update(bills)
     .set({
@@ -384,9 +405,10 @@ export async function createBill(
   input: BillInput,
   opts: { post?: boolean } = {},
 ): Promise<BillDetail> {
-  const data = normalizeBill(input);
+  const normalized = normalizeBill(input);
   const id = await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, null);
     const [{ id }] = await tx
       .insert(bills)
@@ -428,11 +450,12 @@ export async function updateBillDraft(
   input: BillInput,
   opts: { post?: boolean } = {},
 ): Promise<BillDetail> {
-  const data = normalizeBill(input);
+  const normalized = normalizeBill(input);
   await runTx(db, async (tx) => {
     const company = await lockCompany(tx, companyId);
     const bill = await lockBill(tx, companyId, billId);
     if (bill.status !== "draft") throw new LedgerError("IMMUTABLE", "Posted bills cannot be edited. Void the bill instead.");
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const { dueDate, currency, exchangeRate } = await validateDraft(tx, companyId, company, data, billId);
     await tx
       .update(bills)
@@ -516,6 +539,12 @@ export async function voidBill(db: Executor, companyId: number, billId: number, 
       date: opts.date,
       description: `Void of bill ${label}`,
       fromDocument: true,
+    });
+    await reverseDocumentTax(tx, companyId, {
+      ref: { billId },
+      entryId: bill.journalEntryId!,
+      reversalEntryId: reversal.id,
+      date: opts.date,
     });
     await tx
       .update(bills)
@@ -642,11 +671,14 @@ export async function getBill(db: Executor, companyId: number, billId: number) {
       quantity: billLines.quantity,
       unitPrice: billLines.unitPrice,
       taxRate: billLines.taxRate,
+      taxCodeId: billLines.taxCodeId,
+      taxCode: taxCodes.code,
       amount: billLines.amount,
       taxAmount: billLines.taxAmount,
     })
     .from(billLines)
     .innerJoin(accounts, eq(accounts.id, billLines.accountId))
+    .leftJoin(taxCodes, eq(taxCodes.id, billLines.taxCodeId))
     .where(eq(billLines.billId, billId))
     .orderBy(asc(billLines.lineNo));
   // A receipt bill shows the receipt's items instead of lines of its own.

@@ -8,6 +8,7 @@ import { writeAudit } from "@/lib/ledger/audit";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money, toDbAmount } from "@/lib/money";
+import { loadTaxCodes } from "@/lib/tax/codes";
 
 // The product & service catalog: available to every company. Items with
 // track_stock = true are stocked items, which need the inventory feature.
@@ -34,6 +35,8 @@ const itemInput = z.object({
     .transform((v) => v || "each"),
   salePrice: numberText,
   taxRate: numberText,
+  /** The tax code new invoice lines for this item start with; its rate replaces any typed rate. */
+  taxCodeId: z.coerce.number().int().nonnegative().nullish(),
   revenueAccountId: z.coerce.number().int().nonnegative().nullish(),
   trackStock: z.boolean().optional(),
   reorderLevel: numberText,
@@ -60,10 +63,18 @@ function parse(input: ItemInput) {
     unit: d.unit,
     salePrice: toDbAmount(salePrice),
     taxRate: toDbAmount(taxRate),
+    taxCodeId: d.taxCodeId || null,
     revenueAccountId: d.revenueAccountId || null,
     trackStock: d.trackStock,
     reorderLevel: reorderLevel ? toDbAmount(reorderLevel) : null,
   };
+}
+
+/** An item with a tax code carries that code's rate. A code already on the item may be inactive. */
+async function taxRateFor(db: Executor, companyId: number, data: { taxCodeId: number | null; taxRate: string }, current: number | null) {
+  if (!data.taxCodeId) return data.taxRate;
+  const codes = await loadTaxCodes(db, companyId, [data.taxCodeId], { requireActive: data.taxCodeId !== current });
+  return codes.get(data.taxCodeId)!.rate;
 }
 
 async function assertRevenueAccount(db: Executor, companyId: number, accountId: number | null) {
@@ -113,6 +124,7 @@ export async function createItem(db: Executor, companyId: number, input: ItemInp
     throw new LedgerError("FEATURE_DISABLED", "Turn on Inventory in Settings → Features to track stock.");
   }
   await assertRevenueAccount(db, companyId, data.revenueAccountId);
+  data.taxRate = await taxRateFor(db, companyId, data, null);
   const id = await runTx(db, async (tx) => {
     const [{ id }] = await tx
       .insert(items)
@@ -144,6 +156,7 @@ export async function updateItem(
     throw new LedgerError("VALIDATION", "This item still has stock. Adjust it to zero before deactivating it.");
   }
   await assertRevenueAccount(db, companyId, data.revenueAccountId);
+  data.taxRate = await taxRateFor(db, companyId, data, current.taxCodeId);
   await runTx(db, async (tx) => {
     await tx
       .update(items)

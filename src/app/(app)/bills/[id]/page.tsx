@@ -27,7 +27,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
   const owing = money(bill.balanceDue).gt(0);
   const hasPaid = money(bill.amountPaid).gt(0);
   const overdue = bill.status === "posted" && owing && bill.dueDate < today;
-  const showTax = bill.lines.some((l) => !money(l.taxRate).isZero());
+  const showTax = bill.lines.some((l) => l.taxCode !== null || !money(l.taxRate).isZero());
 
   return (
     <>
@@ -195,7 +195,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                   <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
                   {showTax && (
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                      {money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                     </td>
                   )}
                   <td className="py-2.5 pl-3 text-right tabular-nums">

@@ -99,7 +99,8 @@ How each part of the app works, for users and developers.
 | [Purchases](docs/purchasing.md) | Suppliers, bills and supplier payments. |
 | [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. |
 | [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
-| [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, audit log, CSV export. |
+| [Sales tax](docs/tax.md) | Tax codes, tax on documents and the tax report. |
+| [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |
 

@@ -13,6 +13,7 @@ Customers, invoices, payments, customer credit, credit notes, recurring invoices
 - **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
 - **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
 - **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
+- **Tax:** each line picks a tax code (Settings → Tax codes) or No tax; the code sets the rate. See [Sales tax](tax.md).
 - **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view and a PDF download.
 - **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
 - **Settings:** also the default deposit account for payments (1020 Bank Account for new companies).

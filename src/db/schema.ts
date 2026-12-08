@@ -451,6 +451,8 @@ export const invoiceLines = mysqlTable(
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     /** quantity x unit price, rounded to cents. */
     amount: money("amount"),
     /** amount x tax rate, rounded to cents. */
@@ -602,6 +604,8 @@ export const items = mysqlTable(
     salePrice: qty("sale_price").notNull().default("0.0000"),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     revenueAccountId: idRef("revenue_account_id").references(() => accounts.id, { onDelete: "restrict" }),
     /** Stocked item (inventory feature). False for services and non-stock products. */
     trackStock: boolean("track_stock").notNull().default(false),
@@ -1004,6 +1008,8 @@ export const billLines = mysqlTable(
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     /** Percent, e.g. 12.0000 for 12%. */
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     /** quantity x unit price, rounded to cents. */
     amount: money("amount"),
     /** amount x tax rate, rounded to cents. */
@@ -1191,6 +1197,8 @@ export const creditNoteLines = mysqlTable(
     quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     amount: money("amount"),
     taxAmount: money("tax_amount"),
     revenueAccountId: idRef("revenue_account_id")
@@ -1357,6 +1365,8 @@ export const recurringInvoiceLines = mysqlTable(
     quantity: decimal("quantity", { precision: 19, scale: 4, mode: "string" }).notNull(),
     unitPrice: decimal("unit_price", { precision: 19, scale: 4, mode: "string" }).notNull(),
     taxRate: decimal("tax_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** The tax code the rate came from. NULL: no tax, or a rate typed without a code. */
+    taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     revenueAccountId: idRef("revenue_account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "restrict" }),
@@ -1712,3 +1722,84 @@ export const fxRevaluationLines = mysqlTable(
 export type ExchangeRate = typeof exchangeRates.$inferSelect;
 export type FxRevaluation = typeof fxRevaluations.$inferSelect;
 export type FxRevaluationLine = typeof fxRevaluationLines.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Tax codes and the tax report.
+// A tax code names a rate ("VAT 12%"). A document line keeps the code and its
+// own copy of the rate, so a posted document never changes. Posting an
+// invoice, credit note or bill writes immutable tax_transactions rows (one per
+// tax code and rate, in base currency) in the same transaction as the journal
+// entry; voiding writes the mirror rows on the void date. The tax report sums
+// them and ties to the tax account. Triggers in the tax triggers migration
+// enforce the same rules.
+// ---------------------------------------------------------------------------
+export const taxCodes = mysqlTable(
+  "tax_codes",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    /** Short label picked on document lines, e.g. "VAT12". */
+    code: varchar("code", { length: 20 }).notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Percent, e.g. 12.0000 for 12%. Fixed once the code is on a posted document. */
+    rate: decimal("rate", { precision: 7, scale: 4, mode: "string" }).notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("tax_codes_company_code_uq").on(t.companyId, t.code),
+    check("tax_codes_rate_chk", sql`${t.rate} >= 0 AND ${t.rate} <= 100`),
+  ],
+);
+
+/** Sales are tax charged to customers (output tax); purchases are tax on bills, reclaimed (input tax). */
+export const TAX_SIDES = ["sale", "purchase"] as const;
+export type TaxSide = (typeof TAX_SIDES)[number];
+
+export const taxTransactions = mysqlTable(
+  "tax_transactions",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    /** The date of the journal entry: the document's date, or the void date for the mirror rows. */
+    taxDate: date("tax_date", { mode: "string" }).notNull(),
+    side: mysqlEnum("side", TAX_SIDES).notNull(),
+    taxCodeId: idRef("tax_code_id").references(() => taxCodes.id, { onDelete: "restrict" }),
+    /** The rate on the document's lines (percent). */
+    rate: decimal("rate", { precision: 7, scale: 4, mode: "string" }).notNull(),
+    /** Base currency, signed: invoices and bills positive, credit notes and voids negative. */
+    net: money("net"),
+    tax: money("tax"),
+    /** The account the tax was posted to (NULL when there is no tax). */
+    accountId: idRef("account_id").references(() => accounts.id, { onDelete: "restrict" }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    invoiceId: idRef("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+    creditNoteId: idRef("credit_note_id").references(() => creditNotes.id, { onDelete: "restrict" }),
+    billId: idRef("bill_id").references(() => bills.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("tax_transactions_company_date_idx").on(t.companyId, t.taxDate),
+    index("tax_transactions_entry_idx").on(t.journalEntryId),
+    index("tax_transactions_invoice_idx").on(t.invoiceId),
+    index("tax_transactions_credit_note_idx").on(t.creditNoteId),
+    index("tax_transactions_bill_idx").on(t.billId),
+    index("tax_transactions_code_idx").on(t.taxCodeId),
+    check("tax_transactions_rate_chk", sql`${t.rate} >= 0 AND ${t.rate} <= 100`),
+    check(
+      "tax_transactions_document_chk",
+      sql`(${t.invoiceId} IS NOT NULL) + (${t.creditNoteId} IS NOT NULL) + (${t.billId} IS NOT NULL) = 1
+        AND (${t.side} = 'purchase') = (${t.billId} IS NOT NULL)`,
+    ),
+    check("tax_transactions_account_chk", sql`${t.tax} = 0 OR ${t.accountId} IS NOT NULL`),
+  ],
+);
+
+export type TaxCode = typeof taxCodes.$inferSelect;
+export type TaxTransaction = typeof taxTransactions.$inferSelect;
