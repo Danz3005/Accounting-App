@@ -38,6 +38,7 @@ export default async function DashboardPage() {
   const profitLink = (t: string) => t === "income" || t === "expense";
   const netIncome = byType.income.minus(byType.expense);
   const hasCredit = money(ar.unusedCredit).gt(0);
+  const hasSupplierCredit = money(ap.unusedCredit).gt(0);
 
   return (
     <>
@@ -121,11 +122,21 @@ export default async function DashboardPage() {
           {ap.matches ? (
             <Badge tone="green">
               Payables match unpaid bills (<Amount value={ap.unpaidBills} />)
+              {hasSupplierCredit && (
+                <>
+                  {" "}less supplier credit (<Amount value={ap.unusedCredit} />)
+                </>
+              )}
             </Badge>
           ) : (
             <Badge tone="amber">
               Payables <Amount value={ap.ledgerBalance} className="mx-1" /> vs unpaid bills{" "}
               <Amount value={ap.unpaidBills} className="ml-1" />
+              {hasSupplierCredit && (
+                <>
+                  {" "}less credit <Amount value={ap.unusedCredit} className="ml-1" />
+                </>
+              )}
             </Badge>
           )}
         </Link>

@@ -141,6 +141,41 @@
       "when": 1796637821906,
       "tag": "0019_tax_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1796695877356,
+      "tag": "0020_supplier_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796695937356,
+      "tag": "0021_supplier_credit_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1796697787910,
+      "tag": "0022_opening_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796697810530,
+      "tag": "0023_opening_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1796698669249,
+      "tag": "0024_member_roles",
+      "breakpoints": true
     }
   ]
 }

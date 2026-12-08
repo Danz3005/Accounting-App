@@ -22,7 +22,6 @@ import {
   type StockCountInput,
   type TransferInput,
 } from "@/lib/inventory";
-import { AuthError } from "@/lib/auth/errors";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -51,15 +50,16 @@ function fail(err: unknown): ActionState {
 
 export async function enableInventoryAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change features.");
-      await enableInventory(db, companyId, {
-        inventoryAccountId: id(form, "inventoryAccountId"),
-        cogsAccountId: id(form, "cogsAccountId"),
-        adjustmentAccountId: id(form, "adjustmentAccountId"),
-        payableAccountId: id(form, "payableAccountId"),
-      });
-    });
+    await asMember(
+      ({ db, companyId }) =>
+        enableInventory(db, companyId, {
+          inventoryAccountId: id(form, "inventoryAccountId"),
+          cogsAccountId: id(form, "cogsAccountId"),
+          adjustmentAccountId: id(form, "adjustmentAccountId"),
+          payableAccountId: id(form, "payableAccountId"),
+        }),
+      "features.manage",
+    );
   } catch (err) {
     return fail(err);
   }
@@ -69,10 +69,7 @@ export async function enableInventoryAction(_: ActionState, form: FormData): Pro
 
 export async function disableInventoryAction(_: ActionState): Promise<ActionState> {
   try {
-    await asMember(async ({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can change features.");
-      await disableInventory(db, companyId);
-    });
+    await asMember(({ db, companyId }) => disableInventory(db, companyId), "features.manage");
   } catch (err) {
     return fail(err);
   }

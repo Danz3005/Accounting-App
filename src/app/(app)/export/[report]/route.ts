@@ -1,3 +1,4 @@
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { buildExport, ExportNotFound } from "@/lib/exports";
 import { LedgerError } from "@/lib/ledger/errors";
@@ -15,7 +16,7 @@ export async function GET(request: Request, ctx: RouteContext<"/export/[report]"
       db,
       companyId,
       companyName: company.name,
-      isOwner: role === "owner",
+      canViewAudit: can(role, "audit.view"),
       inventory,
       params: new URL(request.url).searchParams,
     });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { getBankAccount, getReconciliation, listStatementLines, reconciliationReport, type OutstandingLine } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
@@ -80,7 +81,7 @@ export default async function ReconciliationPage({ params }: PageProps<"/banking
         actions={
           <>
             <ExportLink href={`/export/bank-reconciliation?reconciliation=${rec.id}`} />
-            {rec.isLatest && role === "owner" && (
+            {rec.isLatest && can(role, "reconciliation.reopen") && (
               <ActionButton
                 action={reopenReconciliationAction.bind(null, rec.id)}
                 confirm="Reopen this reconciliation? Its ticks are kept, and it must be finished again."

@@ -294,7 +294,7 @@ describe("reconciliation report", () => {
       db,
       companyId,
       companyName: "Test Co",
-      isOwner: false,
+      canViewAudit: false,
       inventory: false,
       params: new URLSearchParams({ reconciliation: String(first.id) }),
     });
@@ -477,7 +477,7 @@ describe("matching statement rows", () => {
       db,
       companyId,
       companyName: "Test Co",
-      isOwner: false,
+      canViewAudit: false,
       inventory: false,
       params: new URLSearchParams({ account: String(bank.id) }),
     });

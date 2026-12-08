@@ -59,6 +59,9 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                 <th className={th}>Method</th>
                 <th className={th}>Reference</th>
                 <th className={thRight}>Amount</th>
+                <th className={thRight} title="Not applied to a bill or refunded: supplier credit">
+                  Unused
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -81,6 +84,7 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                   <td className={tdRight}>
                     <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
                   </td>
+                  <td className={tdRight}>{p.status === "posted" && <Amount currency={p.currency} value={p.unused} blankZero />}</td>
                 </tr>
               ))}
             </tbody>

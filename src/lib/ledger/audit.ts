@@ -40,6 +40,8 @@ export const AUDIT_ENTITY_TYPES = [
   "recurring_invoice",
   "bill",
   "supplier_payment",
+  "supplier_credit",
+  "supplier_refund",
   "item",
   "location",
   "supplier",
@@ -52,6 +54,7 @@ export const AUDIT_ENTITY_TYPES = [
   "exchange_rate",
   "fx_revaluation",
   "tax_code",
+  "opening_balance",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -68,6 +71,8 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   recurring_invoice: "Recurring invoice",
   bill: "Bill",
   supplier_payment: "Supplier payment",
+  supplier_credit: "Supplier credit note",
+  supplier_refund: "Supplier refund",
   item: "Product or service",
   location: "Location",
   supplier: "Supplier",
@@ -80,6 +85,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   exchange_rate: "Exchange rate",
   fx_revaluation: "Revaluation",
   tax_code: "Tax code",
+  opening_balance: "Opening balances",
 };
 
 export async function writeAudit(
@@ -131,6 +137,10 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return `/bills/${entityId}`;
     case "supplier_payment":
       return `/supplier-payments/${entityId}`;
+    case "supplier_credit":
+      return `/supplier-credits/${entityId}`;
+    case "supplier_refund":
+      return `/supplier-refunds/${entityId}`;
     case "item":
       return `/items/${entityId}`;
     case "location":
@@ -151,6 +161,8 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return `/revaluations/${entityId}`;
     case "tax_code":
       return "/settings/tax-codes";
+    case "opening_balance":
+      return "/settings/opening-balances";
     default:
       return null;
   }

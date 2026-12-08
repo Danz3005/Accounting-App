@@ -32,6 +32,7 @@ import { runTx } from "@/lib/ledger/tx";
 import { formatMoney, money, sum, toDbAmount } from "@/lib/money";
 import { parseRate } from "@/lib/currency/convert";
 import { bookDocument, draftRate } from "@/lib/currency/posting";
+import { assertOpeningLines } from "@/lib/opening/rules";
 import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
 import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, parseCreditNoteNumber } from "./calc";
@@ -285,7 +286,8 @@ async function costReturns(
   return { moves, value, inventoryAccountId: company.inventoryAccountId, cogsAccountId: company.cogsAccountId };
 }
 
-async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
+/** Issues a draft inside an open transaction (also used for opening credit, see src/lib/opening). */
+export async function issueCreditNoteWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
   const company = await lockCompany(tx, companyId);
   const cn = await lockCreditNote(tx, companyId, creditNoteId);
   if (cn.status !== "draft") throw new LedgerError("IMMUTABLE", "This credit note has already been issued.");
@@ -296,12 +298,20 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
     .where(eq(creditNoteLines.creditNoteId, creditNoteId))
     .orderBy(asc(creditNoteLines.lineNo));
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line before issuing.");
-  await assertRevenueAccounts(
-    tx,
-    companyId,
-    lines.map((l) => l.revenueAccountId),
-  );
-  await assertTaxCodeRates(tx, companyId, lines);
+  if (cn.isOpening) {
+    // Credit brought over from another system: against the opening balance account, no tax, no invoice.
+    assertOpeningLines(company, lines.map((l) => ({ ...l, accountId: l.revenueAccountId })));
+    if (cn.invoiceId || lines.some((l) => l.returnToStock)) {
+      throw new LedgerError("VALIDATION", "An opening credit note is not linked to an invoice and returns no stock.");
+    }
+  } else {
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      lines.map((l) => l.revenueAccountId),
+    );
+    await assertTaxCodeRates(tx, companyId, lines);
+  }
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "A credit note total must be greater than zero.");
   if (!company.receivableAccountId) {
@@ -395,18 +405,20 @@ async function issueWithinTx(tx: Tx, companyId: number, creditNoteId: number) {
     );
   }
   // A credit note takes sales and tax back: negative rows on the tax report.
-  await recordDocumentTax(tx, companyId, {
-    ref: { creditNoteId },
-    side: "sale",
-    sign: -1,
-    date: cn.issueDate,
-    journalEntryId: entry.id,
-    taxAccountId: company.salesTaxAccountId,
-    exchangeRate: booked.rate,
-    baseTotal: booked.baseTotal,
-    baseTax,
-    lines,
-  });
+  if (!cn.isOpening) {
+    await recordDocumentTax(tx, companyId, {
+      ref: { creditNoteId },
+      side: "sale",
+      sign: -1,
+      date: cn.issueDate,
+      journalEntryId: entry.id,
+      taxAccountId: company.salesTaxAccountId,
+      exchangeRate: booked.rate,
+      baseTotal: booked.baseTotal,
+      baseTax,
+      lines,
+    });
+  }
   await tx
     .update(creditNotes)
     .set({
@@ -516,7 +528,7 @@ export async function createCreditNote(
       action: "create",
       details: { customerId: data.customerId, invoiceId: data.invoiceId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, id);
+    if (opts.issue) await issueCreditNoteWithinTx(tx, companyId, id);
     return id;
   });
   return getCreditNote(db, companyId, id);
@@ -562,13 +574,13 @@ export async function updateCreditNoteDraft(
       action: "update",
       details: { customerId: data.customerId, invoiceId: data.invoiceId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, creditNoteId);
+    if (opts.issue) await issueCreditNoteWithinTx(tx, companyId, creditNoteId);
   });
   return getCreditNote(db, companyId, creditNoteId);
 }
 
 export async function issueCreditNote(db: Executor, companyId: number, creditNoteId: number): Promise<CreditNoteDetail> {
-  await runTx(db, (tx) => issueWithinTx(tx, companyId, creditNoteId));
+  await runTx(db, (tx) => issueCreditNoteWithinTx(tx, companyId, creditNoteId));
   return getCreditNote(db, companyId, creditNoteId);
 }
 
@@ -753,6 +765,8 @@ export interface CreditNoteDetail {
   creditNoteNumber: number | null;
   label: string;
   status: CreditNoteStatus;
+  /** Credit brought over from another system (no tax, posted against the opening balance account). */
+  isOpening: boolean;
   issueDate: string;
   reference: string | null;
   notes: string | null;
@@ -887,6 +901,7 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
     creditNoteNumber: cn.creditNoteNumber,
     label: formatCreditNoteNumber(cn.creditNoteNumber),
     status: cn.status,
+    isOpening: cn.isOpening,
     issueDate: cn.issueDate,
     reference: cn.reference,
     notes: cn.notes,

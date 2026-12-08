@@ -93,6 +93,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <span className="flex items-center gap-3">
               {inv.status === "draft" ? "Draft invoice" : `Invoice ${inv.label}`}
               <InvoiceStatusBadge status={inv.status} overdue={overdue} total={inv.total} balance={inv.balanceDue} />
+              {inv.isOpening && <Badge tone="blue">Opening balance</Badge>}
             </span>
           }
           subtitle={`${inv.customer.name} · ${code} ${formatMoney(inv.total)}`}

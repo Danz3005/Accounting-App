@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
+import { importedMessage } from "@/lib/imports/fields";
 import { todayIso } from "@/lib/dates";
 import { listBills, listSuppliers } from "@/lib/purchasing";
 import { money } from "@/lib/money";
@@ -7,8 +8,9 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, tdRig
 
 export const metadata = { title: "Suppliers" };
 
-export default async function SuppliersPage() {
+export default async function SuppliersPage({ searchParams }: PageProps<"/suppliers">) {
   const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const imported = importedMessage("suppliers", await searchParams);
   const [suppliers, unpaid] = await Promise.all([
     listSuppliers(db, companyId),
     listBills(db, companyId, { filter: "unpaid", today: todayIso(), limit: 100_000 }),
@@ -23,12 +25,20 @@ export default async function SuppliersPage() {
         actions={
           <>
             <ExportLink href="/export/suppliers" />
+            <Link href="/suppliers/import" className={btn.secondary}>
+              Import CSV
+            </Link>
             <Link href="/suppliers/new" className={btn.primary}>
               New supplier
             </Link>
           </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
       <Card>
         {suppliers.length === 0 ? (
           <EmptyState title="No suppliers yet">

@@ -200,11 +200,11 @@ describe("supplier payments", () => {
     await expectLedgerError(reverseEntry(db, companyId, p.journalEntry!.id, { date: "2026-03-25" }), "IMMUTABLE");
   });
 
-  it("refuses overpaying, unapplied amounts, another supplier's bills, drafts and early dates", async () => {
+  it("refuses overpaying, applying more than was paid, another supplier's bills, drafts and early dates", async () => {
     const { companyId, post, pay, bill, other, acct } = await setup();
     const b = await post();
     await expectLedgerError(recordSupplierPayment(db, companyId, pay({ amount: "113", allocations: [{ billId: b.id, amount: "113" }] })), "OVERPAYMENT");
-    await expectLedgerError(recordSupplierPayment(db, companyId, pay({ amount: "50", allocations: [{ billId: b.id, amount: "40" }] })), "OVERPAYMENT");
+    await expectLedgerError(recordSupplierPayment(db, companyId, pay({ amount: "40", allocations: [{ billId: b.id, amount: "50" }] })), "OVERPAYMENT");
     await expectLedgerError(recordSupplierPayment(db, companyId, pay({ supplierId: other.id, amount: "10", allocations: [{ billId: b.id, amount: "10" }] })), "OVERPAYMENT");
     const draft = await createBill(db, companyId, bill());
     await expectLedgerError(recordSupplierPayment(db, companyId, pay({ amount: "10", allocations: [{ billId: draft.id, amount: "10" }] })), "OVERPAYMENT");
@@ -351,7 +351,7 @@ describe("purchasing exports", () => {
     const { companyId, post, pay } = await setup();
     const b = await post({ supplierReference: "=HYPERLINK(1)" });
     await recordSupplierPayment(db, companyId, pay({ amount: "12", allocations: [{ billId: b.id, amount: "12" }] }));
-    const base = { db, companyId, companyName: "Test", isOwner: false, inventory: false };
+    const base = { db, companyId, companyName: "Test", canViewAudit: false, inventory: false };
     const csv = async (name: string, params = new URLSearchParams()) => (await buildExport(name, { ...base, params })).csv;
     const bills = await csv("bills");
     expect(bills).toContain("BILL-0001");

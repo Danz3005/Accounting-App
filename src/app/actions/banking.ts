@@ -26,7 +26,6 @@ import {
   type BulkTick,
   type ImportPreview,
 } from "@/lib/banking";
-import { AuthError } from "@/lib/auth/errors";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -284,13 +283,10 @@ export async function completeReconciliationAction(reconciliationId: number, _: 
   return { ok: true };
 }
 
-/** Reopening unlocks a finished reconciliation, so it is for owners only. */
+/** Reopening unlocks a finished reconciliation, so it is for owners and accountants only. */
 export async function reopenReconciliationAction(reconciliationId: number, _: ActionState): Promise<ActionState> {
   try {
-    await asMember(({ db, companyId, role }) => {
-      if (role !== "owner") throw new AuthError("FORBIDDEN", "Only owners can reopen a completed reconciliation.");
-      return reopenReconciliation(db, companyId, reconciliationId);
-    });
+    await asMember(({ db, companyId }) => reopenReconciliation(db, companyId, reconciliationId), "reconciliation.reopen");
   } catch (err) {
     return toState(err);
   }

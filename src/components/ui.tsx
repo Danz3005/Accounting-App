@@ -129,6 +129,14 @@ export function CreditNoteStatusBadge({ status, unused }: { status: "draft" | "i
   return <Badge tone="green">Issued</Badge>;
 }
 
+/** Posted supplier credit notes with credit left to apply or get refunded show "Unused credit". */
+export function SupplierCreditStatusBadge({ status, unused }: { status: "draft" | "posted" | "void"; unused?: string }) {
+  if (status === "draft") return <Badge tone="amber">Draft</Badge>;
+  if (status === "void") return <Badge>Void</Badge>;
+  if (unused !== undefined && money(unused).gt(0)) return <Badge tone="blue">Unused credit</Badge>;
+  return <Badge tone="green">Posted</Badge>;
+}
+
 export function RecurringStatusBadge({ status }: { status: "active" | "paused" | "finished" }) {
   if (status === "active") return <Badge tone="green">Active</Badge>;
   if (status === "paused") return <Badge tone="amber">Paused</Badge>;

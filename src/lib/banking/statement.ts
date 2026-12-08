@@ -7,6 +7,7 @@ import {
   bankReconciliations,
   bankStatementImports,
   bankStatementLines,
+  companies,
   journalEntries,
   journalLines,
   users,
@@ -19,11 +20,14 @@ import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { money } from "@/lib/money";
 import { getBankAccount, lockBankAccount, onStatementSql, ownCreditSql, ownDebitSql, saveCsvMapping } from "./accounts";
+import { detectStatementFormat, parseOfx, parseQif, qifOptionsSchema, type StatementFormat, type StatementInfo } from "./formats";
 import {
   csvMappingSchema,
   mapStatementRows,
   MAX_STATEMENT_BYTES,
   MAX_STATEMENT_ROWS,
+  type CsvMapping,
+  type MappedStatement,
   type StatementRow,
 } from "./mapping";
 
@@ -46,6 +50,7 @@ export function statementLineHash(row: Pick<StatementRow, "date" | "amount" | "d
 }
 
 export interface ImportPreview {
+  format: StatementFormat;
   rows: Array<StatementRow & { duplicate: boolean }>;
   errors: Array<{ row: number; message: string }>;
   /** Rows that would be imported / are already there / have no amount. */
@@ -54,18 +59,62 @@ export interface ImportPreview {
   blankCount: number;
 }
 
-function readFile(text: string, mappingInput: unknown) {
-  if (typeof text !== "string" || text.trim() === "") throw new LedgerError("VALIDATION", "Choose a CSV file to import.");
+interface ReadFile {
+  format: StatementFormat;
+  /** CSV only: the column mapping, remembered on the bank account. */
+  mapping: CsvMapping | null;
+  mapped: MappedStatement;
+  info: StatementInfo | null;
+}
+
+/**
+ * Reads a statement file. The format is decided from the file itself (never
+ * from what the browser says): OFX / QFX and QIF describe their own columns,
+ * CSV needs the mapping, QIF how its dates and numbers are written.
+ */
+function readFile(text: string, mappingInput: unknown): ReadFile {
+  if (typeof text !== "string" || text.trim() === "") throw new LedgerError("VALIDATION", "Choose a statement file to import.");
   if (Buffer.byteLength(text, "utf8") > MAX_STATEMENT_BYTES) {
     throw new LedgerError("VALIDATION", "The file is larger than 1 MB. Split it into shorter periods.");
   }
-  const parsed = csvMappingSchema.safeParse(mappingInput);
-  if (!parsed.success) throw new LedgerError("VALIDATION", "Choose which column holds the date, the description and the amount.");
-  const cells = parseCsv(text);
-  if (cells.length > MAX_STATEMENT_ROWS + 1) {
-    throw new LedgerError("VALIDATION", `The file has more than ${MAX_STATEMENT_ROWS} rows. Split it into shorter periods.`);
+  const tooLong = () =>
+    new LedgerError("VALIDATION", `The file has more than ${MAX_STATEMENT_ROWS} rows. Split it into shorter periods.`);
+  const format = detectStatementFormat(text);
+  if (format === "csv") {
+    const parsed = csvMappingSchema.safeParse(mappingInput);
+    if (!parsed.success) throw new LedgerError("VALIDATION", "Choose which column holds the date, the description and the amount.");
+    const cells = parseCsv(text);
+    if (cells.length > MAX_STATEMENT_ROWS + 1) throw tooLong();
+    return { format, mapping: parsed.data, mapped: mapStatementRows(cells, parsed.data), info: null };
   }
-  return { mapping: parsed.data, mapped: mapStatementRows(cells, parsed.data) };
+  let statement;
+  if (format === "ofx") {
+    statement = parseOfx(text);
+  } else {
+    const options = qifOptionsSchema.safeParse(mappingInput);
+    if (!options.success) throw new LedgerError("VALIDATION", "Choose how the file writes its dates and amounts.");
+    statement = parseQif(text, options.data);
+  }
+  if (statement.fileError) throw new LedgerError("VALIDATION", statement.fileError);
+  if (statement.rows.length + statement.errors.length > MAX_STATEMENT_ROWS) throw tooLong();
+  return { format, mapping: null, mapped: statement, info: statement.info };
+}
+
+/**
+ * A file that names its currency (OFX does) must be in the bank account's:
+ * amounts are never converted on the way in.
+ */
+async function assertFileCurrency(db: Executor, companyId: number, bankAccountId: number, info: StatementInfo | null) {
+  if (!info?.currency) return;
+  const bank = await getBankAccount(db, companyId, bankAccountId);
+  const [company] = await db.select({ base: companies.baseCurrency }).from(companies).where(eq(companies.id, companyId));
+  const own = bank.currency ?? company?.base;
+  if (own && info.currency !== own) {
+    throw new LedgerError(
+      "VALIDATION",
+      `The file is in ${info.currency}, but this bank account is in ${own}. Choose the ${info.currency} account.`,
+    );
+  }
 }
 
 /**
@@ -96,11 +145,13 @@ export async function previewImport(
   bankAccountId: number,
   input: { text: string; mapping: unknown },
 ): Promise<ImportPreview> {
-  const { mapped } = readFile(input.text, input.mapping);
+  const { format, mapped, info } = readFile(input.text, input.mapping);
   await getBankAccount(db, companyId, bankAccountId);
+  await assertFileCurrency(db, companyId, bankAccountId, info);
   const rows = await withDuplicates(db, bankAccountId, mapped.rows);
   const duplicateCount = rows.filter((r) => r.duplicate).length;
   return {
+    format,
     rows: rows.map(({ row, date, description, reference, amount, duplicate }) => ({
       row,
       date,
@@ -127,7 +178,7 @@ export async function importStatement(
   bankAccountId: number,
   input: { fileName: string; text: string; mapping: unknown },
 ): Promise<{ importId: number | null; imported: number; skipped: number }> {
-  const { mapping, mapped } = readFile(input.text, input.mapping);
+  const { format, mapping, mapped, info } = readFile(input.text, input.mapping);
   if (mapped.errors.length > 0) {
     const shown = mapped.errors.slice(0, 5).map((e) => `Row ${e.row}: ${e.message}`);
     const more = mapped.errors.length > 5 ? ` (and ${mapped.errors.length - 5} more)` : "";
@@ -139,7 +190,8 @@ export async function importStatement(
     await lockCompany(tx, companyId);
     const bank = await lockBankAccount(tx, companyId, bankAccountId);
     if (!bank.isActive) throw new LedgerError("VALIDATION", "This bank account is inactive.");
-    await saveCsvMapping(tx, bankAccountId, mapping);
+    await assertFileCurrency(tx, companyId, bankAccountId, info);
+    if (mapping) await saveCsvMapping(tx, bankAccountId, mapping);
     const rows = await withDuplicates(tx, bankAccountId, mapped.rows);
     const fresh = rows.filter((r) => !r.duplicate);
     const skipped = rows.length - fresh.length;
@@ -150,7 +202,7 @@ export async function importStatement(
       .values({
         companyId,
         bankAccountId,
-        fileName: (input.fileName || "statement.csv").slice(0, 255),
+        fileName: (input.fileName || `statement.${format}`).slice(0, 255),
         rowsImported: fresh.length,
         rowsSkipped: skipped,
         importedBy: currentActor()?.userId ?? null,

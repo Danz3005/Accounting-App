@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { inventoryContext } from "@/lib/context";
 import { getInventorySettings } from "@/lib/inventory";
+import { getOpeningAccount } from "@/lib/opening";
 import { todayIso } from "@/lib/dates";
 import { AdjustmentForm } from "@/components/adjustment-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
@@ -11,14 +12,18 @@ export const metadata = { title: "New adjustment" };
 export default async function NewAdjustmentPage({ searchParams }: PageProps<"/inventory/adjustments/new">) {
   const { db, companyId } = await inventoryContext();
   const kind = (await searchParams).kind === "opening" ? "opening" : "adjustment";
-  const [locations, items, accounts, settings] = await Promise.all([
+  const [locations, items, accounts, settings, openingAccount] = await Promise.all([
     activeLocationOptions(db, companyId),
     stockItemOptions(db, companyId),
     offsetAccountOptions(db, companyId),
     getInventorySettings(db, companyId),
+    getOpeningAccount(db, companyId),
   ]);
   const defaultOffset =
-    kind === "opening" ? (accounts.find((a) => a.type === "equity")?.id ?? null) : settings.adjustmentAccountId;
+    kind === "opening"
+      ? // Against the opening balance account, like everything else brought over.
+        ((accounts.find((a) => a.id === openingAccount?.id) ?? accounts.find((a) => a.type === "equity"))?.id ?? null)
+      : settings.adjustmentAccountId;
 
   return (
     <>

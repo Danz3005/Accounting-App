@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { recordSupplierPaymentAction } from "@/app/actions/purchasing";
@@ -42,6 +43,7 @@ export function SupplierPaymentForm({
   paidFromAccounts,
   defaultPaidFromAccountId,
   preselectBillId,
+  existingCredit = "0",
   defaultDate,
   fromBank = null,
   currency = null,
@@ -53,6 +55,8 @@ export function SupplierPaymentForm({
   paidFromAccounts: AccountOption[];
   defaultPaidFromAccountId: number | null;
   preselectBillId: number | null;
+  /** The supplier's unused credit already on file. */
+  existingCredit?: string;
   defaultDate: string;
   /** The bank statement row this payment is recorded from, if any. */
   fromBank?: { statementLineId: number; date: string; amount: string; description: string } | null;
@@ -73,10 +77,13 @@ export function SupplierPaymentForm({
   const accountCurrency = paidFrom ? (paidFrom.currency ?? null) : undefined;
   const [rateText, setRateText] = useState("");
   // From a bank row on a base-currency account, the row's amount is what left in base currency.
-  const [baseText, setBaseText] = useState(fromBank && currency && paidFrom && !paidFrom.currency ? fromBank.amount : "");
+  const bankRowInBase = Boolean(fromBank && currency && paidFrom && !paidFrom.currency);
+  const [baseText, setBaseText] = useState(bankRowInBase ? (fromBank?.amount ?? "") : "");
   const [method, setMethod] = useState("bank_transfer");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  // Blank means "the total applied"; more than that is kept as supplier credit.
+  const [paid, setPaid] = useState(bankRowInBase ? "" : (fromBank?.amount ?? ""));
   const [applied, setApplied] = useState<Record<number, string>>(() => {
     const pre = bills.find((i) => i.id === preselectBillId);
     return pre ? { [pre.id]: cents(pre.balance) } : {};
@@ -90,9 +97,15 @@ export function SupplierPaymentForm({
     return { inv, text, amt, bad, over };
   });
   const total = rows.reduce((s, r) => (r.amt && !r.bad ? s.plus(r.amt) : s), money(0));
-  const problems = rows.some((r) => r.bad || r.over);
+  const paidText = paid.trim();
+  const paidAmt = paidText ? parseQuantityLike(paidText) : total;
+  const paidBad = paidAmt === null || paidAmt.decimalPlaces() > 2 || paidAmt.lt(0);
+  const amount = paidBad ? money(0) : paidAmt;
+  const leftOver = amount.minus(total);
+  const overApplied = !paidBad && leftOver.lt(0);
+  const problems = rows.some((r) => r.bad || r.over) || paidBad || overApplied;
   const fxOk = bankSideOk(fx, currency, accountCurrency, date, rateText, baseText);
-  const canPost = supplierId !== null && deposit !== "" && date !== "" && total.gt(0) && !problems && fxOk;
+  const canPost = supplierId !== null && deposit !== "" && date !== "" && amount.gt(0) && !problems && fxOk;
   const cur = (v: Parameters<typeof inCurrency>[0]) => inCurrency(v, currency);
   const totalOwed = bills.reduce((s, i) => s.plus(i.balance), money(0));
 
@@ -104,7 +117,7 @@ export function SupplierPaymentForm({
     method,
     reference,
     notes,
-    amount: total.toFixed(2),
+    amount: amount.toFixed(2),
     exchangeRate: currency && accountCurrency === currency ? rateText : null,
     baseAmount: currency && accountCurrency === null ? baseText : null,
     allocations: sent.map((r) => ({ billId: r.inv.id, amount: r.text })),
@@ -157,6 +170,27 @@ export function SupplierPaymentForm({
           />
         </div>
         <div className="sm:col-span-2">
+          <label className={label} htmlFor="pay-amount">Amount paid{currency ? ` (${currency})` : ""}</label>
+          <input
+            id="pay-amount"
+            inputMode="decimal"
+            autoComplete="off"
+            value={paid}
+            onChange={(e) => setPaid(e.target.value)}
+            placeholder={total.gt(0) ? `${total.toFixed(2)} (the total applied)` : "0.00"}
+            className={`${input} text-right tabular-nums ${paidBad || overApplied ? "border-red-400" : ""}`}
+          />
+          {overApplied ? (
+            <p className="mt-1 text-xs text-red-700">You applied {cur(total)}, more than was paid</p>
+          ) : (
+            leftOver.gt(0) && (
+              <p className="mt-1 text-xs text-slate-600">
+                {cur(leftOver)} is left as supplier credit, to apply to later bills or get refunded.
+              </p>
+            )
+          )}
+        </div>
+        <div className="sm:col-span-2">
           <label className={label} htmlFor="pay-date">Date paid</label>
           <input id="pay-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
         </div>
@@ -194,7 +228,7 @@ export function SupplierPaymentForm({
           currency={currency}
           accountCurrency={accountCurrency}
           date={date}
-          amount={total}
+          amount={amount}
           rateText={rateText}
           onRate={setRateText}
           baseText={baseText}
@@ -202,6 +236,16 @@ export function SupplierPaymentForm({
           verb="left"
         />
       </div>
+
+      {supplierId !== null && money(existingCredit).gt(0) && (
+        <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          You already have {cur(existingCredit)} of unused credit with this supplier.{" "}
+          <Link href={`/suppliers/${supplierId}/apply-credit`} className="font-medium underline">
+            Apply it to bills
+          </Link>{" "}
+          instead of paying new money.
+        </div>
+      )}
 
       {supplierId !== null && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -218,7 +262,9 @@ export function SupplierPaymentForm({
             )}
           </div>
           {bills.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-slate-500">You owe this supplier nothing.</p>
+            <p className="px-4 py-8 text-center text-sm text-slate-500">
+              You owe this supplier nothing. Enter the amount paid to keep it as a prepayment (supplier credit).
+            </p>
           ) : (
             <table className="w-full min-w-[640px]">
               <thead className="bg-slate-50">
@@ -270,7 +316,7 @@ export function SupplierPaymentForm({
               <tfoot className="border-t border-slate-200">
                 <tr>
                   <td colSpan={4} className={`${tdRight} font-semibold`}>
-                    Amount paid
+                    Applied to bills
                   </td>
                   <td className={`${tdRight} text-base font-semibold tabular-nums`}>{formatMoney(total)}</td>
                 </tr>
@@ -295,12 +341,12 @@ export function SupplierPaymentForm({
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-2xl text-sm text-slate-500">
-          The amount paid is the total applied to bills. Recording it posts Dr Accounts Payable / Cr the account paid
-          from. Payments cannot be edited; void one to correct it.
+          Recording it posts Dr Accounts Payable / Cr the account paid from. Anything not applied to bills stays as
+          supplier credit. Payments cannot be edited; void one to correct it.
           {currency && " A difference between this payment's rate and the bills' rates is posted as an exchange gain or loss."}
         </p>
         <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Recording…" : `Record payment${total.gt(0) ? ` of ${cur(total)}` : ""}`}
+          {pending ? "Recording…" : `Record payment${amount.gt(0) ? ` of ${cur(amount)}` : ""}`}
         </button>
       </div>
     </form>

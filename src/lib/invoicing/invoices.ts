@@ -29,6 +29,7 @@ import { parseRate } from "@/lib/currency/convert";
 import { createEntry, lockCompany, reverseEntry } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
+import { assertOpeningLines } from "@/lib/opening/rules";
 import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
 import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
@@ -329,7 +330,8 @@ async function costStockLines(
  * account) / Cr Taxes Payable. If posting fails (closed period, bad
  * account), the whole transaction rolls back, number included.
  */
-async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
+/** Issues a draft inside an open transaction (also used for opening invoices, see src/lib/opening). */
+export async function issueInvoiceWithinTx(tx: Tx, companyId: number, invoiceId: number) {
   const company = await lockCompany(tx, companyId);
   const invoice = await lockInvoice(tx, companyId, invoiceId);
   if (invoice.status !== "draft") throw new LedgerError("IMMUTABLE", "This invoice has already been issued.");
@@ -341,12 +343,17 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
     .where(eq(invoiceLines.invoiceId, invoiceId))
     .orderBy(asc(invoiceLines.lineNo));
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line item before issuing.");
-  await assertRevenueAccounts(
-    tx,
-    companyId,
-    lines.map((l) => l.revenueAccountId),
-  );
-  await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
+  if (invoice.isOpening) {
+    // A balance brought over from another system: against the opening balance account, no tax.
+    assertOpeningLines(company, lines.map((l) => ({ ...l, accountId: l.revenueAccountId })));
+  } else {
+    await assertRevenueAccounts(
+      tx,
+      companyId,
+      lines.map((l) => l.revenueAccountId),
+    );
+    await assertTaxCodeRates(tx, companyId, lines, { requireActive: true });
+  }
 
   const totals = invoiceTotals(lines);
   if (!totals.total.gt(0)) throw new LedgerError("VALIDATION", "An invoice total must be greater than zero.");
@@ -416,18 +423,20 @@ async function issueWithinTx(tx: Tx, companyId: number, invoiceId: number) {
       stock.moves.map((m) => ({ ...m, kind: "sale" as const, invoiceId, journalEntryId: entry.id })),
     );
   }
-  await recordDocumentTax(tx, companyId, {
-    ref: { invoiceId },
-    side: "sale",
-    sign: 1,
-    date: invoice.issueDate,
-    journalEntryId: entry.id,
-    taxAccountId: company.salesTaxAccountId,
-    exchangeRate: booked.rate,
-    baseTotal: booked.baseTotal,
-    baseTax,
-    lines,
-  });
+  if (!invoice.isOpening) {
+    await recordDocumentTax(tx, companyId, {
+      ref: { invoiceId },
+      side: "sale",
+      sign: 1,
+      date: invoice.issueDate,
+      journalEntryId: entry.id,
+      taxAccountId: company.salesTaxAccountId,
+      exchangeRate: booked.rate,
+      baseTotal: booked.baseTotal,
+      baseTax,
+      lines,
+    });
+  }
 
   await tx
     .update(invoices)
@@ -474,7 +483,7 @@ export async function createInvoice(
   const id = await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
     const id = await insertDraftWithinTx(tx, companyId, data);
-    if (opts.issue) await issueWithinTx(tx, companyId, id);
+    if (opts.issue) await issueInvoiceWithinTx(tx, companyId, id);
     return id;
   });
   return getInvoice(db, companyId, id);
@@ -593,13 +602,13 @@ export async function updateInvoiceDraft(
       action: "update",
       details: { customerId: data.customerId, total: data.total, lines: data.lines.length },
     });
-    if (opts.issue) await issueWithinTx(tx, companyId, invoiceId);
+    if (opts.issue) await issueInvoiceWithinTx(tx, companyId, invoiceId);
   });
   return getInvoice(db, companyId, invoiceId);
 }
 
 export async function issueInvoice(db: Executor, companyId: number, invoiceId: number): Promise<InvoiceDetail> {
-  await runTx(db, (tx) => issueWithinTx(tx, companyId, invoiceId));
+  await runTx(db, (tx) => issueInvoiceWithinTx(tx, companyId, invoiceId));
   return getInvoice(db, companyId, invoiceId);
 }
 
@@ -719,6 +728,8 @@ export interface InvoiceDetail {
   invoiceNumber: number | null;
   label: string;
   status: InvoiceStatus;
+  /** A balance brought over from another system (no tax, posted against the opening balance account). */
+  isOpening: boolean;
   issueDate: string;
   dueDate: string;
   reference: string | null;
@@ -843,6 +854,7 @@ export async function getInvoice(db: Executor, companyId: number, invoiceId: num
     invoiceNumber: inv.invoiceNumber,
     label: formatInvoiceNumber(inv.invoiceNumber),
     status: inv.status,
+    isOpening: inv.isOpening,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
     reference: inv.reference,

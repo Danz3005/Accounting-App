@@ -1,10 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Executor, Tx } from "@/db";
-import { accounts, bills, companies } from "@/db/schema";
+import { accounts, bills, companies, supplierCredits, supplierPayments } from "@/db/schema";
 import { writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
+import { billPaidSql, supplierCreditUnusedSql, supplierPaymentUnusedSql } from "./settled";
 
 // Which accounts bills and supplier payments post to.
 
@@ -33,8 +34,8 @@ export async function getPurchaseSettings(db: Executor, companyId: number): Prom
 }
 
 /**
- * The Accounts Payable account holds what unpaid bills owe, so it can only
- * change while no posted bill is still unpaid.
+ * The Accounts Payable account holds what unpaid bills owe and the supplier
+ * credit not yet used, so it can only change while there is neither.
  */
 export async function assertPayableChangeAllowed(
   tx: Executor,
@@ -46,21 +47,32 @@ export async function assertPayableChangeAllowed(
   const [open] = await tx
     .select({ id: bills.id })
     .from(bills)
-    .where(
-      and(
-        eq(bills.companyId, companyId),
-        eq(bills.status, "posted"),
-        sql`${bills.total} > COALESCE((
-          SELECT SUM(a.amount) FROM supplier_payment_allocations a
-          JOIN supplier_payments p ON p.id = a.payment_id
-          WHERE a.bill_id = ${bills.id} AND p.status = 'posted'), 0)`,
-      ),
-    )
+    .where(and(eq(bills.companyId, companyId), eq(bills.status, "posted"), sql`${bills.total} > ${billPaidSql}`))
     .limit(1);
   if (open) {
     throw new LedgerError(
       "VALIDATION",
       "The Accounts Payable account can't change while bills are unpaid: what they owe is held there.",
+    );
+  }
+  const [payment] = await tx
+    .select({ id: supplierPayments.id })
+    .from(supplierPayments)
+    .where(
+      and(eq(supplierPayments.companyId, companyId), eq(supplierPayments.status, "posted"), sql`${supplierPaymentUnusedSql} > 0`),
+    )
+    .limit(1);
+  const [note] = await tx
+    .select({ id: supplierCredits.id })
+    .from(supplierCredits)
+    .where(
+      and(eq(supplierCredits.companyId, companyId), eq(supplierCredits.status, "posted"), sql`${supplierCreditUnusedSql} > 0`),
+    )
+    .limit(1);
+  if (payment || note) {
+    throw new LedgerError(
+      "VALIDATION",
+      "The Accounts Payable account can't change while supplier credit is unused: it is held there. Apply it to bills or record its refund first.",
     );
   }
 }

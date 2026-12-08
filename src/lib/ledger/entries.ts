@@ -10,10 +10,15 @@ import {
   customerPayments,
   customerRefunds,
   fxRevaluations,
+  supplierCreditAllocations,
+  supplierCredits,
+  supplierPaymentAllocations,
   supplierPayments,
+  supplierRefunds,
   invoices,
   journalEntries,
   journalLines,
+  openingBalances,
   paymentAllocations,
   stockAdjustments,
   stockReceipts,
@@ -429,6 +434,40 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
     .where(and(eq(creditNotes.companyId, companyId), eq(creditNoteAllocations.fxEntryId, entryId)))
     .limit(1);
   if (creditNoteFx) return `credit note CN-${pad(creditNoteFx.n)} (credit applied to an invoice)`;
+  const [supplierCredit] = await db
+    .select({ n: supplierCredits.creditNumber })
+    .from(supplierCredits)
+    .where(
+      and(
+        eq(supplierCredits.companyId, companyId),
+        or(eq(supplierCredits.journalEntryId, entryId), eq(supplierCredits.voidEntryId, entryId)),
+      ),
+    );
+  if (supplierCredit) return `supplier credit note SCN-${pad(supplierCredit.n)}`;
+  const [supplierRefund] = await db
+    .select({ n: supplierRefunds.refundNumber })
+    .from(supplierRefunds)
+    .where(
+      and(
+        eq(supplierRefunds.companyId, companyId),
+        or(eq(supplierRefunds.journalEntryId, entryId), eq(supplierRefunds.voidEntryId, entryId)),
+      ),
+    );
+  if (supplierRefund) return `supplier refund SRF-${pad(supplierRefund.n)}`;
+  const [supplierPaymentFx] = await db
+    .select({ n: supplierPayments.paymentNumber })
+    .from(supplierPaymentAllocations)
+    .innerJoin(supplierPayments, eq(supplierPayments.id, supplierPaymentAllocations.paymentId))
+    .where(and(eq(supplierPayments.companyId, companyId), eq(supplierPaymentAllocations.fxEntryId, entryId)))
+    .limit(1);
+  if (supplierPaymentFx) return `supplier payment BP-${pad(supplierPaymentFx.n)} (credit applied to a bill)`;
+  const [supplierCreditFx] = await db
+    .select({ n: supplierCredits.creditNumber })
+    .from(supplierCreditAllocations)
+    .innerJoin(supplierCredits, eq(supplierCredits.id, supplierCreditAllocations.creditId))
+    .where(and(eq(supplierCredits.companyId, companyId), eq(supplierCreditAllocations.fxEntryId, entryId)))
+    .limit(1);
+  if (supplierCreditFx) return `supplier credit note SCN-${pad(supplierCreditFx.n)} (credit applied to a bill)`;
   const [revaluation] = await db
     .select({ n: fxRevaluations.revaluationNumber })
     .from(fxRevaluations)
@@ -443,6 +482,16 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
       ),
     );
   if (revaluation) return `revaluation REV-${pad(revaluation.n)}`;
+  const [opening] = await db
+    .select({ date: openingBalances.openingDate })
+    .from(openingBalances)
+    .where(
+      and(
+        eq(openingBalances.companyId, companyId),
+        or(eq(openingBalances.journalEntryId, entryId), eq(openingBalances.voidEntryId, entryId)),
+      ),
+    );
+  if (opening) return `the opening balances of ${opening.date}`;
   return null;
 }
 

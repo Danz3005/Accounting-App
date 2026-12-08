@@ -9,6 +9,7 @@ import {
   invoices,
   journalEntries,
   journalLines,
+  supplierCredits,
   suppliers,
   taxCodes,
   taxTransactions,
@@ -179,7 +180,7 @@ export interface TaxTransactionRow {
   id: number;
   date: string;
   side: TaxSide;
-  /** "INV-0001", "CN-0001" or "BILL-0001". */
+  /** "INV-0001", "CN-0001", "BILL-0001" or "SCN-0001". */
   document: string;
   /** Where the document opens in the app. */
   href: string;
@@ -214,12 +215,15 @@ export async function listTaxTransactions(
       invoiceId: taxTransactions.invoiceId,
       creditNoteId: taxTransactions.creditNoteId,
       billId: taxTransactions.billId,
+      supplierCreditId: taxTransactions.supplierCreditId,
       invoiceNumber: invoices.invoiceNumber,
       invoiceVoidEntry: invoices.voidEntryId,
       creditNoteNumber: creditNotes.creditNoteNumber,
       creditNoteVoidEntry: creditNotes.voidEntryId,
       billNumber: bills.billNumber,
       billVoidEntry: bills.voidEntryId,
+      supplierCreditNumber: supplierCredits.creditNumber,
+      supplierCreditVoidEntry: supplierCredits.voidEntryId,
       customer: customers.name,
       supplier: suppliers.name,
     })
@@ -228,15 +232,17 @@ export async function listTaxTransactions(
     .leftJoin(invoices, eq(invoices.id, taxTransactions.invoiceId))
     .leftJoin(creditNotes, eq(creditNotes.id, taxTransactions.creditNoteId))
     .leftJoin(bills, eq(bills.id, taxTransactions.billId))
+    .leftJoin(supplierCredits, eq(supplierCredits.id, taxTransactions.supplierCreditId))
     .leftJoin(customers, sql`${customers.id} = COALESCE(${invoices.customerId}, ${creditNotes.customerId})`)
-    .leftJoin(suppliers, eq(suppliers.id, bills.supplierId))
+    .leftJoin(suppliers, sql`${suppliers.id} = COALESCE(${bills.supplierId}, ${supplierCredits.supplierId})`)
     .where(
       and(eq(taxTransactions.companyId, companyId), gte(taxTransactions.taxDate, opts.from), lte(taxTransactions.taxDate, opts.to)),
     )
     .orderBy(asc(taxTransactions.taxDate), asc(taxTransactions.id))
     .limit(opts.limit ?? 20_000);
   return rows.map((r) => {
-    const voidEntry = r.invoiceVoidEntry ?? r.creditNoteVoidEntry ?? r.billVoidEntry;
+    const voidEntry = r.invoiceVoidEntry ?? r.creditNoteVoidEntry ?? r.billVoidEntry ?? r.supplierCreditVoidEntry;
+    const pad = (n: number | null) => String(n ?? 0).padStart(4, "0");
     return {
       id: r.id,
       date: r.date,
@@ -245,8 +251,16 @@ export async function listTaxTransactions(
         ? formatInvoiceNumber(r.invoiceNumber)
         : r.creditNoteId
           ? formatCreditNoteNumber(r.creditNoteNumber)
-          : `BILL-${String(r.billNumber ?? 0).padStart(4, "0")}`,
-      href: r.invoiceId ? `/invoices/${r.invoiceId}` : r.creditNoteId ? `/credit-notes/${r.creditNoteId}` : `/bills/${r.billId}`,
+          : r.supplierCreditId
+            ? `SCN-${pad(r.supplierCreditNumber)}`
+            : `BILL-${pad(r.billNumber)}`,
+      href: r.invoiceId
+        ? `/invoices/${r.invoiceId}`
+        : r.creditNoteId
+          ? `/credit-notes/${r.creditNoteId}`
+          : r.supplierCreditId
+            ? `/supplier-credits/${r.supplierCreditId}`
+            : `/bills/${r.billId}`,
       isVoid: voidEntry !== null && voidEntry === r.journalEntryId,
       party: r.customer ?? r.supplier ?? "",
       code: r.code,

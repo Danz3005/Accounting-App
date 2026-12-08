@@ -1,3 +1,4 @@
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { listPeriods } from "@/lib/ledger";
 import { formatDate } from "@/lib/dates";
@@ -9,7 +10,9 @@ import { AddYearForm } from "./add-year-form";
 export const metadata = { title: "Fiscal periods" };
 
 export default async function PeriodsPage() {
-  const { db, companyId } = await ledgerContext();
+  const { db, companyId, role } = await ledgerContext();
+  // Closing locks a period for everyone, so it is for owners and accountants.
+  const canManage = can(role, "periods.manage");
   const periods = await listPeriods(db, companyId);
   const lastYear = periods.length ? Number(periods[periods.length - 1].endDate.slice(0, 4)) : new Date().getFullYear() - 1;
 
@@ -24,7 +27,7 @@ export default async function PeriodsPage() {
       <PageHeader
         title="Fiscal periods"
         subtitle="Entries can only be posted into an open period. Close a period once its books are final."
-        actions={<AddYearForm nextYear={lastYear + 1} />}
+        actions={canManage ? <AddYearForm nextYear={lastYear + 1} /> : undefined}
       />
       {periods.length === 0 ? (
         <Card>
@@ -32,6 +35,9 @@ export default async function PeriodsPage() {
         </Card>
       ) : (
         <div className="space-y-6">
+          {!canManage && (
+            <p className="text-sm text-slate-500">Only owners and accountants can close or reopen periods and add fiscal years.</p>
+          )}
           {[...years.entries()].map(([year, ps]) => (
             <Card key={year}>
               <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Fiscal year {year}</div>
@@ -55,7 +61,7 @@ export default async function PeriodsPage() {
                         {p.status === "open" ? <Badge tone="green">Open</Badge> : <Badge>Closed</Badge>}
                       </td>
                       <td className={`${td} text-right`}>
-                        {p.status === "open" ? (
+                        {!canManage ? null : p.status === "open" ? (
                           <ActionButton
                             action={setPeriodStatusAction.bind(null, p.id, "closed")}
                             confirm={`Close ${p.name}? No entries can be posted into it until it is reopened.`}

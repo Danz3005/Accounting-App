@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { CURRENCIES, currencyContext, currencyLabel, currencyUsage, formatRate, listRates } from "@/lib/currency";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -17,7 +18,8 @@ export default async function CurrenciesPage() {
     listRates(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
   ]);
-  const isOwner = role === "owner";
+  // Which currencies the company uses and where exchange differences post: owners and accountants.
+  const isOwner = can(role, "accounting.settings");
   const today = todayIso();
   const addable = Object.entries(CURRENCIES)
     .filter(([code]) => code !== ctx.base && !ctx.foreign.includes(code))
@@ -45,7 +47,7 @@ export default async function CurrenciesPage() {
         title="Currencies"
         subtitle={`The books are kept in ${company.baseCurrency}. Add the other currencies you invoice, buy or bank in.`}
       />
-      <SettingsTabs current="/settings/currencies" isOwner={isOwner} />
+      <SettingsTabs current="/settings/currencies" role={role} />
 
       <div className="space-y-6">
         <Card>
@@ -89,7 +91,7 @@ export default async function CurrenciesPage() {
             {isOwner ? (
               <AddCurrencyForm options={addable} />
             ) : (
-              <p className="text-sm text-slate-500">Only owners can add or remove currencies.</p>
+              <p className="text-sm text-slate-500">Only owners and accountants can add or remove currencies.</p>
             )}
           </div>
         </Card>
@@ -153,7 +155,7 @@ export default async function CurrenciesPage() {
                   unrealisedId={ctx.fxUnrealisedAccountId}
                 />
               ) : (
-                <p className="text-sm text-slate-500">Only owners can change these accounts.</p>
+                <p className="text-sm text-slate-500">Only owners and accountants can change these accounts.</p>
               )}
             </Card>
           </>

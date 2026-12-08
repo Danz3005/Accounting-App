@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { saveBillAction } from "@/app/actions/purchasing";
+import { saveSupplierCreditAction } from "@/app/actions/supplier-credits";
 import { invoiceTotals, lineAmounts, parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatRate, toBase } from "@/lib/currency/convert";
-import { formatMoney, money } from "@/lib/money";
+import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
 import { effectiveRate, RateField, type FxData } from "./rate-field";
 import { taxChoice, TaxSelect, type TaxCodeOption } from "./tax-select";
@@ -55,6 +56,17 @@ export interface BillFormInitial {
   }>;
 }
 
+/** The posted bill a supplier credit note corrects. */
+export interface CreditedBill {
+  id: number;
+  label: string;
+  billDate: string;
+  /** How much more can be credited on it, in the bill's currency. */
+  room: string;
+  /** The bill's booked rate: the credit note is booked at it (null for base-currency bills). */
+  exchangeRate: string | null;
+}
+
 let nextKey = 1;
 
 /** Shows a stored number without needless zeros: "2.5000" -> "2.5". */
@@ -77,17 +89,27 @@ function daysBetween(from: string, to: string): number | null {
 
 const isBlank = (l: Line) => !l.description.trim() && !l.quantity.trim() && !l.unitPrice.trim();
 
-/** A supplier bill: header, expense lines with tax, totals. Saves as draft or posts. */
+/**
+ * A supplier bill: header, expense lines with tax, totals. Saves as draft or
+ * posts. With mode "credit" it is a supplier credit note (no due date,
+ * optionally crediting a posted bill); `billId` is then the credit note's id
+ * and `initial.billDate` its date.
+ */
 export function BillForm({
+  mode = "bill",
   suppliers,
   accounts,
   taxCodes = [],
   billId = null,
+  creditedBill = null,
   initial,
   defaultDate,
   canPost,
   fx,
 }: {
+  mode?: "bill" | "credit";
+  /** Credit notes only: the bill being credited. Fixes the supplier and the rate. */
+  creditedBill?: CreditedBill | null;
   suppliers: BillSupplierOption[];
   /** Accounts a bill line may be debited to (expense and asset accounts). */
   accounts: BillAccountOption[];
@@ -102,7 +124,8 @@ export function BillForm({
   fx?: FxData;
 }) {
   const formId = useId();
-  const [state, action, pending] = useActionState(saveBillAction.bind(null, billId), null);
+  const isCredit = mode === "credit";
+  const [state, action, pending] = useActionState((isCredit ? saveSupplierCreditAction : saveBillAction).bind(null, billId), null);
   const blankLine = (): Line => ({ key: nextKey++, description: "", accountId: "", quantity: "1", unitPrice: "", taxRate: "", taxCodeId: "" });
   const termsOf = (id: string) => suppliers.find((s) => String(s.id) === id)?.paymentTermsDays ?? 30;
 
@@ -116,7 +139,10 @@ export function BillForm({
   const [rateText, setRateText] = useState(initial?.exchangeRate ? formatRate(initial.exchangeRate) : "");
   // The bill is in its supplier's currency (null = base).
   const currency = suppliers.find((s) => String(s.id) === supplierId)?.currency ?? null;
-  const rate = effectiveRate(fx, currency, billDate, rateText);
+  // A credit note on a bill is booked at the bill's rate.
+  const fixedRate =
+    currency && creditedBill?.exchangeRate ? { rate: creditedBill.exchangeRate, why: `the rate of ${creditedBill.label}` } : undefined;
+  const rate = fixedRate ? { rate: fixedRate.rate, invalid: false, fromTable: false } : effectiveRate(fx, currency, billDate, rateText);
   const [lines, setLines] = useState<Line[]>(() =>
     initial?.lines.length
       ? initial.lines.map((l) => ({
@@ -154,19 +180,22 @@ export function BillForm({
     if (sent[Number(k)]) serverLineErrors[sent[Number(k)].i] = msg;
   }
 
-  const headerOk = supplierId !== "" && billDate !== "" && dueDate !== "" && dueDate >= billDate;
+  const tooEarly = creditedBill !== null && billDate !== "" && billDate < creditedBill.billDate;
+  const headerOk = isCredit
+    ? supplierId !== "" && billDate !== "" && !tooEarly
+    : supplierId !== "" && billDate !== "" && dueDate !== "" && dueDate >= billDate;
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
-  const canSave = headerOk && linesOk && !rate.invalid;
+  const overRoom = creditedBill !== null && totals.total.gt(creditedBill.room);
+  const canSave = headerOk && linesOk && !rate.invalid && !overRoom;
   // A foreign bill needs a rate to be posted (typed, or in the rate table).
   const postReady = canSave && totals.total.gt(0) && canPost && (!currency || rate.rate !== null);
 
   const payload = JSON.stringify({
     supplierId: Number(supplierId) || null,
-    billDate,
-    dueDate,
+    ...(isCredit ? { billId: creditedBill?.id ?? null, creditDate: billDate } : { billDate, dueDate }),
     supplierReference,
     notes,
-    exchangeRate: currency ? rateText : null,
+    exchangeRate: currency && !fixedRate ? rateText : null,
     lines: sent.map(({ l }) => ({
       description: l.description,
       accountId: Number(l.accountId) || null,
@@ -188,6 +217,7 @@ export function BillForm({
   }
 
   function changeBillDate(next: string) {
+    if (isCredit) return setBillDate(next);
     const keep = daysBetween(billDate, dueDate);
     setBillDate(next);
     if (keep !== null && keep >= 0 && next) setDueDate(addDays(next, keep));
@@ -200,6 +230,7 @@ export function BillForm({
     { label: "Liabilities", list: accounts.filter((a) => a.type === "liability") },
   ].filter((g) => g.list.length > 0);
   const terms = daysBetween(billDate, dueDate);
+  const what = isCredit ? "credit note" : "bill";
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
@@ -212,6 +243,7 @@ export function BillForm({
           <select
             id={`${formId}-supplier`}
             required
+            disabled={creditedBill !== null}
             value={supplierId}
             onChange={(e) => changeSupplier(e.target.value)}
             className={input}
@@ -223,60 +255,88 @@ export function BillForm({
               </option>
             ))}
           </select>
-          <Link href="/suppliers/new?returnTo=bill" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
-            + New supplier
-          </Link>
+          {!isCredit && (
+            <Link href="/suppliers/new?returnTo=bill" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
+              + New supplier
+            </Link>
+          )}
         </div>
         <div className="sm:col-span-3">
-          <label className={label} htmlFor={`${formId}-ref`}>Supplier&apos;s invoice number</label>
+          <label className={label} htmlFor={`${formId}-ref`}>
+            {isCredit ? "Supplier's credit note number" : "Supplier's invoice number"}
+          </label>
           <input
             id={`${formId}-ref`}
             maxLength={100}
             value={supplierReference}
             onChange={(e) => setSupplierReference(e.target.value)}
-            placeholder="As printed on their invoice"
+            placeholder={isCredit ? "As printed on their credit note" : "As printed on their invoice"}
             className={input}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-date`}>Bill date</label>
+        {isCredit && (
+          <div className="sm:col-span-6">
+            <div className={label}>Bill credited</div>
+            {creditedBill ? (
+              <p className="text-sm text-slate-700">
+                <Link href={`/bills/${creditedBill.id}`} className="font-medium underline">
+                  {creditedBill.label}
+                </Link>{" "}
+                · up to {inCurrency(creditedBill.room, currency)} can still be credited. It reduces what is owed on the
+                bill; anything above the bill&apos;s balance becomes supplier credit.
+              </p>
+            ) : (
+              <p className="text-sm text-slate-500">
+                None: the whole amount becomes supplier credit, to apply to bills or get refunded. To credit one bill,
+                open the bill and choose Credit note.
+              </p>
+            )}
+          </div>
+        )}
+        <div className={isCredit ? "sm:col-span-3" : "sm:col-span-2"}>
+          <label className={label} htmlFor={`${formId}-date`}>{isCredit ? "Credit note date" : "Bill date"}</label>
           <input
             id={`${formId}-date`}
             type="date"
             required
+            min={creditedBill?.billDate}
             value={billDate}
             onChange={(e) => changeBillDate(e.target.value)}
-            className={input}
+            className={`${input} ${tooEarly ? "border-red-400" : ""}`}
           />
+          {tooEarly && creditedBill && <p className="mt-1 text-xs text-red-700">Before the date of {creditedBill.label}</p>}
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-due`}>Due date</label>
-          <input
-            id={`${formId}-due`}
-            type="date"
-            required
-            min={billDate}
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className={`${input} ${dueDate && billDate && dueDate < billDate ? "border-red-400" : ""}`}
-          />
-          {dueDate && billDate && dueDate < billDate ? (
-            <p className="mt-1 text-xs text-red-700">Due date is before the bill date</p>
-          ) : (
-            terms !== null && (
-              <p className="mt-1 text-xs text-slate-500">{terms === 0 ? "Due on receipt" : `Net ${terms}`}</p>
-            )
-          )}
-        </div>
+        {!isCredit && (
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-due`}>Due date</label>
+            <input
+              id={`${formId}-due`}
+              type="date"
+              required
+              min={billDate}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className={`${input} ${dueDate && billDate && dueDate < billDate ? "border-red-400" : ""}`}
+            />
+            {dueDate && billDate && dueDate < billDate ? (
+              <p className="mt-1 text-xs text-red-700">Due date is before the bill date</p>
+            ) : (
+              terms !== null && (
+                <p className="mt-1 text-xs text-slate-500">{terms === 0 ? "Due on receipt" : `Net ${terms}`}</p>
+              )
+            )}
+          </div>
+        )}
         <RateField
           id={`${formId}-rate`}
-          className="sm:col-span-2"
+          className={isCredit ? "sm:col-span-3" : "sm:col-span-2"}
           fx={fx}
           currency={currency}
           date={billDate}
           value={rateText}
           onChange={setRateText}
           amount={totals.total}
+          fixed={fixedRate}
         />
       </div>
 
@@ -305,7 +365,7 @@ export function BillForm({
                       value={l.description}
                       maxLength={500}
                       onChange={(e) => update(l.key, { description: e.target.value })}
-                      placeholder="What was bought"
+                      placeholder={isCredit ? "What is credited" : "What was bought"}
                       className={input}
                     />
                     {problem && <p className="mt-1 text-xs text-red-700">{problem}</p>}
@@ -387,7 +447,7 @@ export function BillForm({
           </button>
           {taxCodes.length === 0 && (
             <p className="mt-1 px-2 text-xs text-slate-500">
-              To reclaim tax, add your tax codes in{" "}
+              {isCredit ? "To give back reclaimed tax" : "To reclaim tax"}, add your tax codes in{" "}
               <Link href="/settings/tax-codes" className="underline">
                 Settings → Tax codes
               </Link>
@@ -416,11 +476,14 @@ export function BillForm({
             <dd className="tabular-nums">{formatMoney(totals.subtotal)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-slate-500">Tax (reclaimable)</dt>
+            <dt className="text-slate-500">{isCredit ? "Tax (reclaimed tax given back)" : "Tax (reclaimable)"}</dt>
             <dd className="tabular-nums">{formatMoney(totals.taxTotal)}</dd>
           </div>
           <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
-            <dt>Total{currency ? ` (${currency})` : ""}</dt>
+            <dt>
+              {isCredit ? "Total credit" : "Total"}
+              {currency ? ` (${currency})` : ""}
+            </dt>
             <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
           </div>
           {currency && fx && rate.rate && totals.total.gt(0) && (
@@ -434,11 +497,19 @@ export function BillForm({
         </dl>
       </div>
 
+      {overRoom && creditedBill && (
+        <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          The total is more than the {inCurrency(creditedBill.room, currency)} that can still be credited on {creditedBill.label}.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-slate-500">
-          {canPost
-            ? "Drafts can be edited any time. Posting assigns the bill number and records what you owe in Accounts Payable."
-            : "Set the Accounts Payable account in Bill settings before posting. You can still save drafts."}
+          {!canPost
+            ? `Set the Accounts Payable account in Bill settings before posting. You can still save drafts.`
+            : isCredit
+              ? "Drafts can be edited any time. Posting assigns the credit note number and reduces what you owe in Accounts Payable."
+              : "Drafts can be edited any time. Posting assigns the bill number and records what you owe in Accounts Payable."}
         </p>
         <div className="flex gap-2">
           <button type="submit" name="intent" value="draft" disabled={!canSave || pending} className={btn.secondary}>
@@ -451,7 +522,7 @@ export function BillForm({
             disabled={!postReady || pending}
             className={btn.primary}
             onClick={(e) => {
-              if (!window.confirm("Post this bill? It gets a number, is posted to the ledger and can no longer be edited."))
+              if (!window.confirm(`Post this ${what}? It gets a number, is posted to the ledger and can no longer be edited.`))
                 e.preventDefault();
             }}
           >

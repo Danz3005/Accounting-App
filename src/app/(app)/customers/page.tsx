@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
+import { importedMessage } from "@/lib/imports/fields";
 import { listCustomers } from "@/lib/invoicing";
 import { Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, th } from "@/components/ui";
 
 export const metadata = { title: "Customers" };
 
-export default async function CustomersPage() {
+export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const { db, companyId, company, multiCurrency } = await ledgerContext();
+  const imported = importedMessage("customers", await searchParams);
   const customers = await listCustomers(db, companyId);
   return (
     <>
@@ -16,12 +18,20 @@ export default async function CustomersPage() {
         actions={
           <>
             <ExportLink href="/export/customers" />
+            <Link href="/customers/import" className={btn.secondary}>
+              Import CSV
+            </Link>
             <Link href="/customers/new" className={btn.primary}>
               New customer
             </Link>
           </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
       <Card>
         {customers.length === 0 ? (
           <EmptyState title="No customers yet">

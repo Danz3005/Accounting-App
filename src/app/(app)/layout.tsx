@@ -2,12 +2,27 @@ import { Suspense, type ReactNode } from "react";
 import { MobileMenu } from "@/components/mobile-menu";
 import { Nav } from "@/components/nav";
 import { UserMenu } from "@/components/user-menu";
-import { navState } from "@/lib/context";
+import { can } from "@/lib/auth/permissions";
+import { currentRole, navState } from "@/lib/context";
 
 /** The links depend on the company's enabled modules and currencies, so they stream in. */
 async function CompanyNav() {
   const { features, multiCurrency } = await navState();
   return <Nav features={features} multiCurrency={multiCurrency} />;
+}
+
+/**
+ * Viewers see every page as it is; this tells them up front that saving is
+ * refused (the server actions enforce it), so the buttons don't surprise them.
+ */
+async function ViewOnlyNotice() {
+  const role = await currentRole();
+  if (!role || can(role, "books.write")) return null;
+  return (
+    <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 print:hidden">
+      You have view-only access to these books: you can read and export everything, but changes are not saved.
+    </div>
+  );
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -42,6 +57,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </Suspense>
           </div>
         </MobileMenu>
+        <Suspense fallback={null}>
+          <ViewOnlyNotice />
+        </Suspense>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8 lg:px-8 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>

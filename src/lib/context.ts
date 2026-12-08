@@ -60,3 +60,14 @@ export async function navState() {
   ]);
   return { features, multiCurrency: foreign.length > 0 };
 }
+
+/**
+ * The signed-in user's role in their company, for the layout (never redirects):
+ * undefined when signed out or without a company.
+ */
+export async function currentRole() {
+  await connection();
+  const user = await getCurrentUser();
+  if (!user) return undefined;
+  return (await getMembership(getDb(), user.id))?.role;
+}

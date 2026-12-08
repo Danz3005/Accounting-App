@@ -5,20 +5,26 @@ import { taxTransactions, type TaxSide } from "@/db/schema";
 import { convertLines } from "@/lib/currency/convert";
 import { money, toDbAmount } from "@/lib/money";
 
-// What the tax report reads. Posting an invoice, credit note or bill writes
+// What the tax report reads. Posting an invoice, credit note, bill or supplier credit note writes
 // one row per tax code and rate on its lines, in base currency, in the same
 // transaction as the journal entry; voiding writes the mirror rows on the
 // reversing entry. Rows are immutable (triggers), like stock moves.
 
 /** The document a tax row belongs to: exactly one of these. */
-export type TaxDocumentRef = { invoiceId: number } | { creditNoteId: number } | { billId: number };
+export type TaxDocumentRef =
+  | { invoiceId: number }
+  | { creditNoteId: number }
+  | { billId: number }
+  | { supplierCreditId: number };
 
 const refColumn = (ref: TaxDocumentRef) =>
   "invoiceId" in ref
     ? eq(taxTransactions.invoiceId, ref.invoiceId)
     : "creditNoteId" in ref
       ? eq(taxTransactions.creditNoteId, ref.creditNoteId)
-      : eq(taxTransactions.billId, ref.billId);
+      : "supplierCreditId" in ref
+        ? eq(taxTransactions.supplierCreditId, ref.supplierCreditId)
+        : eq(taxTransactions.billId, ref.billId);
 
 /**
  * Records the tax of a document being posted (before it is marked posted).
@@ -34,7 +40,7 @@ export async function recordDocumentTax(
   doc: {
     ref: TaxDocumentRef;
     side: TaxSide;
-    /** -1 for credit notes, which take sales and tax back. */
+    /** -1 for credit notes (customer and supplier), which take sales or purchases and their tax back. */
     sign: 1 | -1;
     date: string;
     journalEntryId: number;
@@ -105,6 +111,7 @@ export async function reverseDocumentTax(
       invoiceId: r.invoiceId,
       creditNoteId: r.creditNoteId,
       billId: r.billId,
+      supplierCreditId: r.supplierCreditId,
     })),
   );
 }
