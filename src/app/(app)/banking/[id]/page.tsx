@@ -7,12 +7,10 @@ import {
   listImports,
   listReconciliations,
   listStatementLines,
+  quickEntryAccounts,
   suggestMatches,
   type StatementFilter,
 } from "@/lib/banking";
-import { getInvoiceSettings } from "@/lib/invoicing";
-import { ACCOUNT_TYPE_LABELS, listAccounts } from "@/lib/ledger";
-import { getPurchaseSettings } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import {
@@ -40,15 +38,13 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
   const filter = FILTERS.find((f) => f.key === sp.show)?.key ?? "review";
   const bank = await orNotFound(getBankAccount(db, companyId, id));
 
-  const [summaries, lines, suggestions, reconciliations, imports, accounts, invoiceSettings, purchaseSettings] = await Promise.all([
+  const [summaries, lines, suggestions, reconciliations, imports, quickAccounts] = await Promise.all([
     listBankAccounts(db, companyId),
     listStatementLines(db, companyId, id, { filter, limit: 500 }),
     suggestMatches(db, companyId, id),
     listReconciliations(db, companyId, id),
     listImports(db, companyId, id),
-    listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
-    getInvoiceSettings(db, companyId),
-    getPurchaseSettings(db, companyId),
+    quickEntryAccounts(db, companyId, bank),
   ]);
   const summary = summaries.find((s) => s.id === id)!;
   const rows: StatementRowView[] = lines.map((l) => {
@@ -56,12 +52,6 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
     return { ...l, suggested: s?.suggested ?? null, candidates: s?.candidates ?? [] };
   });
   const clearSuggestions = [...suggestions.values()].filter((s) => s.suggested).length;
-  // Quick entry: any account an ordinary journal entry could use, except this bank account and the
-  // receivable and payable accounts, which only move through payments.
-  const blocked = new Set([bank.accountId, invoiceSettings.receivableAccountId, purchaseSettings.payableAccountId]);
-  const quickAccounts = accounts
-    .filter((a) => !a.isControl && !blocked.has(a.id))
-    .map((a) => ({ id: a.id, code: a.code, name: a.name, group: ACCOUNT_TYPE_LABELS[a.type] }));
   const imported = typeof sp.imported === "string" ? Number(sp.imported) : null;
   const skipped = typeof sp.skipped === "string" ? Number(sp.skipped) : 0;
   const hasHistory = reconciliations.length > 0 || imports.length > 0;
@@ -90,9 +80,17 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
               Edit
             </Link>
             {bank.isActive && (
-              <Link href={`/banking/${id}/import`} className={btn.secondary}>
-                Import statement
-              </Link>
+              <>
+                <Link href={`/banking/${id}/spend`} className={btn.secondary}>
+                  Spend money
+                </Link>
+                <Link href={`/banking/${id}/receive`} className={btn.secondary}>
+                  Receive money
+                </Link>
+                <Link href={`/banking/${id}/import`} className={btn.secondary}>
+                  Import statement
+                </Link>
+              </>
             )}
             {summary.openReconciliationId ? (
               <Link href={`/banking/${id}/reconcile/${summary.openReconciliationId}`} className={btn.primary}>

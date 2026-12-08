@@ -79,6 +79,16 @@ export default async function BankingPage() {
                   </td>
                   <td className={`${tdRight} tabular-nums`}>{a.uncleared}</td>
                   <td className={`${td} whitespace-nowrap text-right`}>
+                    {a.isActive && (
+                      <>
+                        <Link href={`/banking/${a.id}/spend`} className={btn.ghost}>
+                          Spend
+                        </Link>
+                        <Link href={`/banking/${a.id}/receive`} className={btn.ghost}>
+                          Receive
+                        </Link>
+                      </>
+                    )}
                     {a.openReconciliationId ? (
                       <Link href={`/banking/${a.id}/reconcile/${a.openReconciliationId}`} className={btn.ghost}>
                         Continue reconciling

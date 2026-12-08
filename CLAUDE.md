@@ -60,6 +60,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - `reconciliationReport` is rebuilt as of the statement and must tie: statement balance + outstanding lines = ledger balance on that date.
 - Statement rows (`statement.ts`) are the bank's side, never ledger data: immutable except match and `ignored`. Import is all or nothing, re-parsed on the server (`mapping.ts` for CSV and `formats.ts` for OFX / QFX and QIF are pure and shared with the browser preview; the server decides the format from the file itself with `detectStatementFormat`), deduplicated by `line_hash` + `occurrence`. A file that names its currency (OFX) must be in the bank account's. A match is one posted line on the bank's account with debit - credit = the row's amount; it is locked once a completed reconciliation cleared the line. Matches are suggested, never made silently.
 - `postBankItem` (quick entry) is an ordinary `createEntry` matched in the same transaction: never to the bank account itself, AR or AP (those move through payments, which take `statementLine` and call `matchToStatementRow`).
+- `recordBankMoney` (spend / receive money) follows the same rules without a statement row and with several lines (both share `bankEntryWithinTx`; the forms offer `quickEntryAccounts`). It records no tax and is corrected with `reverseEntry`.
 - Banking FKs are `restrict` (cascades skip triggers); children are deleted explicitly. Triggers in `drizzle/0015_banking_triggers.sql` duplicate these rules.
 
 ## Importing lists (`src/lib/imports`)

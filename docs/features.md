@@ -61,6 +61,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 
 ## Banking
 - [x] Bank and cash accounts, each linked to one ledger account.
+- [x] Spend money and receive money: a plain expense or receipt with no bill, invoice or statement row, split over several accounts if needed (no tax; a purchase with tax to reclaim is a bill).
 - [x] Bank statement import from CSV (column mapping remembered per account), OFX / QFX and QIF: preview, duplicates skipped.
 - [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
 - [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
@@ -97,7 +98,6 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 
 ## Not built yet
 - [ ] Customer statements of account (what a customer owes, with the invoices, payments and credit behind it). Aged receivables and the customer page show the balance for now.
-- [ ] Recording a plain expense or receipt without a bill or a bank statement row (use a journal entry for now; fees and interest can be posted from an imported statement row).
 - [ ] Returning goods to a supplier from a supplier credit note (use a stock adjustment for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
 - [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.
