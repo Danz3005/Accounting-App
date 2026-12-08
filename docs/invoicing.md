@@ -1,6 +1,6 @@
 # Invoicing and getting paid
 
-Customers, invoices, payments, customer credit, credit notes, recurring invoices and email.
+Customers, invoices, payments, customer credit, credit notes, customer statements, recurring invoices and email.
 
 **Code:** `src/lib/invoicing`, `src/lib/mail.ts`
 
@@ -50,6 +50,17 @@ Customers, invoices, payments, customer credit, credit notes, recurring invoices
 - **Standalone** credit notes (no invoice) become customer credit in full.
 - **Voiding** posts the reversal and the invoices it settled are owed again. It is refused while the credit note has refunds, or if returned goods have moved since.
 - Database triggers (`drizzle/0013_credit_triggers.sql`) enforce the same rules, even for raw SQL.
+
+## Customer statements
+
+- **A statement of account** (Statement on a customer, or from a customer's row in aged receivables) shows what the customer owes and how it got there, for any period. The default is the first day of this month to today.
+- **It starts with the balance brought forward,** then lists every document in the period with a running balance: invoices and refunds paid to the customer add to what is owed (Charges); payments and credit notes take off it (Credits). It ends with the closing balance and what is owed by age on the end date.
+- **A void is its own line** on the void date (*Invoice voided*, *Payment voided*…), never a removed line, so a statement for a past period always reads the same.
+- **Not on it:** drafts, and credit applied to an invoice (it moves nothing in what the customer owes). A payment kept as credit shows as the payment it is.
+- **Currency:** the customer's own. Exchange differences and revaluations are bookkeeping in the base currency and never appear.
+- **The closing balance equals aged receivables** for that customer on the end date (invoices owed less unused credit). A negative closing balance means the customer is in credit. The page warns if the two ever differ.
+- **Download PDF** to send to the customer (`/customers/<id>/statement/pdf?from=…&to=…`), or **Export CSV**. Access is checked like any page. Statements are not emailed from the app yet.
+- A statement is only a view: it posts nothing and stores nothing.
 
 ## Recurring invoices
 

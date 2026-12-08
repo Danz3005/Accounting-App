@@ -59,6 +59,11 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         subtitle={`Open balance ${code}${formatMoney(openBalance)}${credit.gt(0) ? ` · ${code}${formatMoney(credit)} unused credit` : ""}`}
         actions={
           <>
+            {hasDocuments && (
+              <Link href={`/customers/${c.id}/statement`} className={btn.secondary}>
+                Statement
+              </Link>
+            )}
             {openBalance.gt(0) && (
               <Link href={`/payments/new?customer=${c.id}`} className={btn.secondary}>
                 Record payment

@@ -33,6 +33,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Recurring invoices: weekly, monthly, quarterly or yearly schedules that create draft invoices to review.
 - [x] Invoices and credit notes as PDF, emailed over SMTP with the PDF attached and a log of every send.
 - [x] Paid / Partially paid status, balance due and payment and credit history on invoices; open balance and credit on customers.
+- [x] Customer statements of account for any period: balance brought forward, every invoice, payment, credit note and refund with a running balance, and what is owed by age; as PDF and CSV.
 - [x] Dashboard check that Accounts Receivable matches unpaid invoices less customer credit.
 - [x] Invoice settings: receivable, sales tax and default deposit accounts.
 
@@ -97,7 +98,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] The opening trial balance can be filled in from a CSV file (account code, debit and credit or one balance column).
 
 ## Not built yet
-- [ ] Customer statements of account (what a customer owes, with the invoices, payments and credit behind it). Aged receivables and the customer page show the balance for now.
+- [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
 - [ ] Returning goods to a supplier from a supplier credit note (use a stock adjustment for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
 - [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.

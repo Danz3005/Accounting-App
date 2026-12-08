@@ -75,6 +75,12 @@ export default async function AgedReceivablesPage({ searchParams }: PageProps<"/
                     <span className="ml-2 text-xs text-slate-400">
                       {c.invoices.length} invoice{c.invoices.length === 1 ? "" : "s"}
                     </span>
+                    <Link
+                      href={`/customers/${c.customerId}/statement?to=${asOf}`}
+                      className="ml-2 text-xs font-normal text-slate-500 underline hover:text-slate-900"
+                    >
+                      Statement
+                    </Link>
                   </td>
                   {AGING_BUCKETS.map((b) => (
                     <td key={b} className={tdRight}>

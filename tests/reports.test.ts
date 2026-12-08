@@ -436,8 +436,8 @@ describe("CSV", () => {
       { issue: true },
     );
     const base = { db, companyId: ctx.companyId, companyName: "Test & Co", canViewAudit: true, inventory: false };
-    // These need to be told which account or reconciliation; they are checked below and in the banking tests.
-    const needsParam = ["inventory-valuation", "general-ledger", "bank-statement", "bank-reconciliation"];
+    // These need to be told which account, reconciliation or customer; they are checked below and in their own tests.
+    const needsParam = ["inventory-valuation", "general-ledger", "bank-statement", "bank-reconciliation", "customer-statement"];
     for (const name of EXPORT_NAMES.filter((n) => !needsParam.includes(n))) {
       const file = await buildExport(name, { ...base, params: new URLSearchParams({ asOf: "2026-12-31" }) });
       expect(file.filename).toMatch(/^test-co-.+\.csv$/);
