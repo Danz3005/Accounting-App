@@ -563,10 +563,10 @@ export async function updateInvoiceDraft(
   await runTx(db, async (tx) => {
     await lockCompany(tx, companyId);
     const invoice = await lockInvoice(tx, companyId, invoiceId);
-    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     if (invoice.status !== "draft") {
       throw new LedgerError("IMMUTABLE", "Issued invoices cannot be edited. Void the invoice instead.");
     }
+    const data = await applyTaxCodes(tx, companyId, normalized, { requireActive: true });
     const customer = await assertCustomer(tx, companyId, data.customerId, { active: true });
     await assertRevenueAccounts(
       tx,

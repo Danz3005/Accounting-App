@@ -96,6 +96,8 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] The opening trial balance can be filled in from a CSV file (account code, debit and credit or one balance column).
 
 ## Not built yet
+- [ ] Customer statements of account (what a customer owes, with the invoices, payments and credit behind it). Aged receivables and the customer page show the balance for now.
+- [ ] Recording a plain expense or receipt without a bill or a bank statement row (use a journal entry for now; fees and interest can be posted from an imported statement row).
 - [ ] Returning goods to a supplier from a supplier credit note (use a stock adjustment for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
 - [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.

@@ -253,6 +253,6 @@ tests/                               service and raw-SQL guard tests
 
 - Inventory and COGS accounts are company-wide settings, not per item or category.
 - Weighted-average costing only (no FIFO, no standard cost).
-- One currency (the base currency).
+- Stock is valued in the base currency only. A receipt from a foreign-currency supplier is converted at the receipt's rate and must be on Accounts Payable (see [Multiple currencies](currencies.md)).
 - A receipt can be voided only while its stock is untouched; after that, use an adjustment.
 - One unit of measure per item (quantities may be fractional, such as 2.5 kg). There are no unit conversions, batches, lots or serial numbers.

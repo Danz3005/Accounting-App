@@ -69,7 +69,6 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
   ]);
   const query = new URLSearchParams({ from, to }).toString();
   const refund = money(report.netTax).isNegative();
-  const nothing = report.sales.rows.length === 0 && report.purchases.rows.length === 0;
   const shown = transactions.slice(0, DETAIL_LIMIT);
 
   return (
@@ -187,7 +186,8 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
 
         <Card>
           <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Documents</div>
-          {nothing || shown.length === 0 ? (
+          {/* An invoice voided in the same period nets to zero above, but both of its rows belong here. */}
+          {shown.length === 0 ? (
             <EmptyState title="Nothing in this period">
               Issued invoices, credit notes and posted bills dated in the period show here.
             </EmptyState>

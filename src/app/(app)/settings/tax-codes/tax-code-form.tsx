@@ -67,7 +67,12 @@ export function TaxCodeForm({ editing }: { editing?: TaxCodeFormValues }) {
         </div>
         {editing && (
           <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
-            <input type="checkbox" name="isActive" defaultChecked={editing.isActive} /> Active
+            <input
+              type="checkbox"
+              name="isActive"
+              defaultChecked={v.isActive === undefined ? editing.isActive : v.isActive === "on"}
+            />{" "}
+            Active
           </label>
         )}
         <button type="submit" disabled={pending} className={btn.primary}>

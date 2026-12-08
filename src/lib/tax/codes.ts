@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
-import { taxCodes, taxTransactions, type TaxCode } from "@/db/schema";
+import { items, recurringInvoiceLines, recurringInvoices, taxCodes, taxTransactions, type TaxCode } from "@/db/schema";
 import { invoiceTotals, parseQuantityLike, roundCents } from "@/lib/invoicing/calc";
 import { writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
@@ -114,6 +114,27 @@ export async function updateTaxCode(db: Executor, companyId: number, taxCodeId: 
       .update(taxCodes)
       .set({ code: data.code, name: data.name, rate: data.rate, isActive })
       .where(eq(taxCodes.id, taxCodeId));
+    if (data.rate !== before.rate) {
+      // The copies that are only defaults follow the code: catalog items and
+      // schedule lines. Draft documents keep theirs until saved again
+      // (assertTaxCodeRates), since their totals are stored.
+      await tx
+        .update(items)
+        .set({ taxRate: data.rate })
+        .where(and(eq(items.companyId, companyId), eq(items.taxCodeId, taxCodeId)));
+      await tx
+        .update(recurringInvoiceLines)
+        .set({ taxRate: data.rate })
+        .where(
+          and(
+            eq(recurringInvoiceLines.taxCodeId, taxCodeId),
+            inArray(
+              recurringInvoiceLines.recurringInvoiceId,
+              tx.select({ id: recurringInvoices.id }).from(recurringInvoices).where(eq(recurringInvoices.companyId, companyId)),
+            ),
+          ),
+        );
+    }
     await writeAudit(tx, {
       companyId,
       entityType: "tax_code",
