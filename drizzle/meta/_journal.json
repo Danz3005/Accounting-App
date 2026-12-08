@@ -176,6 +176,20 @@
       "when": 1796698669249,
       "tag": "0024_member_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1796720591756,
+      "tag": "0025_supplier_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796720613012,
+      "tag": "0026_supplier_return_triggers",
+      "breakpoints": true
     }
   ]
 }

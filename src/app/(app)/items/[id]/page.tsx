@@ -22,6 +22,10 @@ const KIND_LABEL: Record<string, string> = {
   adjustment: "Adjusted",
   transfer_out: "Transferred out",
   transfer_in: "Transferred in",
+  return: "Returned by customer",
+  return_void: "Customer return voided",
+  supplier_return: "Returned to supplier",
+  supplier_return_void: "Supplier return voided",
 };
 
 export default async function ItemPage({ params }: PageProps<"/items/[id]">) {

@@ -33,7 +33,13 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         }
         subtitle={`${r.supplierName} · ${inCurrency(r.total, r.currency)}`}
         actions={
-          r.status === "draft" && (
+          r.status === "posted" ? (
+            canWrite && (
+              <Link href={`/supplier-credits/new?receipt=${r.id}`} className={btn.secondary}>
+                Return to supplier
+              </Link>
+            )
+          ) : r.status === "draft" ? (
             <>
               {canWrite && (
                 <>
@@ -58,7 +64,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
                 </>
               )}
             </>
-          )
+          ) : null
         }
       />
 

@@ -19,6 +19,7 @@ export interface MoveInput {
   adjustmentId?: number;
   transferId?: number;
   creditNoteId?: number;
+  supplierCreditId?: number;
   journalEntryId?: number | null;
 }
 
@@ -39,6 +40,7 @@ export async function insertMoves(tx: Tx, companyId: number, date: string, moves
       adjustmentId: m.adjustmentId ?? null,
       transferId: m.transferId ?? null,
       creditNoteId: m.creditNoteId ?? null,
+      supplierCreditId: m.supplierCreditId ?? null,
       journalEntryId: m.journalEntryId ?? null,
       createdBy: currentActor()?.userId ?? null,
     })),

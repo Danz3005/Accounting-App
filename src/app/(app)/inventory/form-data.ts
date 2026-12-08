@@ -9,9 +9,14 @@ import { listAccounts } from "@/lib/ledger";
 import { toDbAmount } from "@/lib/money";
 import type { StockItemOption } from "@/components/stock-lines";
 
-/** Active stocked items with their average cost and quantity per location. */
-export async function stockItemOptions(db: Executor, companyId: number): Promise<StockItemOption[]> {
-  const tracked = await listItems(db, companyId, { activeOnly: true, trackedOnly: true });
+/**
+ * Active stocked items with their average cost and quantity per location.
+ * `include` keeps the named items in the list even when inactive (a draft
+ * that already names them).
+ */
+export async function stockItemOptions(db: Executor, companyId: number, include: number[] = []): Promise<StockItemOption[]> {
+  const all = await listItems(db, companyId, { trackedOnly: true });
+  const tracked = all.filter((i) => i.isActive || include.includes(i.id));
   const ids = tracked.map((i) => i.id);
   const stock = ids.length
     ? await db

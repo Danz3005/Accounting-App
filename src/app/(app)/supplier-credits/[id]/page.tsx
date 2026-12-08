@@ -27,6 +27,8 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
   const postedRefunds = sc.refunds.filter((r) => r.status === "posted");
   const showTax = sc.lines.some((l) => l.taxCode !== null || !money(l.taxRate).isZero());
   const source = `credit-note:${sc.id}`;
+  const returning = sc.lines.some((l) => l.returnFromStock);
+  const difference = sc.returned?.difference ? money(sc.returned.difference) : null;
 
   return (
     <>
@@ -81,7 +83,8 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
       {sc.status === "draft" && (
         <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This is a draft. It has no number and nothing is in the ledger yet. Post it to reduce what you owe
-          {sc.bill ? ` on ${sc.bill.label}` : " the supplier"}.
+          {sc.bill ? ` on ${sc.bill.label}` : " the supplier"}
+          {returning ? `, and to take the returned goods out of stock${sc.location ? ` at ${sc.location.name}` : ""}` : ""}.
         </div>
       )}
       {sc.journalEntry && (
@@ -145,6 +148,12 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                 <dd className="text-right font-medium">{sc.supplierReference}</dd>
               </>
             )}
+            {returning && sc.location && (
+              <>
+                <dt className="text-slate-500">Returned from</dt>
+                <dd className="text-right font-medium">{sc.location.name}</dd>
+              </>
+            )}
           </dl>
         </div>
 
@@ -163,9 +172,23 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
               <tr key={l.id} className="align-top">
                 <td className="py-2.5 pr-3 text-slate-900">
                   {l.description}
-                  <div className="text-xs text-slate-400">
-                    {l.accountCode} · {l.accountName}
-                  </div>
+                  {l.returnFromStock ? (
+                    <div className="text-xs text-slate-400">
+                      Returned from stock
+                      {l.itemId && (
+                        <>
+                          {" · "}
+                          <Link href={`/items/${l.itemId}`} className="hover:underline">
+                            {l.itemName}
+                          </Link>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-400">
+                      {l.accountCode} · {l.accountName}
+                    </div>
+                  )}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
@@ -219,6 +242,23 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
             )}
           </dl>
         </div>
+
+        {sc.returned && (
+          <p className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600">
+            The returned goods left stock at their average cost:{" "}
+            <span className="font-medium text-slate-900">
+              {company.baseCurrency} {formatMoney(sc.returned.value)}
+            </span>{" "}
+            came out of Inventory.
+            {difference && !difference.isZero() && (
+              <>
+                {" "}The supplier credited {formatMoney(difference.abs())} {difference.gt(0) ? "more" : "less"} than that, which
+                is in Inventory adjustments as a {difference.gt(0) ? "gain" : "loss"}.
+              </>
+            )}
+            {sc.status === "void" && " Voiding put them back at the same value."}
+          </p>
+        )}
 
         {sc.notes && (
           <div className="mt-6 border-t border-slate-200 pt-4">
@@ -309,6 +349,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
               <p className="mt-1 text-sm text-slate-500">
                 Posted credit notes cannot be edited or deleted. Voiding posts a reversing entry and the bills it settled
                 are owed again.
+                {sc.returned && " The returned goods come back into stock, which works only while none of them has moved since."}
               </p>
               <VoidForm
                 action={voidSupplierCreditAction.bind(null, sc.id)}

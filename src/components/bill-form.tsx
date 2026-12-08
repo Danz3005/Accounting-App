@@ -9,6 +9,7 @@ import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "./action-form";
 import { effectiveRate, RateField, type FxData } from "./rate-field";
+import type { StockItemOption } from "./stock-lines";
 import { taxChoice, TaxSelect, type TaxCodeOption } from "./tax-select";
 import { btn, input, label } from "./ui";
 
@@ -36,6 +37,9 @@ interface Line {
   /** The rate the totals are computed with: the tax code's, or a bare rate from before tax codes. */
   taxRate: string;
   taxCodeId: string;
+  /** Supplier credit notes: the goods on this line leave stock, and which item they are. */
+  returnFromStock: boolean;
+  itemId: string;
 }
 
 export interface BillFormInitial {
@@ -46,13 +50,18 @@ export interface BillFormInitial {
   notes: string;
   /** Foreign-currency suppliers: the rate saved on the draft (blank = the rate table's when posted). */
   exchangeRate?: string | null;
+  /** Supplier credit notes: where returned goods leave stock from. */
+  locationId?: number | null;
   lines: Array<{
     description: string;
-    accountId: number;
+    /** Null on a returned line (it is always the inventory account). */
+    accountId: number | null;
     quantity: string;
     unitPrice: string;
     taxRate: string;
     taxCodeId?: number | null;
+    itemId?: number | null;
+    returnFromStock?: boolean;
   }>;
 }
 
@@ -93,13 +102,17 @@ const isBlank = (l: Line) => !l.description.trim() && !l.quantity.trim() && !l.u
  * A supplier bill: header, expense lines with tax, totals. Saves as draft or
  * posts. With mode "credit" it is a supplier credit note (no due date,
  * optionally crediting a posted bill); `billId` is then the credit note's id
- * and `initial.billDate` its date.
+ * and `initial.billDate` its date. With Inventory on (`stockItems` and
+ * `locations` given) a credit note line can be ticked "Return from stock":
+ * it then names a stocked item instead of an account, and carries no tax.
  */
 export function BillForm({
   mode = "bill",
   suppliers,
   accounts,
   taxCodes = [],
+  stockItems = [],
+  locations = [],
   billId = null,
   creditedBill = null,
   initial,
@@ -115,6 +128,9 @@ export function BillForm({
   accounts: BillAccountOption[];
   /** The company's tax codes, picked on each line. */
   taxCodes?: TaxCodeOption[];
+  /** Credit notes with Inventory on: the stocked items that can be sent back, and where from. */
+  stockItems?: StockItemOption[];
+  locations?: Array<{ id: number; name: string }>;
   billId?: number | null;
   initial?: BillFormInitial;
   defaultDate: string;
@@ -126,7 +142,20 @@ export function BillForm({
   const formId = useId();
   const isCredit = mode === "credit";
   const [state, action, pending] = useActionState((isCredit ? saveSupplierCreditAction : saveBillAction).bind(null, billId), null);
-  const blankLine = (): Line => ({ key: nextKey++, description: "", accountId: "", quantity: "1", unitPrice: "", taxRate: "", taxCodeId: "" });
+  const blankLine = (): Line => ({
+    key: nextKey++,
+    description: "",
+    accountId: "",
+    quantity: "1",
+    unitPrice: "",
+    taxRate: "",
+    taxCodeId: "",
+    returnFromStock: false,
+    itemId: "",
+  });
+  // Goods can be returned from stock on a credit note, with Inventory on.
+  const canReturnStock = isCredit && stockItems.length > 0 && locations.length > 0;
+  const stockItemsById = new Map(stockItems.map((it) => [String(it.id), it]));
   const termsOf = (id: string) => suppliers.find((s) => String(s.id) === id)?.paymentTermsDays ?? 30;
 
   const [supplierId, setSupplierId] = useState(initial?.supplierId ? String(initial.supplierId) : "");
@@ -137,6 +166,7 @@ export function BillForm({
   const [supplierReference, setSupplierReference] = useState(initial?.supplierReference ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [rateText, setRateText] = useState(initial?.exchangeRate ? formatRate(initial.exchangeRate) : "");
+  const [locationId, setLocationId] = useState(String(initial?.locationId ?? (locations.length === 1 ? locations[0].id : "")));
   // The bill is in its supplier's currency (null = base).
   const currency = suppliers.find((s) => String(s.id) === supplierId)?.currency ?? null;
   // A credit note on a bill is booked at the bill's rate.
@@ -148,26 +178,33 @@ export function BillForm({
       ? initial.lines.map((l) => ({
           key: nextKey++,
           description: l.description,
-          accountId: String(l.accountId),
+          // A returned line's account is the inventory account, which is not one to pick.
+          accountId: l.returnFromStock || !l.accountId ? "" : String(l.accountId),
           quantity: editable(l.quantity),
           unitPrice: editable(l.unitPrice, 2),
           ...taxChoice(taxCodes, l),
+          returnFromStock: Boolean(l.returnFromStock),
+          itemId: l.itemId ? String(l.itemId) : "",
         }))
       : [blankLine()],
   );
 
+  const returning = (l: Line) => canReturnStock && l.returnFromStock;
   const sent = lines.map((l, i) => ({ l, i })).filter(({ l }) => !isBlank(l));
+  const returnsStock = sent.some(({ l }) => returning(l));
   const computed = lines.map((l) => {
     if (isBlank(l)) return { problem: null, amount: null, taxAmount: null };
     const quantity = l.quantity.trim() === "" ? money(1) : parseQuantityLike(l.quantity);
     const unitPrice = parseQuantityLike(l.unitPrice);
-    const taxRate = l.taxRate.trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
+    // A returned line carries no tax.
+    const taxRate = returning(l) || l.taxRate.trim() === "" ? money(0) : parseQuantityLike(l.taxRate);
     let problem: string | null = null;
-    if (!l.description.trim()) problem = "Enter a description";
+    if (returning(l) && !l.itemId) problem = "Choose the item being returned";
+    else if (!l.description.trim()) problem = "Enter a description";
     else if (!quantity || quantity.lte(0)) problem = "Enter a quantity above zero";
     else if (!unitPrice) problem = "Enter a price";
     else if (!taxRate || taxRate.gt(100)) problem = "Tax rate must be 0–100%";
-    else if (!l.accountId) problem = "Choose an account";
+    else if (!returning(l) && !l.accountId) problem = "Choose an account";
     if (!quantity || !unitPrice || !taxRate || taxRate.gt(100)) return { problem, amount: null, taxAmount: null };
     return { problem, ...lineAmounts(quantity, unitPrice, taxRate) };
   });
@@ -182,7 +219,7 @@ export function BillForm({
 
   const tooEarly = creditedBill !== null && billDate !== "" && billDate < creditedBill.billDate;
   const headerOk = isCredit
-    ? supplierId !== "" && billDate !== "" && !tooEarly
+    ? supplierId !== "" && billDate !== "" && !tooEarly && (!returnsStock || locationId !== "")
     : supplierId !== "" && billDate !== "" && dueDate !== "" && dueDate >= billDate;
   const linesOk = sent.length > 0 && computed.every((c) => c.problem === null);
   const overRoom = creditedBill !== null && totals.total.gt(creditedBill.room);
@@ -192,22 +229,48 @@ export function BillForm({
 
   const payload = JSON.stringify({
     supplierId: Number(supplierId) || null,
-    ...(isCredit ? { billId: creditedBill?.id ?? null, creditDate: billDate } : { billDate, dueDate }),
+    ...(isCredit
+      ? { billId: creditedBill?.id ?? null, creditDate: billDate, locationId: returnsStock ? Number(locationId) || null : null }
+      : { billDate, dueDate }),
     supplierReference,
     notes,
     exchangeRate: currency && !fixedRate ? rateText : null,
-    lines: sent.map(({ l }) => ({
-      description: l.description,
-      accountId: Number(l.accountId) || null,
-      quantity: l.quantity,
-      unitPrice: l.unitPrice,
-      taxRate: l.taxRate,
-      taxCodeId: Number(l.taxCodeId) || null,
-    })),
+    lines: sent.map(({ l }) =>
+      returning(l)
+        ? {
+            description: l.description,
+            accountId: null,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            taxRate: "",
+            taxCodeId: null,
+            itemId: Number(l.itemId) || null,
+            returnFromStock: true,
+          }
+        : {
+            description: l.description,
+            accountId: Number(l.accountId) || null,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            taxRate: l.taxRate,
+            taxCodeId: Number(l.taxCodeId) || null,
+          },
+    ),
   });
 
   function update(key: number, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  }
+
+  /** Picking the item names the line and, in the base currency, proposes its average cost as the price. */
+  function pickItem(l: Line, next: string) {
+    const item = stockItemsById.get(next);
+    const named = l.description.trim() === "" || l.description === stockItemsById.get(l.itemId)?.name;
+    update(l.key, {
+      itemId: next,
+      description: item && named ? item.name : l.description,
+      unitPrice: item?.averageCost && !currency && l.unitPrice.trim() === "" ? editable(item.averageCost, 2) : l.unitPrice,
+    });
   }
 
   function changeSupplier(next: string) {
@@ -327,6 +390,26 @@ export function BillForm({
             )}
           </div>
         )}
+        {returnsStock && (
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor={`${formId}-loc`}>Leaves from</label>
+            <select
+              id={`${formId}-loc`}
+              required
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className={`${input} ${locationId ? "" : "border-red-400"}`}
+            >
+              <option value="">Select location…</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">Returned goods are taken out of stock here when the credit note is posted.</p>
+          </div>
+        )}
         <RateField
           id={`${formId}-rate`}
           className={isCredit ? "sm:col-span-3" : "sm:col-span-2"}
@@ -345,7 +428,7 @@ export function BillForm({
           <thead className="bg-slate-50">
             <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
               <th className="px-3 py-2">Description</th>
-              <th className="w-56 px-3 py-2">Account</th>
+              <th className="w-56 px-3 py-2">{canReturnStock ? "Account or item" : "Account"}</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th>
               <th className="w-32 px-3 py-2 text-right">Unit price</th>
               <th className="w-40 px-3 py-2">Tax</th>
@@ -369,25 +452,58 @@ export function BillForm({
                       className={input}
                     />
                     {problem && <p className="mt-1 text-xs text-red-700">{problem}</p>}
+                    {canReturnStock && (
+                      <label className="mt-1.5 flex w-fit items-center gap-1.5 text-xs text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={l.returnFromStock}
+                          onChange={(e) =>
+                            update(l.key, e.target.checked ? { returnFromStock: true, taxRate: "", taxCodeId: "" } : { returnFromStock: false, itemId: "" })
+                          }
+                          aria-label={`Line ${i + 1} return from stock`}
+                        />
+                        Return from stock
+                      </label>
+                    )}
                   </td>
                   <td className="px-3 py-2">
-                    <select
-                      aria-label={`Line ${i + 1} account`}
-                      value={l.accountId}
-                      onChange={(e) => update(l.key, { accountId: e.target.value })}
-                      className={input}
-                    >
-                      <option value="">Select…</option>
-                      {groups.map((g) => (
-                        <optgroup key={g.label} label={g.label}>
-                          {g.list.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.code} · {a.name}
+                    {returning(l) ? (
+                      <>
+                        <select
+                          aria-label={`Line ${i + 1} item`}
+                          value={l.itemId}
+                          onChange={(e) => pickItem(l, e.target.value)}
+                          className={input}
+                        >
+                          <option value="">Select item…</option>
+                          {stockItems.map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {it.sku ? `${it.sku} · ` : ""}
+                              {it.name}
                             </option>
                           ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                        </select>
+                        <p className="mt-1 text-xs text-slate-500">Leaves Inventory at its average cost</p>
+                      </>
+                    ) : (
+                      <select
+                        aria-label={`Line ${i + 1} account`}
+                        value={l.accountId}
+                        onChange={(e) => update(l.key, { accountId: e.target.value })}
+                        className={input}
+                      >
+                        <option value="">Select…</option>
+                        {groups.map((g) => (
+                          <optgroup key={g.label} label={g.label}>
+                            {g.list.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.code} · {a.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   {(
                     [
@@ -408,16 +524,23 @@ export function BillForm({
                           onChange={(e) => update(l.key, { [field]: e.target.value })}
                           className={`${input} text-right tabular-nums ${bad ? "border-red-400 focus:border-red-500 focus:ring-red-500" : ""}`}
                         />
+                        {field === "quantity" && returning(l) && (
+                          <ReturnStockHint item={stockItemsById.get(l.itemId)} quantity={value} locationId={locationId} />
+                        )}
                       </td>
                     );
                   })}
                   <td className="px-3 py-2">
-                    <TaxSelect
-                      codes={taxCodes}
-                      value={l}
-                      onChange={(tax) => update(l.key, tax)}
-                      ariaLabel={`Line ${i + 1} tax`}
-                    />
+                    {returning(l) ? (
+                      <p className="pt-2 text-sm text-slate-400">No tax</p>
+                    ) : (
+                      <TaxSelect
+                        codes={taxCodes}
+                        value={l}
+                        onChange={(tax) => update(l.key, tax)}
+                        ariaLabel={`Line ${i + 1} tax`}
+                      />
+                    )}
                   </td>
                   <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-slate-900">
                     {c.amount ? formatMoney(c.amount) : ""}
@@ -445,6 +568,12 @@ export function BillForm({
           <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
             + Add line
           </button>
+          {canReturnStock && (
+            <p className="mt-1 px-2 text-xs text-slate-500">
+              Tick Return from stock for goods sent back to the supplier: they leave stock when the credit note is
+              posted. A returned line carries no tax; put tax the supplier gives back on a line of its own.
+            </p>
+          )}
           {taxCodes.length === 0 && (
             <p className="mt-1 px-2 text-xs text-slate-500">
               {isCredit ? "To give back reclaimed tax" : "To reclaim tax"}, add your tax codes in{" "}
@@ -531,5 +660,19 @@ export function BillForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/** "8 in stock" under the quantity of a returned line, red when the line sends back more than there is. */
+function ReturnStockHint({ item, quantity, locationId }: { item?: StockItemOption; quantity: string; locationId: string }) {
+  if (!item) return null;
+  if (!locationId) return <p className="mt-1 text-right text-xs text-slate-500">Choose a location</p>;
+  const available = money(item.stock[Number(locationId)] ?? 0);
+  const wanted = parseQuantityLike(quantity);
+  const short = wanted !== null && wanted.gt(available);
+  return (
+    <p className={`mt-1 whitespace-nowrap text-right text-xs ${short ? "text-red-700" : "text-slate-500"}`}>
+      {editable(available.toFixed(4))} in stock
+    </p>
   );
 }
