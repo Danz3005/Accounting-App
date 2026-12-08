@@ -71,6 +71,9 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
   },
 ];
 
+/** Brings the current page's link into view when the sidebar's list is longer than the window. */
+const showInSidebar = (el: HTMLAnchorElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 /**
  * Links for the company's enabled features (Revaluation only once it uses a
  * foreign currency). The active link depends on the
@@ -122,6 +125,8 @@ function NavLinks({
               <Link
                 key={l.href}
                 href={l.href}
+                aria-current={isActive(l.href) ? "page" : undefined}
+                ref={isActive(l.href) ? showInSidebar : undefined}
                 className={`rounded-md px-3 py-2 text-sm font-medium ${
                   isActive(l.href) ? "bg-slate-800 text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
                 }`}

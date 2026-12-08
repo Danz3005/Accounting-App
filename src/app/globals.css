@@ -13,3 +13,9 @@ body {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* The sidebar's own scrollbar, kept quiet on the dark background. */
+.nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+}

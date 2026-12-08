@@ -55,7 +55,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
       </div>
 
       <Card className="mb-6">
-        <dl className="grid gap-4 p-4 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-xs uppercase tracking-wide text-slate-500">Supplier</dt>
             <dd className="mt-0.5">
@@ -83,7 +83,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
           </div>
         </dl>
         {p.currency && (
-          <dl className="grid gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">

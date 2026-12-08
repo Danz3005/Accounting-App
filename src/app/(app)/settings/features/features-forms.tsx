@@ -45,7 +45,7 @@ export function InventoryAccountFields({
 }) {
   const of = (type: AccountOption["type"]) => accounts.filter((a) => a.type === type);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {lockInventory && <input type="hidden" name="inventoryAccountId" value={settings.inventoryAccountId ?? ""} />}
         <AccountSelect
           name="inventoryAccountId"

@@ -66,7 +66,7 @@ export function RefundForm({
       {currency && accountCurrency === currency && <input type="hidden" name="exchangeRate" value={rateText} />}
       {currency && accountCurrency === null && <input type="hidden" name="baseAmount" value={baseText} />}
       <FormError state={state} />
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-2">
           <label className={label} htmlFor="refund-amount">Amount refunded{currency ? ` (${currency})` : ""}</label>
           <input

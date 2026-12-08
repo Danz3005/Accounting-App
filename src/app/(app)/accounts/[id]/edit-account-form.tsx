@@ -23,7 +23,7 @@ export function EditAccountForm({
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-3">
       <FormError state={state} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="acct-name">Name</label>
           <input id="acct-name" name="name" defaultValue={name} required maxLength={200} className={input} />

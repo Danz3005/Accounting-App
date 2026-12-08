@@ -134,7 +134,7 @@ export function PaymentForm({
       <FormError state={state} />
       {fromBank && <BankRowNotice row={fromBank} verb="received" />}
 
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-3">
           <label className={label} htmlFor="pay-customer">Customer</label>
           <select

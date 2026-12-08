@@ -185,8 +185,8 @@ export function JournalEntryForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
-        <div className="sm:col-span-1">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
+        <div>
           <label className={label} htmlFor={`${formId}-date`}>Date</label>
           <input
             id={`${formId}-date`}
@@ -197,7 +197,7 @@ export function JournalEntryForm({
             className={input}
           />
         </div>
-        <div className="sm:col-span-4">
+        <div>
           <label className={label} htmlFor={`${formId}-desc`}>Description</label>
           <input
             id={`${formId}-desc`}
@@ -209,7 +209,7 @@ export function JournalEntryForm({
             className={input}
           />
         </div>
-        <div className="sm:col-span-1">
+        <div>
           <label className={label} htmlFor={`${formId}-ref`}>Reference</label>
           <input
             id={`${formId}-ref`}

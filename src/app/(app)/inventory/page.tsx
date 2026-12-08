@@ -42,7 +42,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
       />
       <InventoryTabs current="/inventory" />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Stock value</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(valuation.totalValue)}</p>

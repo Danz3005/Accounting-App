@@ -108,7 +108,7 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
         </table>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
         <div>
           <label className={label} htmlFor="count-date">Count date</label>
           <input id="count-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />

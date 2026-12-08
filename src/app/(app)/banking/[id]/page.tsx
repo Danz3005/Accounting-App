@@ -118,7 +118,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Stat label="Balance in the books">
           <Link href={`/accounts/${bank.accountId}`} className="hover:underline">
             <Amount currency={bank.currency} value={summary.balance} />
@@ -144,7 +144,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
       </div>
 
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {FILTERS.map((f) => (
             <Link
               key={f.key}
@@ -186,7 +186,7 @@ export default async function BankAccountPage({ params, searchParams }: PageProp
         )}
       </Card>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <section>
           <h2 className="mb-2 text-sm font-semibold text-slate-900">Reconciliations</h2>
           <Card className="overflow-x-auto">
