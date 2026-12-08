@@ -13,6 +13,7 @@ This page explains how the module works, for users and for developers. The short
 - [Stock documents](#stock-documents)
 - [Selling stock on invoices](#selling-stock-on-invoices)
 - [Returns on credit notes](#returns-on-credit-notes)
+- [Returns to suppliers](#returns-to-suppliers)
 - [Weighted-average costing](#weighted-average-costing)
 - [Reports and reconciliation](#reports-and-reconciliation)
 - [How correctness is enforced](#how-correctness-is-enforced)
@@ -32,6 +33,7 @@ This page explains how the module works, for users and for developers. The short
     - **Opening stock:** against equity, or "already in the ledger".
     - **Stock count:** enter counted quantities, and the differences are posted.
   - Each document gets a gapless number (RCV-, TRF-, ADJ-) and needs an open fiscal period.
+- **Returning stock to a supplier.** A supplier credit note line ticked "Return from stock" takes the goods out at average cost and credits Inventory in the credit note's own entry.
 - **Selling stock.** Invoices pick a ship-from location. Issuing blocks if there isn't enough stock there, and posts **Dr COGS / Cr Inventory** at average cost in the same entry as the sale. Voiding puts the stock back at the cost it left at.
 - **Reconciled ledger.**
   - The Inventory account is a control account: manual journal entries can't post to it, and document entries can only be undone by voiding or adjusting the document.
@@ -175,6 +177,23 @@ Returns change the item's average cost like any other stock coming in, since the
 
 **Voiding** the credit note takes the returned goods back out at the same value (a `return_void` move). Like voiding a receipt, that is allowed only while the item hasn't moved since the return; after that, correct it with a new invoice or an adjustment. An invoice with issued credit notes can't be voided, so stock never comes back twice.
 
+## Returns to suppliers
+
+Goods that go back to a supplier leave stock on the **supplier credit note** the supplier sends for them (Purchases → Supplier credit notes, or **Return to supplier** on a posted stock receipt, which lists the receipt's items). Tick **Return from stock** on the line, pick the item and choose the **Leaves from** location.
+
+When the credit note is posted, in the same transaction:
+
+1. Each returned item must be a stocked item with enough on hand **at that location**; otherwise posting is refused. Several lines of one item are taken out together.
+2. The goods leave at the item's **average cost** (the same `costOut` as a sale), so the average cost of what stays does not change. There is no limit per receipt: average cost needs no link to the receipt the goods came in on.
+3. Each item is recorded as a `supplier_return` move with the credit note's id, and the entry is **Dr Accounts Payable** (what the supplier credits) **/ Cr Inventory** (the stock value that leaves).
+4. The supplier usually credits the price that was paid, not today's average. The difference goes to the **Inventory adjustments** account: a credit when the supplier credits more than the stock value, a debit when less.
+
+A returned line carries **no tax**, like the receipt the goods came in on; tax the supplier gives back goes on an ordinary line of the same credit note. For a foreign supplier the credit is converted to base currency as usual and compared with the stock value, which is always in base currency.
+
+The credit note itself works as always: linked to a bill (a receipt's bill included) it settles that bill, otherwise it becomes supplier credit to apply or get refunded. So goods bought for cash can go back too: credit note, then supplier refund.
+
+**Voiding** the credit note puts the goods back at the value they left at (a `supplier_return_void` move). Like voiding a receipt, that is allowed only while none of the items has moved since; after that, correct it with a stock adjustment. A receipt whose items were returned can no longer be voided, for the same reason.
+
 ## Weighted-average costing
 
 All in `src/lib/inventory/costing.ts`, as pure functions:
@@ -243,9 +262,10 @@ src/lib/inventory/
 src/lib/purchasing/bills.ts          bills for receipts on Accounts Payable
 src/lib/invoicing/invoices.ts        stocked invoice lines: COGS on issue, stock back on void
 src/lib/invoicing/credit-notes.ts    returns to stock on credit notes
+src/lib/purchasing/supplier-credits.ts   returns to suppliers on supplier credit notes
 src/app/(app)/inventory/             pages (each uses inventoryContext(): 404 when the module is off)
 src/app/actions/inventory.ts         server actions
-drizzle/0006_inventory_triggers.sql  database guards (0013_credit_triggers.sql for returns)
+drizzle/0006_inventory_triggers.sql  database guards (0013_credit_triggers.sql for returns, 0026_supplier_return_triggers.sql for returns to suppliers)
 tests/                               service and raw-SQL guard tests
 ```
 

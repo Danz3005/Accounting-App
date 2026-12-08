@@ -139,9 +139,14 @@ export function normalizeBill(input: BillInput) {
 type NormalizedBill = ReturnType<typeof normalizeBill>;
 
 /** The lines of a bill or supplier credit note, validated and computed. Blank lines are dropped. */
-export function normalizeBillLines(input: Array<z.output<typeof billLineInput>>) {
+export function normalizeBillLines<L extends z.output<typeof billLineInput>>(
+  input: L[],
+  opts: { /** Lines whose account the server fills in (stock returned on a supplier credit note). */ accountOptional?: (line: L) => boolean } = {},
+) {
   const lineErrors: Record<number, string> = {};
   const lines: NormalizedBillLine[] = [];
+  /** The input row each kept line came from. */
+  const rows: number[] = [];
   input.forEach((l, i) => {
     if (isBlankLine(l)) return;
     const description = l.description?.trim() ?? "";
@@ -153,7 +158,7 @@ export function normalizeBillLines(input: Array<z.output<typeof billLineInput>>)
     else if (!quantity || quantity.lte(0)) error = "Quantity must be a positive number (up to 4 decimals)";
     else if (!unitPrice) error = "Price must be a number of zero or more (up to 4 decimals)";
     else if (!taxRate || taxRate.gt(100)) error = "Tax rate must be between 0 and 100%";
-    else if (!l.accountId) error = "Choose an account";
+    else if (!l.accountId && !opts.accountOptional?.(l)) error = "Choose an account";
     if (error) {
       lineErrors[i] = error;
       return;
@@ -162,7 +167,7 @@ export function normalizeBillLines(input: Array<z.output<typeof billLineInput>>)
     lines.push({
       lineNo: lines.length + 1,
       description,
-      accountId: l.accountId!,
+      accountId: l.accountId || 0,
       quantity: toDbAmount(quantity!),
       unitPrice: toDbAmount(unitPrice!),
       taxRate: toDbAmount(taxRate!),
@@ -170,10 +175,11 @@ export function normalizeBillLines(input: Array<z.output<typeof billLineInput>>)
       amount: toDbAmount(amount),
       taxAmount: toDbAmount(taxAmount),
     });
+    rows.push(i);
   });
   if (Object.keys(lineErrors).length) throw new LedgerError("VALIDATION", "Some lines are invalid.", { lineErrors });
   if (lines.length === 0) throw new LedgerError("VALIDATION", "Add at least one line.");
-  return { lines, totals: invoiceTotals(lines) };
+  return { lines, totals: invoiceTotals(lines), rows };
 }
 
 // ---------------------------------------------------------------------------

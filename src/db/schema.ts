@@ -899,6 +899,9 @@ export const STOCK_MOVE_KINDS = [
   "transfer_in",
   "return",
   "return_void",
+  /** Goods sent back to a supplier on a supplier credit note, and the void that puts them back. */
+  "supplier_return",
+  "supplier_return_void",
 ] as const;
 export type StockMoveKind = (typeof STOCK_MOVE_KINDS)[number];
 
@@ -927,6 +930,7 @@ export const stockMoves = mysqlTable(
     adjustmentId: idRef("adjustment_id").references(() => stockAdjustments.id, { onDelete: "restrict" }),
     transferId: idRef("transfer_id").references(() => stockTransfers.id, { onDelete: "restrict" }),
     creditNoteId: idRef("credit_note_id").references((): AnyMySqlColumn => creditNotes.id, { onDelete: "restrict" }),
+    supplierCreditId: idRef("supplier_credit_id").references((): AnyMySqlColumn => supplierCredits.id, { onDelete: "restrict" }),
     journalEntryId: idRef("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
     createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
     createdAt: createdAt(),
@@ -937,6 +941,7 @@ export const stockMoves = mysqlTable(
     index("stock_moves_invoice_idx").on(t.invoiceId),
     index("stock_moves_receipt_idx").on(t.receiptId),
     index("stock_moves_credit_note_idx").on(t.creditNoteId),
+    index("stock_moves_supplier_credit_idx").on(t.supplierCreditId),
     check("stock_moves_qty_chk", sql`${t.quantity} <> 0`),
   ],
 );
@@ -1358,6 +1363,8 @@ export const supplierCredits = mysqlTable(
       .references(() => suppliers.id, { onDelete: "restrict" }),
     /** The bill this credit note corrects, if any. */
     billId: idRef("bill_id").references(() => bills.id, { onDelete: "restrict" }),
+    /** Where returned goods leave stock from. Needed once a line is `return_from_stock`. */
+    locationId: idRef("location_id").references((): AnyMySqlColumn => locations.id, { onDelete: "restrict" }),
     /** Assigned, gapless, when posted. NULL while draft. */
     creditNumber: int("credit_number", { unsigned: true }),
     status: mysqlEnum("status", BILL_STATUSES).notNull().default("draft"),
@@ -1429,6 +1436,13 @@ export const supplierCreditLines = mysqlTable(
     taxCodeId: idRef("tax_code_id").references((): AnyMySqlColumn => taxCodes.id, { onDelete: "restrict" }),
     amount: money("amount"),
     taxAmount: money("tax_amount"),
+    /** The stocked item sent back. Set exactly on `return_from_stock` lines. */
+    itemId: idRef("item_id").references((): AnyMySqlColumn => items.id, { onDelete: "restrict" }),
+    /**
+     * The goods leave stock when the credit note is posted (at average cost).
+     * Such a line has no tax and sits on the inventory account.
+     */
+    returnFromStock: boolean("return_from_stock").notNull().default(false),
   },
   (t) => [
     uniqueIndex("supplier_credit_lines_credit_line_uq").on(t.creditId, t.lineNo),

@@ -33,7 +33,13 @@ Suppliers, supplier bills, supplier payments, supplier credit notes and supplier
   - A bill from a stock receipt can be credited too (it has no lines to copy).
 - **Standalone** credit notes (no bill) become supplier credit in full.
 - **Voiding** posts the reversal and the bills it settled are owed again. It is refused while the credit note has refunds.
-- **Stock is not changed.** A credit note only corrects what is owed. For goods sent back to the supplier, also take them out of stock with a stock adjustment.
+- **Goods sent back to the supplier** (Inventory module on): tick **Return from stock** on a line, pick the stocked item and choose the **Leaves from** location. Posting takes the goods out of stock in the same entry.
+  - The goods leave at the item's **average cost**, like a sale: **Cr Inventory** for that value. What the supplier credits above or below it goes to the **Inventory adjustments** account (a gain or a loss).
+  - A returned line has no account to pick and **no tax** (like a stock receipt). Tax the supplier gives back goes on an ordinary line of the same credit note.
+  - Posting is refused when the location does not hold enough of an item.
+  - **Return to supplier** on a posted stock receipt starts the credit note with the receipt's items listed as returns. A receipt on Accounts Payable links it to the receipt's bill; one paid in cash becomes supplier credit, to get refunded.
+  - Voiding puts the goods back at the value they left at, while none of the items has moved since. After that, correct it with a stock adjustment.
+  - Lines without the tick change no stock: a credit note for a discount or a price correction only corrects what is owed. See [Inventory](inventory.md#returns-to-suppliers).
 
 ## Supplier credit and refunds
 

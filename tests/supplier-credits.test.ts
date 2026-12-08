@@ -6,8 +6,20 @@
 import { describe, expect, it } from "vitest";
 import { getPool } from "@/db";
 import { createBankAccount } from "@/lib/banking";
+import { createItem, getItem } from "@/lib/catalog/items";
 import { addCurrency, postRevaluation, previewRevaluation, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
+import {
+  createLocation,
+  createReceipt,
+  enableInventory,
+  getInventorySettings,
+  inventoryValuation,
+  itemMovements,
+  listLocations,
+  postAdjustment,
+  voidReceipt,
+} from "@/lib/inventory";
 import {
   accountBalances,
   closePeriod,
@@ -38,6 +50,7 @@ import {
   recordSupplierPayment,
   recordSupplierRefund,
   supplierCreditFromBill,
+  supplierCreditFromReceipt,
   supplierCreditSources,
   supplierCreditTotal,
   updatePurchaseSettings,
@@ -634,6 +647,374 @@ describe("supplier credit in a foreign currency", () => {
     await createSupplierCredit(db, companyId, { supplierId: supplier.id, creditDate: "2026-02-20", lines: [line("20")] });
     await expectLedgerError(updateSupplier(db, companyId, supplier.id, { name: supplier.name, currency: null }), "VALIDATION");
     await rawFails("UPDATE suppliers SET currency = NULL WHERE id = ?", [supplier.id], /currency cannot change/);
+  });
+});
+
+describe("supplier returns to stock", () => {
+  /** Inventory on, two locations, one stocked item. Nothing received yet. */
+  async function stockSetup() {
+    const ctx = await freshCompany();
+    const { companyId, acct } = ctx;
+    const settings = await getInventorySettings(db, companyId);
+    await enableInventory(db, companyId, settings);
+    const [main] = await listLocations(db, companyId);
+    const store = await createLocation(db, companyId, { code: "store", name: "Store" });
+    const supplier = await createSupplier(db, companyId, { name: "Widget Wholesale" });
+    const widget = await createItem(db, companyId, { sku: "W-1", name: "Widget", salePrice: "10", revenueAccountId: acct("4010"), trackStock: true });
+    const inventory = settings.inventoryAccountId!;
+    const shrink = settings.adjustmentAccountId!;
+    const payable = settings.payableAccountId!;
+    const receive = (quantity: string, unitCost: string, date = "2026-03-01", over: { locationId?: number; creditAccountId?: number } = {}) =>
+      createReceipt(
+        db,
+        companyId,
+        {
+          supplierId: supplier.id,
+          locationId: over.locationId ?? main.id,
+          receiptDate: date,
+          creditAccountId: over.creditAccountId ?? payable,
+          lines: [{ itemId: widget.id, quantity, unitCost }],
+        },
+        { post: true },
+      );
+    const back = (quantity: string, unitPrice: string) => ({ description: "Widget", itemId: widget.id, returnFromStock: true, quantity, unitPrice });
+    const credit = (over: Partial<SupplierCreditInput> = {}): SupplierCreditInput => ({
+      supplierId: supplier.id,
+      creditDate: "2026-03-10",
+      locationId: main.id,
+      lines: [back("3", "5")],
+      ...over,
+    });
+    const post = (over: Partial<SupplierCreditInput> = {}) => createSupplierCredit(db, companyId, credit(over), { post: true });
+    const stock = async () => {
+      const item = await getItem(db, companyId, widget.id);
+      return [money(item.quantityOnHand).toFixed(2), money(item.inventoryValue).toFixed(2)];
+    };
+    const net = async (accountId: number) => {
+      const b = (await accountBalances(db, companyId)).find((x) => x.accountId === accountId);
+      return b ? money(b.net).toFixed(2) : "0.00";
+    };
+    const lines = async (entryId: number) =>
+      (await getEntry(db, companyId, entryId)).lines.map((l) => [l.accountId, money(l.debit).toFixed(2), money(l.credit).toFixed(2)]);
+    /** Stock value = the Inventory account, payables = Accounts Payable, and the books balance. */
+    const checks = async () => {
+      expect((await inventoryValuation(db, companyId)).difference, "stock value equals the Inventory account").toBe("0.0000");
+      expect((await payablesCheck(db, companyId)).matches).toBe(true);
+      expect((await agedPayables(db, companyId, { asOf: "2026-12-31" })).matches).toBe(true);
+      expect((await trialBalance(db, companyId)).balanced).toBe(true);
+    };
+    return { ...ctx, main, store, supplier, widget, inventory, shrink, payable, receive, back, credit, post, stock, net, lines, checks };
+  }
+
+  it("takes the goods out at average cost and books what the supplier credits above or below it", async () => {
+    const { companyId, acct, main, widget, inventory, shrink, payable, receive, back, post, stock, net, lines, checks } = await stockSetup();
+    await receive("10", "4", "2026-03-01");
+    await receive("10", "6", "2026-03-02"); // 20 on hand worth 100: 5.00 each
+    const utilities = acct("5300");
+    const tax = acct("2100");
+    // Credited at 6.00 each, above the average, with a taxed line for the freight.
+    const above = await post({
+      lines: [back("4", "6"), { description: "Freight back", accountId: utilities, quantity: "1", unitPrice: "10", taxRate: "12" }],
+    });
+    expect(above).toMatchObject({
+      status: "posted",
+      label: "SCN-0001",
+      subtotal: "34.0000",
+      taxTotal: "1.2000",
+      total: "35.2000",
+      unused: "35.2000",
+      location: { id: main.id },
+      returned: { value: "20.0000", difference: "4.0000", items: [{ itemId: widget.id, quantity: "4.0000", value: "20.0000" }] },
+    });
+    expect(above.lines[0]).toMatchObject({ returnFromStock: true, itemId: widget.id, itemName: "Widget", accountId: inventory, taxRate: "0.0000" });
+    expect(above.lines[1]).toMatchObject({ returnFromStock: false, itemId: null, accountId: utilities });
+    expect(await lines(above.journalEntry!.id)).toEqual([
+      [payable, "35.20", "0.00"],
+      [utilities, "0.00", "10.00"],
+      [inventory, "0.00", "20.00"],
+      [shrink, "0.00", "4.00"],
+      [tax, "0.00", "1.20"],
+    ]);
+    expect(await stock()).toEqual(["16.00", "80.00"]);
+    // Credited at 4.00 each, below the average: the loss is a debit.
+    const below = await post({ creditDate: "2026-03-11", lines: [back("2", "4")] });
+    expect(await lines(below.journalEntry!.id)).toEqual([
+      [payable, "8.00", "0.00"],
+      [inventory, "0.00", "10.00"],
+      [shrink, "2.00", "0.00"],
+    ]);
+    // The average cost of what stays is unchanged.
+    expect(await stock()).toEqual(["14.00", "70.00"]);
+    expect(await net(inventory)).toBe("70.00");
+    expect(await net(shrink)).toBe("-2.00");
+    expect(await net(payable)).toBe("-56.80");
+
+    const moves = (await itemMovements(db, companyId, widget.id)).slice(2);
+    expect(moves.map((m) => [m.kind, m.quantity, m.value, m.doc.label, m.doc.href])).toEqual([
+      ["supplier_return", "-4.0000", "-20.0000", "SCN-0001", `/supplier-credits/${above.id}`],
+      ["supplier_return", "-2.0000", "-10.0000", "SCN-0002", `/supplier-credits/${below.id}`],
+    ]);
+    // The returned goods carry no tax; they are purchases taken back all the same.
+    const report = await taxReport(db, companyId, { from: "2026-03-01", to: "2026-03-31" });
+    expect(report.purchases).toMatchObject({ net: "-42.0000", tax: "-1.2000" });
+    expect(report.reconciles).toBe(true);
+    await checks();
+    // The entry belongs to the credit note.
+    await expectLedgerError(reverseEntry(db, companyId, above.journalEntry!.id, { date: "2026-03-12" }), "IMMUTABLE");
+    const audit = await listAuditLog(db, companyId, { entityType: "supplier_credit" });
+    expect(audit.rows.find((a) => a.action === "post" && a.entityId === above.id)!.details).toMatchObject({
+      returnedStockValue: "20.0000",
+      returnDifference: "4.0000",
+    });
+  });
+
+  it("takes several lines of one item out together, the last units taking what is left of the value", async () => {
+    const { widget, companyId, inventory, payable, receive, back, post, stock, lines, checks } = await stockSetup();
+    await receive("3", "3.3333"); // 3 on hand worth 10.00
+    const cn = await post({ lines: [back("1", "3.33"), back("2", "3.33")] });
+    // One move for the item: everything leaves, so the whole 10.00 does, and the cent is the difference.
+    expect(cn.returned).toEqual({ value: "10.0000", difference: "-0.0100", items: [{ itemId: widget.id, quantity: "3.0000", value: "10.0000" }] });
+    const entry = await lines(cn.journalEntry!.id);
+    expect(entry[0]).toEqual([payable, "9.99", "0.00"]);
+    expect(entry[1]).toEqual([inventory, "0.00", "10.00"]);
+    expect(entry[2].slice(1)).toEqual(["0.01", "0.00"]);
+    expect(await stock()).toEqual(["0.00", "0.00"]);
+    expect((await itemMovements(db, companyId, widget.id)).at(-1)).toMatchObject({ runningQuantity: "0.0000", runningValue: "0.0000" });
+    await checks();
+  });
+
+  it("refuses what is not in stock at the location, and lines that can't be returned", async () => {
+    const { companyId, acct, main, store, widget, receive, back, credit, post, stock } = await stockSetup();
+    await receive("5", "4");
+    const short = await expectLedgerError(post({ lines: [back("6", "4")] }), "INSUFFICIENT_STOCK");
+    expect(short.details).toMatchObject({ lineErrors: { 0: expect.stringContaining("Only 5") } });
+    // Two lines of the same item count together.
+    await expectLedgerError(post({ lines: [back("3", "4"), back("3", "4")] }), "INSUFFICIENT_STOCK");
+    // It is at Main, not at the Store.
+    await expectLedgerError(post({ locationId: store.id }), "INSUFFICIENT_STOCK");
+    await expectLedgerError(post({ locationId: null }), "VALIDATION");
+    // A draft may ask for more than there is; posting it is refused and leaves it a draft.
+    const draft = await createSupplierCredit(db, companyId, credit({ lines: [back("6", "4")] }));
+    await expectLedgerError(postSupplierCredit(db, companyId, draft.id), "INSUFFICIENT_STOCK");
+    expect(await getSupplierCredit(db, companyId, draft.id)).toMatchObject({ status: "draft", creditNumber: null, returned: null });
+
+    await expectLedgerError(post({ lines: [{ ...back("1", "4"), itemId: null }] }), "VALIDATION");
+    const taxed = await expectLedgerError(post({ lines: [{ ...back("1", "4"), taxRate: "12" }] }), "VALIDATION");
+    expect(taxed.details).toMatchObject({ lineErrors: { 0: expect.stringContaining("no tax") } });
+    const code = await createTaxCode(db, companyId, { code: "ZERO", name: "Zero rated", rate: "0" });
+    await expectLedgerError(post({ lines: [{ ...back("1", "4"), taxCodeId: code.id }] }), "VALIDATION");
+    const service = await createItem(db, companyId, { name: "Consulting hour", salePrice: "50", revenueAccountId: acct("4020") });
+    await expectLedgerError(post({ lines: [{ ...back("1", "4"), itemId: service.id }] }), "VALIDATION");
+    const elsewhere = await stockSetup();
+    await expectLedgerError(post({ lines: [{ ...back("1", "4"), itemId: elsewhere.widget.id }] }), "VALIDATION");
+    await expectLedgerError(post({ locationId: elsewhere.main.id }), "VALIDATION");
+    expect(await stock()).toEqual(["5.00", "20.00"]);
+    expect(await listSupplierCredits(db, companyId, { filter: "posted" })).toHaveLength(0);
+
+    // The account sent with a returned line is ignored: it is always Inventory. An item is kept on returned lines only.
+    const cn = await post({
+      lines: [
+        { ...back("1", "4"), accountId: acct("5300") },
+        { description: "Restocking fee back", accountId: acct("5300"), unitPrice: "2", itemId: widget.id },
+      ],
+    });
+    expect(cn.lines.map((l) => [l.accountCode, l.itemId, l.returnFromStock])).toEqual([
+      ["1200", widget.id, true],
+      ["5300", null, false],
+    ]);
+    // An ordinary credit note keeps no location.
+    const plain = await post({ lines: [{ description: "Overcharge", accountId: acct("5300"), unitPrice: "5" }] });
+    expect(plain).toMatchObject({ location: null, returned: null });
+    expect(cn.location).toMatchObject({ id: main.id });
+  });
+
+  it("needs the Inventory module", async () => {
+    const { companyId, post } = await setup();
+    const elsewhere = await stockSetup();
+    const err = await expectLedgerError(
+      post({ locationId: elsewhere.main.id, lines: [{ description: "Widget", itemId: elsewhere.widget.id, returnFromStock: true, quantity: "1", unitPrice: "4" }] }),
+      "FEATURE_DISABLED",
+    );
+    expect(err.message).toMatch(/Inventory/);
+    await expectLedgerError(supplierCreditFromReceipt(db, companyId, 1), "NOT_FOUND");
+  });
+
+  it("starts from a stock receipt: its bill is settled by the return, and the receipt can no longer be voided", async () => {
+    const { companyId, main, supplier, widget, payable, receive, back, post, stock, net, checks } = await stockSetup();
+    const receipt = await receive("10", "5");
+    const from = await supplierCreditFromReceipt(db, companyId, receipt.id);
+    expect(from).toMatchObject({
+      bill: { label: "BILL-0001", total: "50.0000", fromReceipt: true },
+      receipt: { id: receipt.id, label: "RCV-0001" },
+      room: "50.0000",
+      input: { supplierId: supplier.id, locationId: main.id },
+    });
+    expect(from.input.lines).toEqual([
+      { description: "Widget", accountId: null, quantity: "10.0000", unitPrice: "5.0000", taxRate: "0", taxCodeId: null, itemId: widget.id, returnFromStock: true },
+    ]);
+    const billId = from.bill!.id;
+    expect(from.input.billId).toBe(billId);
+    // The bill's own prefill offers the same lines.
+    expect((await supplierCreditFromBill(db, companyId, billId)).input).toEqual(from.input);
+
+    const cn = await post({ billId, lines: [back("3", "5")] });
+    expect(cn).toMatchObject({ total: "15.0000", applied: "15.0000", unused: "0.0000", bill: { id: billId } });
+    expect((await getBill(db, companyId, billId)).balanceDue).toBe("35.0000");
+    expect(await stock()).toEqual(["7.00", "35.00"]);
+    expect(await net(payable)).toBe("-35.00");
+    await checks();
+    // The goods have moved since they came in, and the bill has a credit note.
+    await expectLedgerError(voidReceipt(db, companyId, receipt.id, { date: "2026-03-20" }), "VALIDATION");
+    // No more than the bill's total can be credited on it, returned goods included.
+    await expectLedgerError(post({ billId, creditDate: "2026-03-11", lines: [back("7", "5.01")] }), "VALIDATION");
+    expect(await stock()).toEqual(["7.00", "35.00"]);
+
+    // Void: the goods come back at the value they left at, and the bill is owed in full again.
+    const voided = await voidSupplierCredit(db, companyId, cn.id, { date: "2026-03-12" });
+    expect(voided.status).toBe("void");
+    expect(await stock()).toEqual(["10.00", "50.00"]);
+    expect((await getBill(db, companyId, billId)).balanceDue).toBe("50.0000");
+    expect((await itemMovements(db, companyId, widget.id)).slice(1).map((m) => [m.kind, m.quantity, m.value, m.doc.label])).toEqual([
+      ["supplier_return", "-3.0000", "-15.0000", "SCN-0001"],
+      ["supplier_return_void", "3.0000", "15.0000", "SCN-0001"],
+    ]);
+    await checks();
+    await expectLedgerError(voidSupplierCredit(db, companyId, cn.id, { date: "2026-03-12" }), "ALREADY_REVERSED");
+  });
+
+  it("returns goods bought for cash as supplier credit, refunded by the supplier", async () => {
+    const { companyId, cash, main, supplier, inventory, payable, receive, back, post, stock, net, lines, checks } = await stockSetup();
+    const receipt = await receive("10", "5", "2026-03-01", { creditAccountId: cash });
+    const from = await supplierCreditFromReceipt(db, companyId, receipt.id);
+    expect(from).toMatchObject({ bill: null, room: null, receipt: { label: "RCV-0001" }, input: { supplierId: supplier.id, billId: null, locationId: main.id } });
+    expect(from.input.lines).toHaveLength(1);
+    const cn = await post({ lines: [back("4", "5")] });
+    expect(cn).toMatchObject({ total: "20.0000", applied: "0.0000", unused: "20.0000", bill: null });
+    expect(await lines(cn.journalEntry!.id)).toEqual([
+      [payable, "20.00", "0.00"],
+      [inventory, "0.00", "20.00"],
+    ]);
+    const refund = await recordSupplierRefund(db, companyId, { type: "credit_note", id: cn.id }, { refundDate: "2026-03-15", depositAccountId: cash, amount: "20" });
+    expect(await net(payable)).toBe("0.00");
+    expect(await net(cash)).toBe("-30.00");
+    expect(await stock()).toEqual(["6.00", "30.00"]);
+    await checks();
+    // Refunded credit can't be voided; once the refund is void it can.
+    await expectLedgerError(voidSupplierCredit(db, companyId, cn.id, { date: "2026-03-16" }), "VALIDATION");
+    await voidSupplierRefund(db, companyId, refund.id, { date: "2026-03-16" });
+    await voidSupplierCredit(db, companyId, cn.id, { date: "2026-03-16" });
+    expect(await stock()).toEqual(["10.00", "50.00"]);
+    await checks();
+  });
+
+  it("can't be voided once a returned item has moved since", async () => {
+    const { companyId, main, widget, shrink, receive, post, stock, checks } = await stockSetup();
+    await receive("10", "5");
+    const cn = await post();
+    await postAdjustment(db, companyId, {
+      locationId: main.id,
+      adjustmentDate: "2026-03-11",
+      reason: "Damaged",
+      offsetAccountId: shrink,
+      lines: [{ itemId: widget.id, quantity: "-1" }],
+    });
+    const err = await expectLedgerError(voidSupplierCredit(db, companyId, cn.id, { date: "2026-03-12" }), "VALIDATION");
+    expect(err.message).toMatch(/has moved since/);
+    expect((await getSupplierCredit(db, companyId, cn.id)).status).toBe("posted");
+    expect(await stock()).toEqual(["6.00", "30.00"]);
+    await checks();
+  });
+
+  it("values a foreign supplier's return in base currency, at the stock's own cost", async () => {
+    const { companyId, widget, main, inventory, shrink, payable, stock, lines, checks } = await stockSetup();
+    await addCurrency(db, companyId, "EUR");
+    await setRate(db, companyId, { currency: "EUR", date: "2026-03-01", rate: "1.05" });
+    await setRate(db, companyId, { currency: "EUR", date: "2026-03-10", rate: "1.20" });
+    const lieferant = await createSupplier(db, companyId, { name: "Lieferant AG", currency: "EUR" });
+    const receipt = await createReceipt(
+      db,
+      companyId,
+      { supplierId: lieferant.id, locationId: main.id, receiptDate: "2026-03-01", creditAccountId: payable, lines: [{ itemId: widget.id, quantity: "10", unitCost: "5" }] },
+      { post: true },
+    );
+    // EUR 50.00 at 1.05: stock is worth 52.50 in base.
+    expect(await stock()).toEqual(["10.00", "52.50"]);
+    const from = await supplierCreditFromReceipt(db, companyId, receipt.id);
+    const back = (quantity: string) => ({ description: "Widget", itemId: widget.id, returnFromStock: true, quantity, unitPrice: "5" });
+    // On the bill: booked at the bill's rate, so EUR 20.00 is 21.00, exactly what leaves stock.
+    const linked = await createSupplierCredit(
+      db,
+      companyId,
+      { supplierId: lieferant.id, billId: from.bill!.id, creditDate: "2026-03-10", locationId: main.id, lines: [back("4")] },
+      { post: true },
+    );
+    expect(linked).toMatchObject({ currency: "EUR", total: "20.0000", baseTotal: "21.0000", returned: { value: "21.0000" } });
+    expect(await lines(linked.journalEntry!.id)).toEqual([
+      [payable, "21.00", "0.00"],
+      [inventory, "0.00", "21.00"],
+    ]);
+    // On its own: booked at its date's rate (1.20), so EUR 10.00 is 12.00 against stock worth 10.50.
+    const own = await createSupplierCredit(
+      db,
+      companyId,
+      { supplierId: lieferant.id, creditDate: "2026-03-10", locationId: main.id, lines: [back("2")] },
+      { post: true },
+    );
+    expect(own).toMatchObject({ total: "10.0000", baseTotal: "12.0000", returned: { value: "10.5000", difference: null } });
+    expect(await lines(own.journalEntry!.id)).toEqual([
+      [payable, "12.00", "0.00"],
+      [inventory, "0.00", "10.50"],
+      [shrink, "0.00", "1.50"],
+    ]);
+    expect(await stock()).toEqual(["4.00", "21.00"]);
+    await checks();
+    await voidSupplierCredit(db, companyId, own.id, { date: "2026-03-11" });
+    expect(await stock()).toEqual(["6.00", "31.50"]);
+    await checks();
+  });
+
+  it("is guarded in the database", async () => {
+    const { companyId, acct, main, widget, inventory, receive, post, credit } = await stockSetup();
+    await receive("10", "5");
+    const draft = await createSupplierCredit(db, companyId, credit());
+    const line = (cols: string, values: string, params: unknown[]) =>
+      getPool().query(
+        `INSERT INTO supplier_credit_lines (credit_id, line_no, description, account_id, quantity, unit_price, amount, tax_amount${cols})
+         VALUES (?, 9, 'X', ?, 1, 5, 5, 0${values})`,
+        params,
+      );
+    // A returned line: a stocked item, no tax, on the inventory account. An item only on returned lines.
+    await expect(line(", return_from_stock", ", 1", [draft.id, inventory])).rejects.toThrow(/only item lines can return goods/);
+    await expect(line(", item_id", ", ?", [draft.id, inventory, widget.id])).rejects.toThrow(/names an item only when it returns stock/);
+    await expect(line(", item_id, return_from_stock, tax_rate", ", ?, 1, 12", [draft.id, inventory, widget.id])).rejects.toThrow(/carries no tax/);
+    await expect(line(", item_id, return_from_stock", ", ?, 1", [draft.id, acct("5300"), widget.id])).rejects.toThrow(/sits on the inventory account/);
+    const service = await createItem(db, companyId, { name: "Consulting hour", salePrice: "50", revenueAccountId: acct("4020") });
+    await expect(line(", item_id, return_from_stock", ", ?, 1", [draft.id, inventory, service.id])).rejects.toThrow(/only stocked items/);
+    const elsewhere = await stockSetup();
+    await expect(line(", item_id, return_from_stock", ", ?, 1", [draft.id, inventory, elsewhere.widget.id])).rejects.toThrow(/another company/);
+    await rawFails("UPDATE supplier_credits SET location_id = ? WHERE id = ?", [elsewhere.main.id, draft.id], /location belongs to another company/);
+    // Posting without taking the goods out is refused.
+    const entry = (await post()).journalEntry!.id;
+    await rawFails(
+      "UPDATE supplier_credits SET status = 'posted', credit_number = 77, base_total = total, journal_entry_id = ?, posted_at = NOW(3) WHERE id = ?",
+      [entry, draft.id],
+      /takes its returned goods out of stock|tax transactions/,
+    );
+    // Posted: the location is fixed, and a void must put everything back.
+    const [cn] = await listSupplierCredits(db, companyId, { filter: "posted" });
+    await rawFails("UPDATE supplier_credits SET location_id = NULL WHERE id = ?", [cn.id], /immutable/);
+    await rawFails("UPDATE supplier_credits SET status = 'void', void_entry_id = ?, voided_at = NOW(3) WHERE id = ?", [entry, cn.id], /./);
+    // Return moves belong to a supplier credit note of the same company, and only they do.
+    const move = (kind: string, quantity: string, value: string, creditId: number | null) =>
+      getPool().query(
+        `INSERT INTO stock_moves (company_id, item_id, location_id, move_date, kind, quantity, value, supplier_credit_id, journal_entry_id)
+         VALUES (?, ?, ?, '2026-03-10', ?, ?, ?, ?, ?)`,
+        [companyId, widget.id, main.id, kind, quantity, value, creditId, entry],
+      );
+    await expect(move("supplier_return", "-1", "-5", null)).rejects.toThrow(/need their supplier credit note/);
+    await expect(move("adjustment", "-1", "-5", cn.id)).rejects.toThrow(/only moves stock as a supplier return/);
+    await expect(move("supplier_return", "1", "5", cn.id)).rejects.toThrow(/takes stock out/);
+    await expect(move("supplier_return_void", "-1", "-5", cn.id)).rejects.toThrow(/takes stock out/);
   });
 });
 
