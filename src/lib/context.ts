@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { getMembership } from "@/lib/auth/members";
 import { can } from "@/lib/auth/permissions";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { getCurrentUser, requireUser } from "@/lib/auth/session";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
 import { listFeatures } from "@/lib/features";
@@ -61,6 +62,20 @@ export async function writeContext() {
 export async function inventoryWriteContext() {
   const ctx = await writeContext();
   if (!ctx.inventory) notFound();
+  return ctx;
+}
+
+/** For banking pages: the ledger context, or a 404 while banking is switched off (src/lib/banking/enabled.ts). */
+export async function bankingContext() {
+  const ctx = await ledgerContext();
+  if (!BANKING_ENABLED) notFound();
+  return ctx;
+}
+
+/** `writeContext()` for banking pages: the 404 comes first, so a viewer is not told about a page that is not there. */
+export async function bankingWriteContext() {
+  const ctx = await bankingContext();
+  if (!ctx.canWrite) redirect("/view-only");
   return ctx;
 }
 

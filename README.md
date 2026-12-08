@@ -97,7 +97,7 @@ How each part of the app works, for users and developers.
 | [The ledger](docs/ledger.md) | The rules every journal entry obeys and how they are enforced. Read this first. |
 | [Invoicing and getting paid](docs/invoicing.md) | Customers, invoices, payments, customer credit, credit notes, recurring invoices, email and PDF. |
 | [Purchases](docs/purchasing.md) | Suppliers, bills, supplier payments, supplier credit notes and supplier credit. |
-| [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. |
+| [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. Switched off in the app for now. |
 | [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
 | [Sales tax](docs/tax.md) | Tax codes, tax on documents and the tax report. |
 | [Importing lists](docs/imports.md) | Customers, suppliers and products & services from a CSV file. |

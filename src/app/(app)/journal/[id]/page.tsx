@@ -5,6 +5,7 @@ import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findR
 import { findStockDocumentForEntry } from "@/lib/inventory";
 import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEntry, findSupplierRefundForEntry } from "@/lib/purchasing";
 import { clearedLines } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { findOpeningBalanceForEntry } from "@/lib/opening";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -239,7 +240,12 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
                 </td>
                 <td className={`${td} text-slate-500`}>
                   {l.memo}
-                  {cleared.has(l.id) && (
+                  {cleared.has(l.id) && !BANKING_ENABLED && (
+                    <span className={l.memo ? "ml-2" : ""}>
+                      <Badge tone="green">Reconciled {formatDate(cleared.get(l.id)!.statementDate)}</Badge>
+                    </span>
+                  )}
+                  {cleared.has(l.id) && BANKING_ENABLED && (
                     <Link
                       href={`/banking/${cleared.get(l.id)!.bankAccountId}/reconcile/${cleared.get(l.id)!.reconciliationId}`}
                       className={l.memo ? "ml-2" : ""}

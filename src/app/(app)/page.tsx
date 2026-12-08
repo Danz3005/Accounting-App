@@ -6,6 +6,7 @@ import { inventorySummary } from "@/lib/inventory";
 import { dueSchedulesCount, receivablesCheck } from "@/lib/invoicing";
 import { payablesCheck } from "@/lib/purchasing";
 import { bankRowsToReview } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { money, sum } from "@/lib/money";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
     receivablesCheck(db, companyId),
     payablesCheck(db, companyId),
     dueSchedulesCount(db, companyId, today),
-    bankRowsToReview(db, companyId),
+    BANKING_ENABLED ? bankRowsToReview(db, companyId) : Promise.resolve(0),
   ]);
 
   // Balance sheet types as of today; income and expenses for this year only

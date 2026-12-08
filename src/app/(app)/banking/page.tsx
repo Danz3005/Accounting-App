@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { bankingContext } from "@/lib/context";
 import { BANK_ACCOUNT_KIND_LABELS, listBankAccounts } from "@/lib/banking";
 import { formatDate } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Bank accounts" };
 
 export default async function BankingPage() {
-  const { db, companyId, company, canWrite } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await bankingContext();
   const accounts = await listBankAccounts(db, companyId);
 
   return (

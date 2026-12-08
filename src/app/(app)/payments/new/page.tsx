@@ -2,6 +2,7 @@ import Link from "next/link";
 import { writeContext } from "@/lib/context";
 import { customerCreditTotal, getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -18,7 +19,7 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
     listCustomers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
-    bankPrefill(db, companyId, sp.statementLine, "in"),
+    BANKING_ENABLED ? bankPrefill(db, companyId, sp.statementLine, "in") : Promise.resolve(null),
     fxFormData(db, ctx),
   ]);
   const requested = Number(sp.customer);

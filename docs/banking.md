@@ -6,6 +6,13 @@ Bank accounts, spending and receiving money, statement import, matching and bank
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
+> **Switched off for now.** `BANKING_ENABLED` in `src/lib/banking/enabled.ts` is `false`, so the app offers none of this: there is no Banking menu, every page under `/banking` answers 404, the banking actions are refused and the bank exports answer 404. Set it to `true` to bring everything back; nothing else needs to change. The tables, the triggers, `src/lib/banking` and its tests are untouched, so what follows still describes how it works.
+>
+> While it is off:
+> - the bank accounts a company already has stay (new companies still get one for 1010 and 1020), and the cash flow statement keeps using them as "cash";
+> - a new ledger account can't be marked as a bank account, so it won't count as cash on the cash flow statement, and no bank account in a foreign currency can be created (pay and receive in the base currency instead);
+> - payments and refunds are unaffected: they post to a ledger account, not to a bank account screen.
+
 Banking checks the books against the bank. Reconciling posts nothing, and imported statement rows are the bank's side of the story, never ledger data. The ledger only changes when you record money yourself: *Spend money*, *Receive money*, or *Add it to the books* on a statement row.
 
 - **Bank accounts** (Banking → Bank Accounts) are cash and bank accounts, each linked to one ledger account: an active, postable asset that is not Accounts Receivable or a control account. New companies get 1010 Cash on Hand and 1020 Bank Account. The ledger account can't be changed; an account with history is deactivated, not removed.

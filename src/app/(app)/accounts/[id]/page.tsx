@@ -9,6 +9,7 @@ import {
   listAccounts,
 } from "@/lib/ledger";
 import { listBankAccounts } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
@@ -59,7 +60,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                 })}`}
               />
             )}
-            {bankAccount && (
+            {bankAccount && BANKING_ENABLED && (
               <Link href={`/banking/${bankAccount.id}`} className={btn.secondary}>
                 Bank account
               </Link>

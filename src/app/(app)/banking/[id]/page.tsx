@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { bankingContext } from "@/lib/context";
 import {
   BANK_ACCOUNT_KIND_LABELS,
   getBankAccount,
@@ -32,7 +32,7 @@ const FILTERS: Array<{ key: StatementFilter; label: string }> = [
 ];
 
 export default async function BankAccountPage({ params, searchParams }: PageProps<"/banking/[id]">) {
-  const { db, companyId, company, canWrite } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await bankingContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.show)?.key ?? "review";

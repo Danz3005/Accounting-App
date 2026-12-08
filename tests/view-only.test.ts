@@ -33,7 +33,7 @@ const WRITE_LINK = new RegExp(`href=\\{?[\`"][^\`"]*/(${[...WRITE_SEGMENTS, ...W
 const ACTION = /<(?!PrintButton\b)([A-Z]\w*(Form|Forms|Actions|Button)|StatementTable|Workspace)\b|@\/app\/actions\//;
 /** The page looked at the role: `canWrite` from the context, or a narrower `can(role, ...)`. */
 const ROLE_CHECK = /\bcanWrite\b|\bcan\(role\b/;
-const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext)\(/;
+const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|bankingWriteContext)\(/;
 
 describe("view-only access", () => {
   const all = routes().filter((r) => !EXEMPT.includes(r));
@@ -46,7 +46,7 @@ describe("view-only access", () => {
 
   it("sends viewers away from every page that only enters or changes something", () => {
     const open = all.filter(isWriteRoute).filter((r) => !WRITE_CONTEXT.test(source(r)));
-    expect(open, "these pages must use writeContext() or inventoryWriteContext()").toEqual([]);
+    expect(open, "these pages must use writeContext(), inventoryWriteContext() or bankingWriteContext()").toEqual([]);
   });
 
   it("keeps the view-only redirect off pages that are for reading", () => {
@@ -62,5 +62,13 @@ describe("view-only access", () => {
         return (WRITE_LINK.test(s) || ACTION.test(s)) && !ROLE_CHECK.test(s);
       });
     expect(unchecked, "these pages show a write link, form or action without looking at canWrite").toEqual([]);
+  });
+
+  // Banking is behind one switch (src/lib/banking/enabled.ts): its pages answer 404 through their context.
+  it("keeps every banking page behind the banking switch", () => {
+    const banking = all.filter((r) => r === "banking" || r.startsWith("banking/"));
+    expect(banking.length).toBeGreaterThan(5);
+    const open = banking.filter((r) => !/\b(bankingContext|bankingWriteContext)\(/.test(source(r)));
+    expect(open, "these pages must use bankingContext() or bankingWriteContext()").toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Executor } from "@/db";
 import { and, desc, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
@@ -154,7 +155,7 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
     case "stock_transfer":
       return `/inventory/transfers/${entityId}`;
     case "bank_account":
-      return `/banking/${entityId}`;
+      return BANKING_ENABLED ? `/banking/${entityId}` : null;
     case "exchange_rate":
       return "/settings/currencies";
     case "fx_revaluation":

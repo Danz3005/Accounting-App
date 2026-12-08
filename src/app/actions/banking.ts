@@ -29,11 +29,19 @@ import {
   type BulkTick,
   type ImportPreview,
 } from "@/lib/banking";
-import { asMember } from "./member";
+import { BANKING_ENABLED, BANKING_OFF_MESSAGE } from "@/lib/banking/enabled";
+import { LedgerError } from "@/lib/ledger/errors";
+import { asMember as asAnyMember } from "./member";
 import { toState, type ActionState } from "./state";
 
 // Banking: bank accounts, statement imports, matching and reconciliation.
-// Every action re-checks the session and membership through asMember.
+// Every action re-checks the session and membership through asMember, and is
+// refused while banking is switched off (src/lib/banking/enabled.ts).
+
+const asMember: typeof asAnyMember = async (fn, permission) => {
+  if (!BANKING_ENABLED) throw new LedgerError("FEATURE_DISABLED", BANKING_OFF_MESSAGE);
+  return asAnyMember(fn, permission);
+};
 
 function revalidateBooks() {
   revalidatePath("/", "layout");

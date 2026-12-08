@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { writeContext } from "@/lib/context";
+import { bankingWriteContext } from "@/lib/context";
 import { getBankAccount, lastReconciliation, listBankAccounts } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { addDays, formatDate, lastDayOfMonth, todayIso } from "@/lib/dates";
@@ -11,7 +11,7 @@ import { StartForm } from "./start-form";
 export const metadata = { title: "Reconcile" };
 
 export default async function StartReconciliationPage({ params }: PageProps<"/banking/[id]/reconcile/new">) {
-  const { db, companyId } = await writeContext();
+  const { db, companyId } = await bankingWriteContext();
   const id = parseId((await params).id);
   const bank = await orNotFound(getBankAccount(db, companyId, id));
   const [summaries, last] = await Promise.all([listBankAccounts(db, companyId), lastReconciliation(db, id)]);

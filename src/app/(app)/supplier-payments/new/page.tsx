@@ -3,6 +3,7 @@ import { writeContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getInvoiceSettings } from "@/lib/invoicing";
 import { bankPrefill } from "@/lib/banking";
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { getPurchaseSettings, listSuppliers, openBills, supplierCreditTotal } from "@/lib/purchasing";
@@ -20,7 +21,7 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getPurchaseSettings(db, companyId),
     getInvoiceSettings(db, companyId),
-    bankPrefill(db, companyId, sp.statementLine, "out"),
+    BANKING_ENABLED ? bankPrefill(db, companyId, sp.statementLine, "out") : Promise.resolve(null),
     fxFormData(db, ctx),
   ]);
   const requested = Number(sp.supplier);

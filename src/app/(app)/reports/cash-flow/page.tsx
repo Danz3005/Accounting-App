@@ -1,3 +1,4 @@
+import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { cashFlow, type CashFlowSection } from "@/lib/ledger";
@@ -47,8 +48,11 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
       {cf.cashAccounts.length === 0 ? (
         <Card>
           <EmptyState title="No bank accounts yet">
-            <p>The cash flow statement explains the change in your cash and bank accounts. Say which accounts those are first.</p>
-            {canWrite && (
+            <p>
+              The cash flow statement explains the change in your cash and bank accounts.
+              {BANKING_ENABLED ? " Say which accounts those are first." : " This company has none set."}
+            </p>
+            {canWrite && BANKING_ENABLED && (
               <Link href="/banking/new" className={`${btn.secondary} mt-4`}>
                 Add bank account
               </Link>

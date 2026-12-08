@@ -61,6 +61,8 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] CSV export of every report and list (Export CSV button on each page).
 
 ## Banking
+Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.ts`); the code stays. See [banking.md](banking.md).
+
 - [x] Bank and cash accounts, each linked to one ledger account.
 - [x] Spend money and receive money: a plain expense or receipt with no bill, invoice or statement row, split over several accounts if needed (no tax; a purchase with tax to reclaim is a bill).
 - [x] Bank statement import from CSV (column mapping remembered per account), OFX / QFX and QIF: preview, duplicates skipped.

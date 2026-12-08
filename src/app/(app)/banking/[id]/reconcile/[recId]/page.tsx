@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can } from "@/lib/auth/permissions";
-import { ledgerContext } from "@/lib/context";
+import { bankingContext } from "@/lib/context";
 import { getBankAccount, getReconciliation, listStatementLines, reconciliationReport, type OutstandingLine } from "@/lib/banking";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
@@ -13,7 +13,7 @@ import { Workspace } from "./workspace";
 export const metadata = { title: "Bank reconciliation" };
 
 export default async function ReconciliationPage({ params }: PageProps<"/banking/[id]/reconcile/[recId]">) {
-  const { db, companyId, role, canWrite } = await ledgerContext();
+  const { db, companyId, role, canWrite } = await bankingContext();
   const p = await params;
   const bankAccountId = parseId(p.id);
   const rec = await orNotFound(getReconciliation(db, companyId, parseId(p.recId)));
