@@ -38,8 +38,8 @@ export function csvQty(value: string | Decimal | null | undefined): string {
 }
 
 // ---------------------------------------------------------------------------
-// Reading CSV (bank statements). Pure, so the browser preview and the server
-// import read a file the same way.
+// Reading CSV (record imports and the opening trial balance file). Pure, so
+// the browser preview and the server import read a file the same way.
 // ---------------------------------------------------------------------------
 
 export type CsvDelimiter = "," | ";" | "\t";
