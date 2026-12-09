@@ -13,18 +13,20 @@ import { writeAudit } from "@/lib/ledger/audit";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { createSupplier } from "@/lib/purchasing/suppliers";
-import { listTaxCodes } from "@/lib/tax/codes";
+import { codeMaps, importDocuments } from "./documents";
 import {
   IMPORT_LABELS,
   importFields,
   importKey,
   importMappingSchema,
+  isDocumentKind,
   mapImportRows,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
   readAccountType,
   type ImportKind,
   type ImportRow,
+  type ListKind,
 } from "./fields";
 
 // Importing a list from a CSV file. Rows become ordinary records through the
@@ -33,6 +35,9 @@ import {
 // be saved stops the import. A record that is already there (same name, same
 // SKU for an item, same code for an account) is skipped, never changed, so a
 // file can be imported again.
+//
+// Documents (invoices, bills, journal entries, opening documents) come in
+// through the same door; how each is saved is in ./documents.
 //
 // The chart of accounts has two things of its own. Rows may name a parent
 // that comes later in the file, so they are saved parents first. And a code
@@ -67,7 +72,7 @@ function readFile(kind: ImportKind, text: string, mappingInput: unknown, has: { 
   if (cells.length > MAX_IMPORT_ROWS + 1) {
     throw new LedgerError("VALIDATION", `The file has more than ${MAX_IMPORT_ROWS} rows. Split it into smaller files.`);
   }
-  return { mapping: parsed.data, mapped: mapImportRows(fields, cells, parsed.data) };
+  return { fields, mapping: parsed.data, mapped: mapImportRows(fields, cells, parsed.data) };
 }
 
 const YES = /^(y|yes|true|1|x)$/i;
@@ -75,12 +80,7 @@ const NO = /^(n|no|false|0)$/i;
 
 /** Turns the item rows' text (tax code, account code, yes / no, prices) into what createItem takes. */
 async function itemReader(db: Executor, companyId: number, decimal: "." | ",") {
-  const [codes, accountRows] = await Promise.all([
-    listTaxCodes(db, companyId),
-    db.select({ id: accounts.id, code: accounts.code }).from(accounts).where(eq(accounts.companyId, companyId)),
-  ]);
-  const taxCodes = new Map(codes.map((c) => [c.code.toLowerCase(), c.id]));
-  const accountIds = new Map(accountRows.map((a) => [a.code.toLowerCase(), a.id]));
+  const { taxCodes, accountIds } = await codeMaps(db, companyId);
   const number = (text: string, what: string) => {
     if (!text) return null;
     try {
@@ -197,7 +197,7 @@ function parentsFirst(rows: ImportRow[]): { rows: ImportRow[]; errors: Array<{ r
   return { rows: ordered, errors };
 }
 
-async function existingKeys(db: Executor, companyId: number, kind: Exclude<ImportKind, "accounts">): Promise<Set<string>> {
+async function existingKeys(db: Executor, companyId: number, kind: Exclude<ListKind, "accounts">): Promise<Set<string>> {
   const keys = new Set<string>();
   if (kind === "items") {
     const rows = await db.select({ name: items.name, sku: items.sku }).from(items).where(eq(items.companyId, companyId));
@@ -215,22 +215,24 @@ async function existingKeys(db: Executor, companyId: number, kind: Exclude<Impor
 }
 
 /**
- * Imports a CSV file of customers, suppliers or items. With `dryRun` it does
+ * Imports a CSV file of a list or of documents. With `dryRun` it does
  * everything and rolls back, so the check reports exactly what the import
- * would do (including the rules only the database knows).
+ * would do (including the rules only the database knows). For documents
+ * `imported` and `skipped` count documents, not rows.
  */
 export async function importRecords(
   db: Executor,
   companyId: number,
   kind: ImportKind,
-  input: { fileName?: string; text: string; mapping: unknown },
+  /** openingDate: the date the two opening imports post on. */
+  input: { fileName?: string; text: string; mapping: unknown; openingDate?: string | null },
   opts: { dryRun?: boolean } = {},
 ): Promise<RecordImportResult> {
   const has = {
     multiCurrency: (await listForeignCurrencies(db, companyId)).length > 0,
     inventory: await hasFeature(db, companyId, "inventory"),
   };
-  const { mapping, mapped } = readFile(kind, input.text, input.mapping, has);
+  const { fields, mapping, mapped } = readFile(kind, input.text, input.mapping, has);
   if (mapped.rows.length === 0 && mapped.errors.length === 0) {
     throw new LedgerError("VALIDATION", `The file has no ${IMPORT_LABELS[kind].many}.`);
   }
@@ -300,10 +302,10 @@ export async function importRecords(
     }
   };
 
-  const save = async (tx: Executor, row: ImportRow, toItem: Awaited<ReturnType<typeof itemReader>>) => {
+  const save = async (tx: Executor, list: ListKind, row: ImportRow, toItem: Awaited<ReturnType<typeof itemReader>>) => {
     const v = row.values;
-    if (kind === "customers") await createCustomer(tx, companyId, v as { name: string });
-    else if (kind === "suppliers") await createSupplier(tx, companyId, v as { name: string });
+    if (list === "customers") await createCustomer(tx, companyId, v as { name: string });
+    else if (list === "suppliers") await createSupplier(tx, companyId, v as { name: string });
     else await createItem(tx, companyId, toItem(v));
   };
 
@@ -311,7 +313,9 @@ export async function importRecords(
     await runTx(db, async (tx) => {
       // Counted afresh on every attempt: a deadlock runs this again.
       result = { imported: 0, skipped: 0, errors: [...mapped.errors], notes: [] };
-      if (kind === "accounts") {
+      if (isDocumentKind(kind)) {
+        await importDocuments(tx, companyId, kind, fields, mapped.rows, mapping, { openingDate: input.openingDate }, result);
+      } else if (kind === "accounts") {
         const known = await accountsByCode(tx, companyId);
         // Codes whose row could not be saved, so their children say why they can't be either.
         const failed = new Map<string, number>();
@@ -337,7 +341,7 @@ export async function importRecords(
             continue;
           }
           try {
-            await save(tx, row, toItem);
+            await save(tx, kind, row, toItem);
             result.imported++;
             for (const k of keys) seen.add(k);
           } catch (err) {

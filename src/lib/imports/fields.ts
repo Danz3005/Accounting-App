@@ -1,12 +1,43 @@
 import { z } from "zod";
+import { DATE_FORMATS, parseStatementDate, type DateFormat } from "@/lib/banking/mapping";
 
 // CSV imports of lists (customers, suppliers, products & services, the chart
-// of accounts): which fields a file can carry and how its columns map to them. Pure (no database,
-// no Node APIs): the import page previews a file in the browser with the same
+// of accounts) and of documents (invoices, bills, journal entries, and the
+// unpaid invoices and bills brought over as opening documents): which fields
+// a file can carry and how its columns map to them. Pure (no database, no
+// Node APIs): the import page previews a file in the browser with the same
 // code the server imports it with.
 
-export const IMPORT_KINDS = ["customers", "suppliers", "items", "accounts"] as const;
+export const IMPORT_KINDS = [
+  "customers",
+  "suppliers",
+  "items",
+  "accounts",
+  "invoices",
+  "bills",
+  "journal",
+  "opening-customers",
+  "opening-suppliers",
+] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+
+/** Imports that make documents. The first three have one row per line and only ever make drafts. */
+export const DOCUMENT_KINDS = ["invoices", "bills", "journal", "opening-customers", "opening-suppliers"] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+export type LineKind = "invoices" | "bills" | "journal";
+export type OpeningImportKind = "opening-customers" | "opening-suppliers";
+export type ListKind = Exclude<ImportKind, DocumentKind>;
+
+export function isDocumentKind(kind: ImportKind): kind is DocumentKind {
+  return (DOCUMENT_KINDS as readonly string[]).includes(kind);
+}
+/** One row per line: rows that share a number are one document. */
+export function isLineKind(kind: ImportKind): kind is LineKind {
+  return kind === "invoices" || kind === "bills" || kind === "journal";
+}
+export function isOpeningKind(kind: ImportKind): kind is OpeningImportKind {
+  return kind === "opening-customers" || kind === "opening-suppliers";
+}
 
 export const MAX_IMPORT_BYTES = 1_000_000;
 export const MAX_IMPORT_ROWS = 2_000;
@@ -23,6 +54,13 @@ export interface ImportField {
   needs?: "multiCurrency" | "inventory";
   /** Line breaks are kept (addresses). */
   multiline?: boolean;
+  /**
+   * Belongs to the document, not the line (the customer, the dates): needed
+   * once per document, so it may be blank on the document's later rows.
+   */
+  once?: boolean;
+  /** Holds dates, read in the mapping's date format. */
+  date?: boolean;
 }
 
 const contact: ImportField[] = [
@@ -38,6 +76,43 @@ const currency: ImportField = {
   help: "A 3-letter code. Blank means the company's own currency.",
   needs: "multiCurrency",
 };
+
+const NUMBER = String.raw`\.?\s*(number|no\.?|num\.?|#|id)`;
+const taxFields: ImportField[] = [
+  { key: "taxCode", label: "Tax code", hint: /tax\s*code|vat\s*code|^tax$/i, help: "The code of one of your tax codes, for example VAT20." },
+  { key: "taxRate", label: "Tax %", hint: /tax\s*(%|rate|percent)|vat\s*(%|rate)/i, help: "Used when the row has no tax code." },
+];
+const documentEnd: ImportField[] = [
+  { key: "notes", label: "Notes", hint: /^notes?$|comment/i, once: true },
+  {
+    key: "exchangeRate",
+    label: "Exchange rate",
+    hint: /exchange|fx\s*rate|^rate$/i,
+    help: "For a customer or supplier in a foreign currency. Blank takes the rate table's.",
+    needs: "multiCurrency",
+    once: true,
+  },
+];
+const openingFields = (party: "Customer" | "Supplier", partyHint: RegExp, numberHint: RegExp): ImportField[] => [
+  { key: "party", label: party, required: true, hint: partyHint },
+  { key: "number", label: "Number", required: true, hint: numberHint, help: "Its number in your old system. A second import skips the numbers already here." },
+  {
+    key: "amount",
+    label: "Amount",
+    required: true,
+    hint: /balance|outstanding|amount|^open|\bdue$/i,
+    help: "What is still open, tax included. A negative amount is unused credit.",
+  },
+  { key: "dueDate", label: "Due date", hint: /due/i, date: true, help: "The original due date. Blank means the opening date." },
+  { key: "notes", label: "Notes", hint: /^notes?$|comment/i },
+  {
+    key: "exchangeRate",
+    label: "Exchange rate",
+    hint: /exchange|fx\s*rate|^rate$/i,
+    help: "The rate your old system closed at. Blank takes the rate table's.",
+    needs: "multiCurrency",
+  },
+];
 
 export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
   customers: [
@@ -93,14 +168,115 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     },
     { key: "description", label: "Description", hint: /desc|notes?$/i },
   ],
+  invoices: [
+    {
+      key: "number",
+      label: "Invoice number",
+      required: true,
+      hint: new RegExp(`^(invoice|inv|document|doc)${NUMBER}$|^invoice$|^number$`, "i"),
+      help: "Rows with the same number are one invoice. It is kept as the invoice's reference.",
+    },
+    { key: "customer", label: "Customer", required: true, hint: /^(customer|client|contact)(\s*name)?$/i, once: true },
+    { key: "issueDate", label: "Issue date", required: true, hint: /^(issue|invoice)?\s*date$/i, once: true, date: true },
+    { key: "dueDate", label: "Due date", hint: /due/i, once: true, date: true, help: "Blank means the issue date." },
+    {
+      key: "item",
+      label: "Item",
+      hint: /^(item|product|service|sku)(\s*(code|name))?$/i,
+      help: "The SKU or name of a product or service. It fills in what the row leaves blank.",
+    },
+    { key: "description", label: "Description", hint: /desc|details/i },
+    { key: "quantity", label: "Quantity", hint: /^(qty|quantity|units)$/i, help: "Blank means 1." },
+    { key: "unitPrice", label: "Unit price", hint: /price|unit\s*(amount|cost)|^amount$/i },
+    ...taxFields,
+    { key: "revenueAccount", label: "Revenue account", hint: /account/i, help: "The code of an income account, for example 4000." },
+    ...documentEnd,
+  ],
+  bills: [
+    {
+      key: "number",
+      label: "Supplier invoice",
+      required: true,
+      hint: new RegExp(`^(supplier|vendor)?\\s*(invoice|inv|bill|document|doc)(${NUMBER})?$|^reference$|^number$`, "i"),
+      help: "The supplier's invoice number. Rows with the same supplier and number are one bill.",
+    },
+    { key: "supplier", label: "Supplier", required: true, hint: /^(supplier|vendor|contact)(\s*name)?$/i, once: true },
+    { key: "billDate", label: "Bill date", required: true, hint: /^(bill|invoice)?\s*date$/i, once: true, date: true },
+    { key: "dueDate", label: "Due date", hint: /due/i, once: true, date: true, help: "Blank means the bill date plus the supplier's payment terms." },
+    { key: "description", label: "Description", required: true, hint: /desc|details/i },
+    { key: "quantity", label: "Quantity", hint: /^(qty|quantity|units)$/i, help: "Blank means 1." },
+    { key: "unitPrice", label: "Unit price", required: true, hint: /price|unit\s*(amount|cost)|^amount$|^cost$/i },
+    { key: "account", label: "Account", required: true, hint: /account|^gl|^code$/i, help: "The code of an expense or asset account, for example 6100." },
+    ...taxFields,
+    ...documentEnd,
+  ],
+  journal: [
+    {
+      key: "number",
+      label: "Entry",
+      required: true,
+      hint: new RegExp(`^(entry|journal)(${NUMBER})?$|^reference$|^ref\\.?$`, "i"),
+      help: "Rows with the same entry number are one journal entry. It is kept as the entry's reference.",
+    },
+    { key: "date", label: "Date", required: true, hint: /^(entry|journal|posting)?\s*date$/i, once: true, date: true },
+    { key: "description", label: "Description", required: true, hint: /^desc|narration|^details$/i, once: true },
+    {
+      key: "accountCode",
+      label: "Account code",
+      required: true,
+      hint: /^(account|acct|accnt|a\/c|gl)\.?\s*(code|number|no\.?|num\.?|#)$|^code$|^account$/i,
+      help: "The code of the account the line posts to.",
+    },
+    { key: "debit", label: "Debit", hint: /^debit|^dr$/i },
+    { key: "credit", label: "Credit", hint: /^credit|^cr$/i },
+    { key: "memo", label: "Memo", hint: /memo|line\s*desc|^notes?$/i },
+    {
+      key: "foreignAmount",
+      label: "Amount in currency",
+      hint: /in currency|foreign/i,
+      help: "Only for a line on a bank account kept in a foreign currency.",
+      needs: "multiCurrency",
+    },
+  ],
+  "opening-customers": openingFields(
+    "Customer",
+    /^(customer|client|contact)(\s*name)?$/i,
+    new RegExp(`^(invoice|inv|document|doc|credit\\s*note)?${NUMBER}$|^invoice$|^reference$|^ref\\.?$`, "i"),
+  ),
+  "opening-suppliers": openingFields(
+    "Supplier",
+    /^(supplier|vendor|contact)(\s*name)?$/i,
+    new RegExp(`^(supplier|vendor)?\\s*(invoice|inv|bill|document|doc)?${NUMBER}$|^invoice$|^bill$|^reference$|^ref\\.?$`, "i"),
+  ),
 };
 
-export const IMPORT_LABELS: Record<ImportKind, { title: string; one: string; many: string; href: string }> = {
+export interface ImportLabels {
+  title: string;
+  one: string;
+  many: string;
+  /** The list the import ends on. */
+  href: string;
+  /** The import only makes drafts: nothing is issued or posted. */
+  draft?: boolean;
+}
+
+export const IMPORT_LABELS: Record<ImportKind, ImportLabels> = {
   customers: { title: "Customers", one: "customer", many: "customers", href: "/customers" },
   suppliers: { title: "Suppliers", one: "supplier", many: "suppliers", href: "/suppliers" },
   items: { title: "Products & Services", one: "item", many: "items", href: "/items" },
   accounts: { title: "Chart of accounts", one: "account", many: "accounts", href: "/accounts" },
+  invoices: { title: "Invoices", one: "invoice", many: "invoices", href: "/invoices", draft: true },
+  bills: { title: "Bills", one: "bill", many: "bills", href: "/bills", draft: true },
+  journal: { title: "Journal entries", one: "journal entry", many: "journal entries", href: "/journal", draft: true },
+  "opening-customers": { title: "What customers owe", one: "opening document", many: "opening documents", href: "/settings/opening-balances" },
+  "opening-suppliers": { title: "What you owe suppliers", one: "opening document", many: "opening documents", href: "/settings/opening-balances" },
 };
+
+/** Where an import ends: its list, showing the drafts when it only made drafts. */
+export function importedHref(kind: ImportKind, result: { imported: number; skipped: number }): string {
+  const { href, draft } = IMPORT_LABELS[kind];
+  return `${href}?${draft ? "status=draft&" : ""}imported=${result.imported}&skipped=${result.skipped}`;
+}
 
 export type ImportAccountType = "asset" | "liability" | "equity" | "income" | "expense";
 
@@ -136,6 +312,8 @@ export const importMappingSchema = z.object({
   hasHeader: z.boolean(),
   /** How prices are written: 1,234.56 or 1.234,56. */
   decimal: z.enum([".", ","]),
+  /** How dates are written (documents only). */
+  dateFormat: z.enum(DATE_FORMATS).default("ymd"),
   /** Field key → column, or null when the file doesn't have it. */
   columns: z.record(z.string(), column.nullable()),
 });
@@ -161,12 +339,29 @@ export function guessImportMapping(fields: ImportField[], cells: string[][]): Im
       columns.name = first.length > 1 ? 1 : null;
       const type = first.findIndex((c, index) => index > 1 && readAccountType(c) !== null);
       columns.type = type < 0 ? null : type;
-    } else {
+    } else if (fields.some((f) => f.key === "name")) {
       // The first column is the name: the one thing every file has.
       columns.name = 0;
     }
   }
-  return { hasHeader, decimal: ".", columns };
+  return { hasHeader, decimal: ".", dateFormat: guessDateFormat(fields, cells, { hasHeader, columns }), columns };
+}
+
+/** The date format most of the file's dates fit, from the first rows of its date columns. */
+export function guessDateFormat(
+  fields: ImportField[],
+  cells: string[][],
+  mapping: { hasHeader: boolean; columns: Record<string, number | null> },
+): DateFormat {
+  const dateColumns = fields.filter((f) => f.date).map((f) => mapping.columns[f.key]).filter((i): i is number => typeof i === "number");
+  const sample = cells
+    .slice(mapping.hasHeader ? 1 : 0, 50)
+    .flatMap((r) => dateColumns.map((i) => (r[i] ?? "").trim()))
+    .filter(Boolean);
+  const fits = (f: DateFormat) => sample.filter((text) => parseStatementDate(text, f)).length;
+  // Year first wins a tie, then day first: 03/04/2026 can't be told apart, and most of the world writes the day first.
+  const order: DateFormat[] = ["ymd", "dmy", "mdy", "dmony"];
+  return [...order].sort((a, b) => fits(b) - fits(a))[0];
 }
 
 export interface ImportRow {
@@ -193,7 +388,8 @@ export function mapImportRows(fields: ImportField[], cells: string[][], mapping:
       const text = i === null || i === undefined ? "" : (r[i] ?? "");
       values[f.key] = f.multiline ? text.replace(/\r\n?/g, "\n").trim() : text.replace(/\s+/g, " ").trim();
     }
-    const missing = fields.find((f) => f.required && !values[f.key]);
+    // A document's own fields may be blank after its first row: the grouping checks those.
+    const missing = fields.find((f) => f.required && !f.once && !values[f.key]);
     if (missing) {
       out.errors.push({ row, message: `The ${missing.label.toLowerCase()} is missing.` });
       return;
@@ -203,8 +399,78 @@ export function mapImportRows(fields: ImportField[], cells: string[][], mapping:
   return out;
 }
 
+export interface ImportDocument {
+  /** The file line of the document's first row. */
+  row: number;
+  number: string;
+  /** The document's own fields (customer, dates, notes): the first value given on any of its rows. */
+  header: Record<string, string>;
+  /** Every row of the document, in the file's order. */
+  lines: ImportRow[];
+}
+
+/**
+ * Puts the rows of a file with one row per line into documents. Rows with the
+ * same number are one document (for bills, the same supplier and number: two
+ * suppliers may use the same invoice number). A document's own fields are
+ * taken from the first row that gives them; a later row that says otherwise
+ * is an error, and so is a document that never gives a needed one. Documents
+ * with an error are left out.
+ */
+export function groupImportRows(
+  kind: LineKind,
+  fields: ImportField[],
+  rows: ImportRow[],
+): { documents: ImportDocument[]; errors: Array<{ row: number; message: string }> } {
+  const one = IMPORT_LABELS[kind].one;
+  const once = fields.filter((f) => f.once);
+  const errors: Array<{ row: number; message: string }> = [];
+  const byKey = new Map<string, ImportDocument>();
+  const latest = new Map<string, ImportDocument>();
+  const bad = new Set<ImportDocument>();
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const r of rows) {
+    const number = r.values.number.toLowerCase();
+    const supplier = kind === "bills" ? (r.values.supplier ?? "").toLowerCase() : "";
+    // A bill row without a supplier belongs to the bill with that number above it.
+    let doc = kind === "bills" && !supplier ? latest.get(number) : byKey.get(`${number}\n${supplier}`);
+    if (!doc) {
+      doc = { row: r.row, number: r.values.number, header: {}, lines: [] };
+      byKey.set(`${number}\n${supplier}`, doc);
+    }
+    latest.set(number, doc);
+    doc.lines.push(r);
+    for (const f of once) {
+      const value = r.values[f.key] ?? "";
+      if (!value) continue;
+      const first = doc.header[f.key];
+      if (first === undefined) doc.header[f.key] = value;
+      else if (!same(first, value)) {
+        bad.add(doc);
+        errors.push({
+          row: r.row,
+          message: `${f.label} "${value}" is not the "${first}" that row ${doc.row} gives for ${one} ${doc.number}. Rows with the same number are one ${one}.`,
+        });
+      }
+    }
+  }
+  const documents: ImportDocument[] = [];
+  for (const doc of new Set(byKey.values())) {
+    const missing = once.find((f) => f.required && !doc.header[f.key]);
+    if (missing) {
+      errors.push({ row: doc.row, message: `The ${missing.label.toLowerCase()} is missing.` });
+      continue;
+    }
+    if (bad.has(doc)) continue;
+    for (const f of once) doc.header[f.key] ??= "";
+    documents.push(doc);
+  }
+  errors.sort((a, b) => a.row - b.row);
+  return { documents, errors };
+}
+
 /** The key two rows share when they are the same record: an account's code, the SKU of an item that has one, otherwise the name. */
-export function importKey(kind: ImportKind, values: { name?: string | null; sku?: string | null; code?: string | null }): string {
+export function importKey(kind: ListKind, values: { name?: string | null; sku?: string | null; code?: string | null }): string {
   if (kind === "accounts") return `code:${(values.code ?? "").trim().toLowerCase()}`;
   const sku = kind === "items" ? (values.sku ?? "").trim().toLowerCase() : "";
   return sku ? `sku:${sku}` : `name:${(values.name ?? "").trim().toLowerCase()}`;
@@ -218,5 +484,6 @@ export function importedMessage(kind: ImportKind, sp: Record<string, string | st
   const names = IMPORT_LABELS[kind];
   const already = Number.isInteger(skipped) && skipped > 0 ? ` ${skipped} already there ${skipped === 1 ? "was" : "were"} skipped.` : "";
   if (imported === 0) return `Nothing new: every ${names.one} in that file is already here.`;
-  return `Imported ${imported} ${imported === 1 ? names.one : names.many}.${already}`;
+  const what = `${names.draft ? "draft " : ""}${imported === 1 ? names.one : names.many}`;
+  return `Imported ${imported} ${what}.${already}${names.draft ? " Nothing is posted until you check and post them." : ""}`;
 }

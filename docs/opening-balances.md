@@ -20,7 +20,8 @@ Everything is entered under **Settings → Opening balances**, in any order. Eac
   - The **due date** is the original one and may be before the opening date, so aged receivables shows how late the invoice really is.
   - From then on it is an ordinary invoice: payments and credit are applied to it, it can be emailed, and a mistake is fixed by voiding it.
   - Money a customer had paid in advance, or a credit note not used yet, comes over as **customer credit**: an opening credit note (Dr the opening balance account / Cr Accounts Receivable) that can be applied to invoices or refunded.
-- **3. What you owe suppliers:** the same with **opening bills** (Dr the opening balance account / Cr Accounts Payable) and **supplier credit** (an opening supplier credit note). The supplier's invoice number must still be unique among that supplier's bills.
+  - **From a file:** *Import CSV* takes the old system's aged receivables list: one row per unpaid invoice with the customer, the invoice's number and the amount still open (a negative amount is credit), and optionally the due date. The opening date is typed once for the whole file. Every row is posted exactly like a typed one, and a number already brought over for that customer is skipped. See [Importing documents](imports.md#opening-documents-posted).
+- **3. What you owe suppliers:** the same with **opening bills** (Dr the opening balance account / Cr Accounts Payable) and **supplier credit** (an opening supplier credit note). The supplier's invoice number must still be unique among that supplier's bills. *Import CSV* there takes an aged payables list in the same way.
 - **4. Stock on hand** (inventory module): [opening stock](inventory.md#opening-stock), balanced against the opening balance account.
 - **Foreign currencies.** A foreign customer's or supplier's opening document is in their currency and booked at the rate typed on the form, or the rate table's on the opening date. Use the rate the old system closed at, so Accounts Receivable and Payable come over at the same base value.
 - **Bank reconciliation.** The first reconciliation of a bank account starts from zero: tick the opening balance line on it. Cheques and deposits that had not cleared in the old system are not separate lines; if they matter, leave them out of the opening balance and enter them as their own journal entries.
@@ -40,6 +41,7 @@ src/lib/opening/
   settings.ts    the opening balance account: choose, or add one
   balances.ts    the opening entry for account balances; void; what the account holds
   documents.ts   opening invoices, bills and credit notes; the list of them
+                 (the CSV import of them is in src/lib/imports/documents.ts)
   rules.ts       what an opening document's lines may be (used by the posting code)
 src/app/(app)/settings/opening-balances/   the pages
 src/app/actions/opening.ts                 the server actions

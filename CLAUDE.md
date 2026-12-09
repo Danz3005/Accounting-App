@@ -67,10 +67,13 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - `recordBankMoney` (spend / receive money) follows the same rules without a statement row and with several lines (both share `bankEntryWithinTx`; the forms offer `quickEntryAccounts`). It records no tax and is corrected with `reverseEntry`.
 - Banking FKs are `restrict` (cascades skip triggers); children are deleted explicitly. Triggers in `drizzle/0015_banking_triggers.sql` duplicate these rules.
 
-## Importing lists (`src/lib/imports`)
+## Importing lists and documents (`src/lib/imports`)
 - CSV imports of customers, suppliers, items and the chart of accounts go through `importRecords`: one `runTx`, every row saved by the form's own function (`createCustomer`, `createSupplier`, `createItem`, `createAccount`), all or nothing. Don't insert rows directly. A record already there (same name; same SKU or name for items; same code for accounts) is skipped, never updated.
 - Account rows are saved parents first (`parentsFirst`), so a file may be in any order. A code already there under another name is skipped with a note (`RecordImportResult.notes`); one already there as another type, or as a header against a postable account, is an error that stops the import. The import sets no `companies` setting and never reads balances, the active flag or a currency. `/export/accounts` writes the columns the import reads.
-- `fields.ts` is pure and shared with the browser preview; the check is the real import rolled back (`dryRun`). Imports post nothing to the ledger. `docs/imports.md` explains the area; update it when it changes.
+- `fields.ts` is pure and shared with the browser preview; the check is the real import rolled back (`dryRun`). Imports post nothing to the ledger, except the opening documents below. `docs/imports.md` explains the area; update it when it changes.
+- Documents come in through the same `importRecords` (`documents.ts`). Invoices, bills and journal entries have one row per line (rows with the same number are one document, `groupImportRows`) and are saved by `createInvoice`, `createBill` and `createEntry` as **drafts only**: the import never issues or posts them, writes no journal entry and takes no document number. A journal entry in a file must balance.
+- Opening documents (`opening-customers`, `opening-suppliers`) have one row each and go through `createOpeningDocument`, posted on the opening date typed on the screen; a negative amount is unused credit.
+- Everything a document names must exist (customer or supplier by name, account and tax code by code, item by SKU or name): unknown or ambiguous is an error, nothing is created on the way. Already there = skipped: the file's number is the invoice's reference, the bill's supplier reference, the entry's reference (with its date), or the opening document's reference per party and kind.
 - The opening trial balance file (`src/lib/opening/trial-balance.ts`) only fills in the form; posting stays `postOpeningBalances`.
 
 ## Currencies (`src/lib/currency`)

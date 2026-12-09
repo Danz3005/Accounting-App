@@ -2,17 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { IMPORT_LABELS, importRecords, isImportKind, type ImportKind, type RecordImportResult } from "@/lib/imports";
+import { importedHref, importRecords, isImportKind, type ImportKind, type RecordImportResult } from "@/lib/imports";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
-// CSV imports of customers, suppliers, products & services and the chart of accounts. Every action
-// re-checks the session and membership through asMember.
+// CSV imports of lists (customers, suppliers, products & services, the chart of accounts) and of
+// documents (draft invoices, bills and journal entries; opening documents). Every action re-checks
+// the session and membership through asMember.
 
 /** Reads the file on the server and says what importing it would do. Changes nothing. */
 export async function checkRecordImportAction(
   kind: ImportKind,
-  input: { text: string; mapping: unknown },
+  input: { text: string; mapping: unknown; openingDate?: string },
 ): Promise<{ error: string } | { check: RecordImportResult }> {
   try {
     if (!isImportKind(kind)) return { error: "This list can't be imported." };
@@ -33,6 +34,7 @@ export async function importRecordsAction(kind: ImportKind, _: ActionState, form
         fileName: String(form.get("fileName") ?? ""),
         text: String(form.get("text") ?? ""),
         mapping,
+        openingDate: String(form.get("openingDate") ?? ""),
       }),
     );
   } catch (err) {
@@ -40,5 +42,5 @@ export async function importRecordsAction(kind: ImportKind, _: ActionState, form
     return toState(err);
   }
   revalidatePath("/", "layout");
-  redirect(`${IMPORT_LABELS[kind].href}?imported=${result.imported}&skipped=${result.skipped}`);
+  redirect(importedHref(kind, result));
 }
