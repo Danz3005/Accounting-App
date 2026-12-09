@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-// CSV imports of lists (customers, suppliers, products & services): which
-// fields a file can carry and how its columns map to them. Pure (no database,
+// CSV imports of lists (customers, suppliers, products & services, the chart
+// of accounts): which fields a file can carry and how its columns map to them. Pure (no database,
 // no Node APIs): the import page previews a file in the browser with the same
 // code the server imports it with.
 
-export const IMPORT_KINDS = ["customers", "suppliers", "items"] as const;
+export const IMPORT_KINDS = ["customers", "suppliers", "items", "accounts"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const MAX_IMPORT_BYTES = 1_000_000;
@@ -68,13 +68,58 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: "trackStock", label: "Track stock", hint: /track|stocked|inventory/i, help: "yes or no.", needs: "inventory" },
     { key: "reorderLevel", label: "Reorder level", hint: /reorder/i, needs: "inventory" },
   ],
+  accounts: [
+    { key: "code", label: "Code", required: true, hint: /^(account|acct|accnt|a\/c|gl)?\.?\s*(code|number|no\.?|num\.?|#)$/i },
+    { key: "name", label: "Name", required: true, hint: /^(account\s*)?name$|^account$/i },
+    {
+      key: "type",
+      label: "Type",
+      required: true,
+      hint: /^(account\s*)?type$/i,
+      help: "Asset, Liability, Equity, Income or Expense. Type names from other systems (Revenue, Fixed Asset, Cost of Goods Sold...) are understood.",
+    },
+    {
+      key: "parentCode",
+      label: "Parent code",
+      hint: /parent|sub-?account of/i,
+      help: "The code of the header account it sits under, already here or in the file.",
+    },
+    { key: "header", label: "Header", hint: /header|heading/i, help: "yes for an account that only groups others. Blank means no." },
+    {
+      key: "cashFlow",
+      label: "Cash flow",
+      hint: /cash\s*flow/i,
+      help: "Operating, Investing or Financing. Blank is chosen from the type and name.",
+    },
+    { key: "description", label: "Description", hint: /desc|notes?$/i },
+  ],
 };
 
 export const IMPORT_LABELS: Record<ImportKind, { title: string; one: string; many: string; href: string }> = {
   customers: { title: "Customers", one: "customer", many: "customers", href: "/customers" },
   suppliers: { title: "Suppliers", one: "supplier", many: "suppliers", href: "/suppliers" },
   items: { title: "Products & Services", one: "item", many: "items", href: "/items" },
+  accounts: { title: "Chart of accounts", one: "account", many: "accounts", href: "/accounts" },
 };
+
+export type ImportAccountType = "asset" | "liability" | "equity" | "income" | "expense";
+
+/**
+ * Reads an account type as it is written here or in another system
+ * ("Revenue", "Fixed Asset", "Accounts Payable", "Cost of Goods Sold").
+ * Null when it can't be placed. The order matters: "Accounts Payable" is a
+ * liability before it is an account, "Cost of Sales" an expense before a sale.
+ */
+export function readAccountType(text: string): ImportAccountType | null {
+  const t = text.trim().toLowerCase();
+  if (!t) return null;
+  if (/liabilit|payable|credit card|loan|borrowing|mortgage|deferred (income|revenue)|unearned/.test(t)) return "liability";
+  if (/equity|capital|retained|reserve/.test(t)) return "equity";
+  if (/cost of|expense|overhead|depreciation|amorti[sz]ation|direct cost/.test(t)) return "expense";
+  if (/income|revenue|sales|turnover/.test(t)) return "income";
+  if (/asset|bank|cash|receivable|inventory|stock|prepayment|prepaid/.test(t)) return "asset";
+  return null;
+}
 
 export function isImportKind(value: unknown): value is ImportKind {
   return (IMPORT_KINDS as readonly unknown[]).includes(value);
@@ -98,7 +143,8 @@ export type ImportMapping = z.infer<typeof importMappingSchema>;
 
 /** A first guess from the header names, for the user to correct. Each column is used once. */
 export function guessImportMapping(fields: ImportField[], cells: string[][]): ImportMapping {
-  const first = (cells[0] ?? []).map((c) => c.trim());
+  // Some systems mark the columns they need with a star ("*Code").
+  const first = (cells[0] ?? []).map((c) => c.trim().replace(/^\*+\s*/, ""));
   // A header row names its columns: no cell looks like an email address or a number.
   const hasHeader = first.length > 0 && first.some((c) => fields.some((f) => f.hint.test(c))) && !first.some((c) => /@|^\d+([.,]\d+)?$/.test(c));
   const taken = new Set<number>();
@@ -108,8 +154,18 @@ export function guessImportMapping(fields: ImportField[], cells: string[][]): Im
     columns[f.key] = i < 0 ? null : i;
     if (i >= 0) taken.add(i);
   }
-  // Without column names, the first column is the name: the one thing every file has.
-  if (!hasHeader) columns.name = 0;
+  if (!hasHeader) {
+    if (fields.some((f) => f.key === "code")) {
+      // A chart without column names usually reads code, name, type.
+      columns.code = 0;
+      columns.name = first.length > 1 ? 1 : null;
+      const type = first.findIndex((c, index) => index > 1 && readAccountType(c) !== null);
+      columns.type = type < 0 ? null : type;
+    } else {
+      // The first column is the name: the one thing every file has.
+      columns.name = 0;
+    }
+  }
   return { hasHeader, decimal: ".", columns };
 }
 
@@ -147,8 +203,9 @@ export function mapImportRows(fields: ImportField[], cells: string[][], mapping:
   return out;
 }
 
-/** The key two rows share when they are the same record: the SKU of an item that has one, otherwise the name. */
-export function importKey(kind: ImportKind, values: { name?: string | null; sku?: string | null }): string {
+/** The key two rows share when they are the same record: an account's code, the SKU of an item that has one, otherwise the name. */
+export function importKey(kind: ImportKind, values: { name?: string | null; sku?: string | null; code?: string | null }): string {
+  if (kind === "accounts") return `code:${(values.code ?? "").trim().toLowerCase()}`;
   const sku = kind === "items" ? (values.sku ?? "").trim().toLowerCase() : "";
   return sku ? `sku:${sku}` : `name:${(values.name ?? "").trim().toLowerCase()}`;
 }

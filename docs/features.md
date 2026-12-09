@@ -98,10 +98,11 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 
 ## Importing lists
 - [x] Customers, suppliers and products & services from a CSV file: columns guessed from their names, preview, a check that changes nothing, all-or-nothing import.
+- [x] The chart of accounts from a CSV file (code, name, type, parent, header), with type names from other systems understood, and its export in the same columns.
 - [x] Records already there (same name, or same SKU for an item) are skipped, never changed, so a file can be imported twice.
 - [x] The opening trial balance can be filled in from a CSV file (account code, debit and credit or one balance column).
 
 ## Not built yet
 - [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
-- [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.
+- [ ] CSV import of documents (invoices, bills, journal entries). Customers, suppliers, products & services, the chart of accounts and the opening trial balance can be imported.

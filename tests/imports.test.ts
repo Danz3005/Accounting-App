@@ -11,9 +11,18 @@ import {
   parseQifDate,
 } from "@/lib/banking/formats";
 import { listItems } from "@/lib/catalog/items";
-import { guessImportMapping, importedMessage, importFields, importRecords, mapImportRows, type ImportMapping } from "@/lib/imports";
+import { buildExport } from "@/lib/exports";
+import {
+  guessImportMapping,
+  importedMessage,
+  importFields,
+  importRecords,
+  mapImportRows,
+  readAccountType,
+  type ImportMapping,
+} from "@/lib/imports";
 import { createCustomer, listCustomers } from "@/lib/invoicing";
-import { LedgerError } from "@/lib/ledger";
+import { LedgerError, listAccounts } from "@/lib/ledger";
 import { listSuppliers } from "@/lib/purchasing";
 import { createTaxCode } from "@/lib/tax/codes";
 import { parseCsv } from "@/lib/csv";
@@ -301,7 +310,7 @@ describe("importing OFX and QIF statements", () => {
 
 describe("importing lists from CSV", () => {
   const has = { multiCurrency: false, inventory: false };
-  const mappingFor = (kind: "customers" | "suppliers" | "items", text: string): ImportMapping =>
+  const mappingFor = (kind: "customers" | "suppliers" | "items" | "accounts", text: string): ImportMapping =>
     guessImportMapping(importFields(kind, has), parseCsv(text));
 
   it("guesses the columns from their names and maps the rows", () => {
@@ -354,12 +363,12 @@ describe("importing lists from CSV", () => {
     const mapping = mappingFor("customers", text);
 
     const check = await importRecords(db, companyId, "customers", { text, mapping }, { dryRun: true });
-    expect(check).toEqual({ imported: 2, skipped: 2, errors: [] });
+    expect(check).toEqual({ imported: 2, skipped: 2, errors: [], notes: [] });
     // The check changed nothing.
     expect(await listCustomers(db, companyId)).toHaveLength(1);
 
     const done = await importRecords(db, companyId, "customers", { fileName: "customers.csv", text, mapping });
-    expect(done).toEqual({ imported: 2, skipped: 2, errors: [] });
+    expect(done).toEqual({ imported: 2, skipped: 2, errors: [], notes: [] });
     const list = await listCustomers(db, companyId);
     expect(list.map((c) => c.name)).toEqual(["Acme Inc", "Beta LLC", "Existing Ltd"]);
     expect(list[0]).toMatchObject({ email: "ap@acme.test", phone: "555-0100", currency: null, isActive: true });
@@ -373,7 +382,7 @@ describe("importing lists from CSV", () => {
     });
 
     // The same file again adds nothing.
-    expect(await importRecords(db, companyId, "customers", { text, mapping })).toEqual({ imported: 0, skipped: 4, errors: [] });
+    expect(await importRecords(db, companyId, "customers", { text, mapping })).toEqual({ imported: 0, skipped: 4, errors: [], notes: [] });
     expect(await listCustomers(db, companyId)).toHaveLength(3);
   });
 
@@ -421,7 +430,7 @@ describe("importing lists from CSV", () => {
 
     const done = await importRecords(db, companyId, "items", { text, mapping });
     // The second W-1 (same SKU) and the second widget (same name) are the same items.
-    expect(done).toEqual({ imported: 2, skipped: 2, errors: [] });
+    expect(done).toEqual({ imported: 2, skipped: 2, errors: [], notes: [] });
     const list = await listItems(db, companyId);
     expect(list.map((i) => i.name)).toEqual(["Consulting hour", "Widget"]);
     expect(list[1]).toMatchObject({
@@ -468,6 +477,181 @@ describe("importing lists from CSV", () => {
     expect(importedMessage("suppliers", { imported: "0", skipped: "4" })).toBe("Nothing new: every supplier in that file is already here.");
     expect(importedMessage("suppliers", {})).toBeNull();
     expect(importedMessage("suppliers", { imported: "<script>" })).toBeNull();
+    expect(importedMessage("accounts", { imported: "6", skipped: "3" })).toBe("Imported 6 accounts. 3 already there were skipped.");
+  });
+});
+
+describe("importing the chart of accounts", () => {
+  const has = { multiCurrency: false, inventory: false };
+  const fields = importFields("accounts", has);
+  const mappingFor = (text: string): ImportMapping => guessImportMapping(fields, parseCsv(text));
+  /** The chart as code → what the import can set. */
+  const chart = async (companyId: number) => {
+    const all = await listAccounts(db, companyId);
+    const codeOf = new Map(all.map((a) => [a.id, a.code]));
+    return new Map(
+      all.map((a) => [
+        a.code,
+        { name: a.name, type: a.type, parent: a.parentId ? codeOf.get(a.parentId) : null, header: !a.isPostable, cashFlow: a.cashFlowCategory, description: a.description },
+      ]),
+    );
+  };
+
+  it("reads account types as this app and other systems write them", () => {
+    const read = (names: string[]) => [...new Set(names.map(readAccountType))];
+    expect(read(["Asset", "assets", "Bank", "Fixed Asset", "Other Current Asset", "Accounts Receivable", "Inventory", "Prepayment"])).toEqual(["asset"]);
+    expect(read(["Liability", "Accounts Payable", "Credit Card", "Long Term Liability", "Deferred Revenue", "Sales Tax Payable"])).toEqual(["liability"]);
+    expect(read(["Equity", "Owner's Capital", "Retained Earnings", "Stockholders' Equity"])).toEqual(["equity"]);
+    expect(read(["Income", "Revenue", "Sales", "Other Income"])).toEqual(["income"]);
+    expect(read(["Expense", "Cost of Goods Sold", "Cost of Sales", "Direct Costs", "Overhead", "Depreciation", "Other Expense"])).toEqual(["expense"]);
+    expect(read(["", "Sundry", "Misc"])).toEqual([null]);
+  });
+
+  it("guesses the columns of its own export, of other systems' files and of a file without column names", () => {
+    expect(guessImportMapping(fields, [["Code", "Name", "Type", "Parent code", "Header", "Cash flow", "Description", "Active"]])).toEqual({
+      hasHeader: true,
+      decimal: ".",
+      columns: { code: 0, name: 1, type: 2, parentCode: 3, header: 4, cashFlow: 5, description: 6 },
+    });
+    // Starred column names, and "Account" for the name next to a number column.
+    expect(guessImportMapping(fields, [["*Code", "*Name", "*Type", "Description"]]).columns).toMatchObject({ code: 0, name: 1, type: 2, description: 3 });
+    expect(guessImportMapping(fields, [["Account", "Type", "Accnt. #", "Description"]]).columns).toMatchObject({ name: 0, type: 1, code: 2 });
+    expect(guessImportMapping(fields, [["1000", "Assets", "Asset"]])).toMatchObject({ hasHeader: false, columns: { code: 0, name: 1, type: 2 } });
+    // Without a type the row can't be read.
+    const mapped = mapImportRows(fields, [["Code", "Name", "Type"], ["6000", "Marketing", ""], ["", "No code", "Expense"]], mappingFor("Code,Name,Type\n"));
+    expect(mapped.errors).toEqual([
+      { row: 2, message: "The type is missing." },
+      { row: 3, message: "The code is missing." },
+    ]);
+  });
+
+  const text = [
+    "Code,Name,Type,Parent code,Header,Cash flow,Description",
+    "1310,Prepaid Insurance,Current Asset,1300,,,Paid a year ahead", // its parent comes later
+    "1300,Prepayments,Asset,1000,yes,,",
+    "2600,Vehicle Loan,Long Term Liability,2000,no,,",
+    "1600,Vehicles,Fixed Asset,1000,,,",
+    "1610,Goodwill,Asset,1000,,Investing,",
+    "6000,Marketing,Expense,,,Operating,", // no parent; a cash flow category means nothing on an expense
+    "1010,Petty Cash,Asset,1000,,,", // here already, as Cash on Hand
+    "5100,rent expense,Expense,5000,,,", // here already, same name
+    "1310,Prepaid again,Asset,1300,,,", // twice in the file
+  ].join("\n");
+
+  it("adds accounts under their parents in any order, and skips the codes already there", async () => {
+    const { companyId } = await freshCompany();
+    const before = await chart(companyId);
+    const mapping = mappingFor(text);
+    const note = { row: 8, message: '1010 is "Cash on Hand" here and "Petty Cash" in the file. It is left as it is.' };
+
+    const check = await importRecords(db, companyId, "accounts", { text, mapping }, { dryRun: true });
+    expect(check).toEqual({ imported: 6, skipped: 3, errors: [], notes: [note] });
+    // The check changed nothing.
+    expect(await chart(companyId)).toEqual(before);
+
+    const done = await importRecords(db, companyId, "accounts", { fileName: "chart.csv", text, mapping });
+    expect(done).toEqual({ imported: 6, skipped: 3, errors: [], notes: [note] });
+    const after = await chart(companyId);
+    expect(after.size).toBe(before.size + 6);
+    // The same defaults as an account typed into the form.
+    expect(after.get("1300")).toEqual({ name: "Prepayments", type: "asset", parent: "1000", header: true, cashFlow: "operating", description: null });
+    expect(after.get("1310")).toEqual({ name: "Prepaid Insurance", type: "asset", parent: "1300", header: false, cashFlow: "operating", description: "Paid a year ahead" });
+    expect(after.get("2600")).toMatchObject({ type: "liability", parent: "2000", header: false, cashFlow: "financing" });
+    expect(after.get("1600")).toMatchObject({ type: "asset", cashFlow: "investing" });
+    expect(after.get("1610")).toMatchObject({ cashFlow: "investing" });
+    expect(after.get("6000")).toEqual({ name: "Marketing", type: "expense", parent: null, header: false, cashFlow: null, description: null });
+    // Nothing that was there has changed.
+    expect(after.get("1010")).toEqual(before.get("1010"));
+    expect(after.get("5100")).toEqual(before.get("5100"));
+
+    const audit = await db.select().from(auditLog).where(eq(auditLog.companyId, companyId));
+    expect(audit.filter((a) => a.entityType === "account" && a.action === "create")).toHaveLength(before.size + 6);
+    expect(audit.find((a) => a.action === "import_accounts")?.details).toMatchObject({ fileName: "chart.csv", imported: 6, skipped: 3 });
+
+    // The same file again adds nothing.
+    const again = await importRecords(db, companyId, "accounts", { text, mapping });
+    expect(again).toMatchObject({ imported: 0, skipped: 9, errors: [] });
+    expect((await chart(companyId)).size).toBe(before.size + 6);
+  });
+
+  it("imports nothing when a row can't be saved, and says why for each", async () => {
+    const { companyId } = await freshCompany();
+    const before = await chart(companyId);
+    const bad = [
+      "Code,Name,Type,Parent code,Header,Cash flow",
+      "7000,Mystery,Sundry,,,",
+      "1200,Prepaid Rent,Expense,,,", // 1200 is Inventory, an asset
+      "1000,Assets,Asset,,no,", // 1000 is a header
+      "7100,Orphan,Expense,7999,,",
+      "7200,Under cash,Asset,1010,,", // 1010 is not a header
+      "7300,Wrong family,Expense,1000,,",
+      "7400,Loop A,Expense,7500,yes,",
+      "7500,Loop B,Expense,7400,yes,",
+      "7600,Itself,Expense,7600,yes,",
+      "bad code!,Bad,Expense,,,",
+      "7700,Child of mystery,Expense,7000,,",
+      "7800,Flow,Asset,1000,,Sideways",
+      "7900,Maybe,Asset,1000,perhaps,",
+      "8000,Fine,Expense,5000,,",
+      ",No code,Expense,,,",
+    ].join("\n");
+    const mapping = mappingFor(bad);
+    const check = await importRecords(db, companyId, "accounts", { text: bad, mapping }, { dryRun: true });
+    expect(check.imported).toBe(1);
+    expect(check.errors.map((e) => [e.row, e.message])).toEqual([
+      [2, 'The type "Sundry" is not one of Asset, Liability, Equity, Income or Expense.'],
+      [3, "1200 Inventory is already here as Asset; the file has 1200 as Expense. Give it another code in the file."],
+      [4, "1000 Assets is already here as a header; the file has it as an account you post to. Give it another code in the file."],
+      [5, 'There is no account with the code "7999" to put it under.'],
+      [6, "The parent must be a header (non-postable) account."],
+      [7, "An account must have the same type as its parent."],
+      [8, "Its parent 7500 can't be imported (see row 9)."],
+      [9, "Account 7500 is under 7400, which is under it in turn. Check the parent codes."],
+      [10, "Account 7600 is under 7600, which is under it in turn. Check the parent codes."],
+      [11, "Code may contain letters, digits, dots and dashes"],
+      [12, "Its parent 7000 can't be imported (see row 2)."],
+      [13, 'Cash flow "Sideways" must be Operating, Investing or Financing.'],
+      [14, 'Header "perhaps" must be yes or no.'],
+      [16, "The code is missing."],
+    ]);
+    const err = await expectLedgerError(importRecords(db, companyId, "accounts", { text: bad, mapping }), "VALIDATION");
+    expect(err.message).toMatch(/^Nothing was imported\. Row 2: .+\(and 9 more\)$/);
+    expect(await chart(companyId)).toEqual(before);
+
+    // All three columns are needed.
+    const missing = await expectLedgerError(
+      importRecords(db, companyId, "accounts", { text: "Code,Name\n8000,Fine\n", mapping: mappingFor("Code,Name\n8000,Fine\n") }),
+      "VALIDATION",
+    );
+    expect(missing.message).toBe("Choose which column holds the type.");
+  });
+
+  it("exports the chart so that another company can import it", async () => {
+    const from = await freshCompany();
+    await importRecords(db, from.companyId, "accounts", { text, mapping: mappingFor(text) });
+    const file = await buildExport("accounts", {
+      db,
+      companyId: from.companyId,
+      companyName: "Test Co",
+      canViewAudit: false,
+      inventory: false,
+      params: new URLSearchParams(),
+    });
+    expect(file.filename).toMatch(/chart-of-accounts.*\.csv$/);
+    const lines = file.csv.split("\r\n");
+    expect(lines[0]).toBe("﻿Code,Name,Type,Parent code,Header,Cash flow,Description,Active");
+    expect(lines).toContain("1000,Assets,Asset,,yes,Operating,,yes");
+    expect(lines).toContain("1310,Prepaid Insurance,Asset,1300,no,Operating,Paid a year ahead,yes");
+    expect(lines).toContain("6000,Marketing,Expense,,no,,,yes");
+
+    // As the browser hands it over: decoded, without the byte order mark.
+    const exported = decodeStatementFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+    const to = await freshCompany();
+    const mapping = mappingFor(exported);
+    const starter = (await chart(to.companyId)).size;
+    expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toEqual({ imported: 6, skipped: starter, errors: [], notes: [] });
+    expect(await chart(to.companyId)).toEqual(await chart(from.companyId));
+    expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toMatchObject({ imported: 0, skipped: starter + 6 });
   });
 });
 

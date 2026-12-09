@@ -68,7 +68,8 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Banking FKs are `restrict` (cascades skip triggers); children are deleted explicitly. Triggers in `drizzle/0015_banking_triggers.sql` duplicate these rules.
 
 ## Importing lists (`src/lib/imports`)
-- CSV imports of customers, suppliers and items go through `importRecords`: one `runTx`, every row saved by the form's own function (`createCustomer`, `createSupplier`, `createItem`), all or nothing. Don't insert rows directly. A record already there (same name; same SKU or name for items) is skipped, never updated.
+- CSV imports of customers, suppliers, items and the chart of accounts go through `importRecords`: one `runTx`, every row saved by the form's own function (`createCustomer`, `createSupplier`, `createItem`, `createAccount`), all or nothing. Don't insert rows directly. A record already there (same name; same SKU or name for items; same code for accounts) is skipped, never updated.
+- Account rows are saved parents first (`parentsFirst`), so a file may be in any order. A code already there under another name is skipped with a note (`RecordImportResult.notes`); one already there as another type, or as a header against a postable account, is an error that stops the import. The import sets no `companies` setting and never reads balances, the active flag or a currency. `/export/accounts` writes the columns the import reads.
 - `fields.ts` is pure and shared with the browser preview; the check is the real import rolled back (`dryRun`). Imports post nothing to the ledger. `docs/imports.md` explains the area; update it when it changes.
 - The opening trial balance file (`src/lib/opening/trial-balance.ts`) only fills in the form; posting stays `postOpeningBalances`.
 

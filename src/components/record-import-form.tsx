@@ -17,9 +17,17 @@ import {
 import { FormError, submitWithoutReset } from "./action-form";
 import { btn, Card, input, label, td, th } from "./ui";
 
-type Check = { imported: number; skipped: number; errors: Array<{ row: number; message: string }> };
+type Check = {
+  imported: number;
+  skipped: number;
+  errors: Array<{ row: number; message: string }>;
+  notes: Array<{ row: number; message: string }>;
+};
 
-/** Choose a CSV file of customers, suppliers or items, say which column is which, check it, import. */
+/** How each list tells that a record is already there. */
+const SAME: Record<ImportKind, string> = { customers: "name", suppliers: "name", items: "SKU or name", accounts: "code" };
+
+/** Choose a CSV file of customers, suppliers, items or accounts, say which column is which, check it, import. */
 export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multiCurrency: boolean; inventory: boolean } }) {
   const [state, action, pending] = useActionState(importRecordsAction.bind(null, kind), null);
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
@@ -87,7 +95,9 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
   const columns = Array.from({ length: width }, (_, i) => i);
   const shown = fields.filter((f) => mapping && (mapping.columns[f.key] ?? null) !== null);
   const errors = check?.errors.length ? check.errors : (mapped?.errors ?? []);
-  const nameChosen = mapping !== null && fields.every((f) => !f.required || (mapping.columns[f.key] ?? null) !== null);
+  const needed = fields.filter((f) => f.required);
+  const neededText = new Intl.ListFormat("en", { type: "conjunction" }).format(needed.map((f) => f.label.toLowerCase()));
+  const nameChosen = mapping !== null && needed.every((f) => (mapping.columns[f.key] ?? null) !== null);
   const ready = mapped !== null && nameChosen && mapped.errors.length === 0 && mapped.rows.length > 0 && !check?.errors.length;
 
   return (
@@ -104,7 +114,7 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
         />
         <p className="mt-2 text-xs text-slate-500">
           One {names.one} per row, up to {MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Columns it can hold:{" "}
-          {fields.map((f) => f.label).join(", ")}. Only the name is needed.{" "}
+          {fields.map((f) => f.label).join(", ")}. Only the {neededText} {needed.length === 1 ? "is" : "are"} needed.{" "}
           <a href={template} download={`${kind}-template.csv`} className="font-medium text-slate-700 underline">
             Download an empty template
           </a>
@@ -197,6 +207,17 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
                 <li className="mt-1 text-red-700">Fix the file or the columns above. Nothing is imported while a row can&apos;t be saved.</li>
               </ul>
             )}
+            {check && check.notes.length > 0 && (
+              <ul role="status" className="border-b border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <li className="font-medium">Already here under another name (nothing is changed):</li>
+                {check.notes.slice(0, 8).map((n) => (
+                  <li key={`${n.row}-${n.message}`}>
+                    Row {n.row}: {n.message}
+                  </li>
+                ))}
+                {check.notes.length > 8 && <li>…and {check.notes.length - 8} more.</li>}
+              </ul>
+            )}
             <table className="w-full">
               <thead className="bg-slate-50">
                 <tr>
@@ -226,14 +247,17 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
                 Showing the first 15 of {mapped.rows.length} rows.
               </p>
             )}
-            {!nameChosen && <p className="px-4 py-6 text-center text-sm text-slate-500">Choose the column that holds the name.</p>}
+            {!nameChosen && (
+              <p className="px-4 py-6 text-center text-sm text-slate-500">
+                Choose the {needed.length === 1 ? "column that holds" : "columns that hold"} the {neededText}.
+              </p>
+            )}
           </Card>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="max-w-2xl text-sm text-slate-500">
-              Each row becomes a new {names.one}, as if you had typed it in. {kind === "items" ? "An item" : `A ${names.one}`} that is
-              already there (same {kind === "items" ? "SKU or name" : "name"}) is skipped, never changed, so importing a file twice
-              adds nothing twice.
+              Each row becomes a new {names.one}, as if you had typed it in. {/^[aeiou]/.test(names.one) ? "An" : "A"} {names.one} that is
+              already there (same {SAME[kind]}) is skipped, never changed, so importing a file twice adds nothing twice.
             </p>
             <button type="submit" disabled={!ready || pending} className={btn.primary}>
               {pending
