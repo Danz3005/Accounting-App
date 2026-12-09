@@ -1,0 +1,62 @@
+# Runs the four checks of CONTRIBUTING.md on every pull request and on main.
+# The database is the project's own docker-compose.yml, so CI has the same
+# MariaDB version, collation, SQL mode and test database as development.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The oldest Node the project supports (package.json "engines").
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # The example values are fine here: the database lives only for this run.
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Start MariaDB
+        run: npm run db:up
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Rebuilds the test database from the migrations, then runs every test.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Database log
+        if: failure()
+        run: docker compose logs --tail 200 db
