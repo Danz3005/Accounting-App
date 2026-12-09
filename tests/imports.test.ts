@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { auditLog } from "@/db/schema";
-import { importStatement, listBankAccounts, listStatementLines, previewImport } from "@/lib/banking";
+import { auditLog, companies, journalEntries } from "@/db/schema";
+import { createBankAccount, importStatement, listBankAccounts, listStatementLines, previewImport } from "@/lib/banking";
 import {
   decodeStatementFile,
   detectStatementFormat,
@@ -10,20 +10,25 @@ import {
   parseQif,
   parseQifDate,
 } from "@/lib/banking/formats";
-import { listItems } from "@/lib/catalog/items";
+import { createItem, listItems } from "@/lib/catalog/items";
+import { addCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import {
+  groupImportRows,
   guessImportMapping,
+  importedHref,
   importedMessage,
   importFields,
   importRecords,
   mapImportRows,
   readAccountType,
+  type ImportKind,
   type ImportMapping,
 } from "@/lib/imports";
-import { createCustomer, listCustomers } from "@/lib/invoicing";
-import { LedgerError, listAccounts } from "@/lib/ledger";
-import { listSuppliers } from "@/lib/purchasing";
+import { agedReceivables, createCustomer, getInvoice, issueInvoice, listCustomers, listInvoices, receivablesCheck } from "@/lib/invoicing";
+import { createAccount, createEntry, getEntry, LedgerError, listAccounts, listEntries, postEntry } from "@/lib/ledger";
+import { listOpeningDocuments } from "@/lib/opening";
+import { createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill } from "@/lib/purchasing";
 import { createTaxCode } from "@/lib/tax/codes";
 import { parseCsv } from "@/lib/csv";
 import { readTrialBalance } from "@/lib/opening/trial-balance";
@@ -320,6 +325,7 @@ describe("importing lists from CSV", () => {
     expect(mapping).toEqual({
       hasHeader: true,
       decimal: ".",
+      dateFormat: "ymd",
       columns: { name: 0, email: 1, phone: 2, address: 3, taxId: 4 },
     });
     const mapped = mapImportRows(fields, parseCsv(text), mapping);
@@ -458,7 +464,7 @@ describe("importing lists from CSV", () => {
 
   it("refuses files it can't use", async () => {
     const { companyId } = await freshCompany();
-    const mapping: ImportMapping = { hasHeader: true, decimal: ".", columns: { name: 0 } };
+    const mapping: ImportMapping = { hasHeader: true, decimal: ".", dateFormat: "ymd", columns: { name: 0 } };
     await expectLedgerError(importRecords(db, companyId, "customers", { text: "  ", mapping }), "VALIDATION");
     await expectLedgerError(importRecords(db, companyId, "customers", { text: "Name\n", mapping }), "VALIDATION");
     await expectLedgerError(importRecords(db, companyId, "customers", { text: "Name\nAcme\n", mapping: null }), "VALIDATION");
@@ -511,6 +517,7 @@ describe("importing the chart of accounts", () => {
     expect(guessImportMapping(fields, [["Code", "Name", "Type", "Parent code", "Header", "Cash flow", "Description", "Active"]])).toEqual({
       hasHeader: true,
       decimal: ".",
+      dateFormat: "ymd",
       columns: { code: 0, name: 1, type: 2, parentCode: 3, header: 4, cashFlow: 5, description: 6 },
     });
     // Starred column names, and "Account" for the name next to a number column.
@@ -652,6 +659,449 @@ describe("importing the chart of accounts", () => {
     expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toEqual({ imported: 6, skipped: starter, errors: [], notes: [] });
     expect(await chart(to.companyId)).toEqual(await chart(from.companyId));
     expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toMatchObject({ imported: 0, skipped: starter + 6 });
+  });
+});
+
+describe("importing documents from CSV", () => {
+  const has = { multiCurrency: false, inventory: false };
+  const mappingFor = (kind: ImportKind, text: string): ImportMapping => guessImportMapping(importFields(kind, has), parseCsv(text));
+  const run = (companyId: number, kind: ImportKind, text: string, opts: { dryRun?: boolean; openingDate?: string } = {}) =>
+    importRecords(db, companyId, kind, { fileName: `${kind}.csv`, text, mapping: mappingFor(kind, text), openingDate: opts.openingDate }, { dryRun: opts.dryRun });
+  const issues = (r: { errors: Array<{ row: number; message: string }> }) => r.errors.map((e) => [e.row, e.message]);
+  const audits = async (companyId: number, action: string) =>
+    (await db.select().from(auditLog).where(eq(auditLog.companyId, companyId))).filter((a) => a.action === action);
+  const entryCount = async (companyId: number) =>
+    (await db.select({ id: journalEntries.id }).from(journalEntries).where(eq(journalEntries.companyId, companyId))).length;
+
+  it("puts rows with one number into one document and guesses how dates are written", () => {
+    const fields = importFields("invoices", has);
+    const text = [
+      "Invoice No,Customer,Invoice date,Due date,Description,Qty,Unit price,Tax %,Account,Notes",
+      "INV-1,Acme,31/01/2026,15/02/2026,Design,2,100,10,4020,Thanks",
+      "INV-1,,,,Hosting,1,50,,4020,",
+      "INV-2,Globex,05/02/2026,,Advice,1,80,,4020,",
+      "inv-1,ACME,31/01/2026,,Extras,1,5,,4020,",
+    ].join("\n");
+    const mapping = guessImportMapping(fields, parseCsv(text));
+    expect(mapping).toEqual({
+      hasHeader: true,
+      decimal: ".",
+      dateFormat: "dmy",
+      columns: {
+        number: 0, customer: 1, issueDate: 2, dueDate: 3, item: null, description: 4, quantity: 5,
+        unitPrice: 6, taxCode: null, taxRate: 7, revenueAccount: 8, notes: 9,
+      },
+    });
+    // Month first is only chosen when the dates say so; a file that can't tell is read day first.
+    expect(guessImportMapping(fields, [["Invoice", "Customer", "Date"], ["1", "A", "01/31/2026"]]).dateFormat).toBe("mdy");
+    expect(guessImportMapping(fields, [["Invoice", "Customer", "Date"], ["1", "A", "03/04/2026"]]).dateFormat).toBe("dmy");
+    expect(guessImportMapping(fields, [["Invoice", "Customer", "Date"], ["1", "A", "31 Jan 2026"]]).dateFormat).toBe("dmony");
+
+    const mapped = mapImportRows(fields, parseCsv(text), mapping);
+    expect(mapped.errors).toEqual([]);
+    const grouped = groupImportRows("invoices", fields, mapped.rows);
+    expect(grouped.errors).toEqual([]);
+    expect(grouped.documents.map((d) => [d.row, d.number, d.header.customer, d.header.issueDate, d.header.dueDate, d.header.notes, d.lines.map((l) => l.row)])).toEqual([
+      [2, "INV-1", "Acme", "31/01/2026", "15/02/2026", "Thanks", [2, 3, 5]],
+      [4, "INV-2", "Globex", "05/02/2026", "", "", [4]],
+    ]);
+
+    // A row that disagrees with its document, a document without a customer, and a row without a number.
+    const bad = mapImportRows(
+      fields,
+      parseCsv("Invoice No,Customer,Invoice date,Description\nA,Acme,2026-01-05,One\nA,Globex,,Two\nB,,2026-01-06,Three\n,Acme,2026-01-07,Four\n"),
+      mappingFor("invoices", "Invoice No,Customer,Invoice date,Description\n"),
+    );
+    expect(bad.errors).toEqual([{ row: 5, message: "The invoice number is missing." }]);
+    const badGroups = groupImportRows("invoices", fields, bad.rows);
+    expect(badGroups.documents).toEqual([]);
+    expect(badGroups.errors).toEqual([
+      { row: 3, message: 'Customer "Globex" is not the "Acme" that row 2 gives for invoice A. Rows with the same number are one invoice.' },
+      { row: 4, message: "The customer is missing." },
+    ]);
+
+    // Two suppliers may use the same invoice number: those are two bills.
+    const billFields = importFields("bills", has);
+    const bills = mapImportRows(
+      billFields,
+      parseCsv("Supplier invoice,Supplier,Bill date,Description,Unit price,Account\n77,Power Co,2026-01-05,Power,10,5100\n77,,,More power,5,5100\n77,Water Co,2026-01-06,Water,7,5100\n"),
+      mappingFor("bills", "Supplier invoice,Supplier,Bill date,Description,Unit price,Account\n"),
+    );
+    expect(groupImportRows("bills", billFields, bills.rows).documents.map((d) => [d.header.supplier, d.lines.length])).toEqual([
+      ["Power Co", 2],
+      ["Water Co", 1],
+    ]);
+  });
+
+  it("imports invoices as drafts, fills blanks from the item and skips them the second time", async () => {
+    const { companyId, revenue } = await freshCompany();
+    const acme = await createCustomer(db, companyId, { name: "Acme" });
+    await createCustomer(db, companyId, { name: "Globex" });
+    const vat = await createTaxCode(db, companyId, { code: "VAT20", name: "VAT 20%", rate: "20" });
+    const item = await createItem(db, companyId, { sku: "CONS", name: "Consulting", description: "Consulting hour", salePrice: "90", taxCodeId: vat.id, revenueAccountId: revenue });
+    const entriesBefore = await entryCount(companyId);
+
+    const text = [
+      "Invoice number,Customer,Issue date,Due date,Item,Description,Quantity,Unit price,Tax code,Tax %,Revenue account,Notes",
+      "OLD-1,acme,2026-01-05,2026-02-04,,Design work,2,100.00,,10%,4020,Thank you",
+      "OLD-1,,,,CONS,,3,,,,,",
+      "OLD-2,Globex,2026-01-06,,consulting,Workshop,,120,,0,,",
+    ].join("\n");
+    const check = await run(companyId, "invoices", text, { dryRun: true });
+    expect(check).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect(await listInvoices(db, companyId, { filter: "all", today: "2026-01-10" })).toEqual([]);
+
+    expect(await run(companyId, "invoices", text)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    const list = await listInvoices(db, companyId, { filter: "all", today: "2026-01-10" });
+    expect(list.map((i) => [i.reference, i.status, i.invoiceNumber, i.customerName, i.total]).sort()).toEqual([
+      ["OLD-1", "draft", null, "Acme", "544.0000"],
+      ["OLD-2", "draft", null, "Globex", "120.0000"],
+    ]);
+    const first = await getInvoice(db, companyId, list.find((i) => i.reference === "OLD-1")!.id);
+    expect(first).toMatchObject({ issueDate: "2026-01-05", dueDate: "2026-02-04", notes: "Thank you", subtotal: "470.0000", taxTotal: "74.0000" });
+    expect(first.customer.id).toBe(acme.id);
+    expect(first.lines.map((l) => [l.description, l.quantity, l.unitPrice, l.taxRate, l.taxCodeId, l.revenueAccountId, l.itemId])).toEqual([
+      ["Design work", "2.0000", "100.0000", "10.0000", null, revenue, null],
+      // Everything the row left blank comes from the item.
+      ["Consulting hour", "3.0000", "90.0000", "20.0000", vat.id, revenue, item.id],
+    ]);
+    const second = await getInvoice(db, companyId, list.find((i) => i.reference === "OLD-2")!.id);
+    // Due on the issue date, one unit, and the row's own tax (0) instead of the item's code.
+    expect(second).toMatchObject({ issueDate: "2026-01-06", dueDate: "2026-01-06" });
+    expect(second.lines.map((l) => [l.description, l.quantity, l.unitPrice, l.taxRate, l.taxCodeId, l.itemId])).toEqual([
+      ["Workshop", "1.0000", "120.0000", "0.0000", null, item.id],
+    ]);
+
+    // Drafts only: no journal entry, and no invoice number was taken.
+    expect(await entryCount(companyId)).toBe(entriesBefore);
+    const [company] = await db.select({ next: companies.nextInvoiceNumber }).from(companies).where(eq(companies.id, companyId));
+    expect(company.next).toBe(1);
+    expect((await audits(companyId, "import_invoices")).map((a) => a.details)).toEqual([{ fileName: "invoices.csv", imported: 2, skipped: 0 }]);
+
+    // The drafts are ordinary: one issues as usual.
+    expect((await issueInvoice(db, companyId, first.id)).status).toBe("issued");
+
+    // Importing again adds nothing, issued or not; a new invoice in the same file is added.
+    expect(await run(companyId, "invoices", text)).toMatchObject({ imported: 0, skipped: 2 });
+    expect(await run(companyId, "invoices", `${text}\nOLD-3,Acme,2026-01-07,,,Extra,1,5,,,4020,`)).toMatchObject({ imported: 1, skipped: 2 });
+    expect(await listInvoices(db, companyId, { filter: "all", today: "2026-01-10" })).toHaveLength(3);
+  });
+
+  it("imports no invoice when a row can't be saved, and names every such row", async () => {
+    const { companyId } = await freshCompany();
+    await createCustomer(db, companyId, { name: "Acme" });
+    await createCustomer(db, companyId, { name: "Twin" });
+    await createCustomer(db, companyId, { name: "twin" });
+    const text = [
+      "Invoice number,Customer,Issue date,Item,Description,Quantity,Unit price,Tax code,Revenue account",
+      "A-1,Acme,2026-01-05,,Fine,1,10,,4020",
+      "A-2,Nobody,2026-01-05,,Work,1,10,,4020",
+      "A-3,Twin,2026-01-05,,Work,1,10,,4020",
+      "A-4,Acme,05/01/2026,,Work,1,10,,4020",
+      "A-5,Acme,2026-01-05,NOPE,Work,1,10,,4020",
+      "A-5,,,,Work,abc,10,,4020",
+      "A-5,,,,Work,1,10,VAT99,4020",
+      "A-5,,,,Work,1,10,,9999",
+      "A-6,Acme,2026-01-05,,,1,10,,4020",
+      "A-6,,,,Work,0,10,,4020",
+      "A-6,,,,Work,1,10,,",
+      "A-7,Acme,2026-01-05,,Work,1,10,,5100",
+      "A-8,Acme,2026-01-05,,,,,,",
+    ].join("\n");
+    const check = await run(companyId, "invoices", text, { dryRun: true });
+    expect(check.imported).toBe(1);
+    expect(issues(check)).toEqual([
+      [3, 'There is no customer called "Nobody". Add or import your customers first.'],
+      [4, 'More than one customer is called "Twin". Rename one of them, or enter this by hand.'],
+      [5, 'The issue date "05/01/2026" doesn\'t fit the date format chosen: Year - Month - Day (2026-01-31).'],
+      [6, 'There is no product or service with the SKU or name "NOPE".'],
+      [7, 'The quantity "abc" is not a number.'],
+      [8, 'There is no tax code "VAT99". Add it under Settings → Tax codes first.'],
+      [9, 'There is no account with the code "9999".'],
+      [10, "Enter a description."],
+      [11, "Quantity must be a positive number (up to 4 decimals)."],
+      [12, "Choose a revenue account."],
+      [13, expect.stringMatching(/5100/)],
+      [14, "Invoice A-8 has no lines: give it a description and a price, or an item."],
+    ]);
+    const err = await expectLedgerError(run(companyId, "invoices", text), "VALIDATION");
+    expect(err.message).toMatch(/^Nothing was imported\. Row 3: There is no customer called "Nobody"/);
+    expect(await listInvoices(db, companyId, { filter: "all", today: "2026-01-10" })).toEqual([]);
+    expect(await audits(companyId, "import_invoices")).toEqual([]);
+  });
+
+  it("imports bills as drafts, due by the supplier's terms, and skips a supplier invoice already entered", async () => {
+    const { companyId, rent } = await freshCompany();
+    const power = await createSupplier(db, companyId, { name: "Power Co", paymentTermsDays: 14 });
+    await createSupplier(db, companyId, { name: "Water Co" });
+    const entriesBefore = await entryCount(companyId);
+    const text = [
+      "Supplier invoice,Supplier,Bill date,Due date,Description,Quantity,Unit price,Account,Tax %",
+      "77,Power Co,2026-01-05,,Electricity,,200.00,5100,10",
+      "77,,,,Standing charge,2,15,5100,",
+      "77,Water Co,2026-01-06,2026-01-31,Water,1,40,5100,",
+    ].join("\n");
+    expect(await run(companyId, "bills", text, { dryRun: true })).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect(await listBills(db, companyId, { filter: "all", today: "2026-01-10" })).toEqual([]);
+
+    expect(await run(companyId, "bills", text)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    const list = await listBills(db, companyId, { filter: "all", today: "2026-01-10" });
+    expect(list.map((b) => [b.supplierName, b.supplierReference, b.status, b.billNumber, b.dueDate, b.total]).sort()).toEqual([
+      ["Power Co", "77", "draft", null, "2026-01-19", "250.0000"],
+      ["Water Co", "77", "draft", null, "2026-01-31", "40.0000"],
+    ]);
+    const bill = await getBill(db, companyId, list.find((b) => b.supplierId === power.id)!.id);
+    expect(bill.lines.map((l) => [l.description, l.quantity, l.unitPrice, l.taxRate, l.accountId])).toEqual([
+      ["Electricity", "1.0000", "200.0000", "10.0000", rent],
+      ["Standing charge", "2.0000", "15.0000", "0.0000", rent],
+    ]);
+    expect(await entryCount(companyId)).toBe(entriesBefore);
+    expect((await audits(companyId, "import_bills")).map((a) => a.details)).toEqual([{ fileName: "bills.csv", imported: 2, skipped: 0 }]);
+
+    // Posted or draft, the supplier's invoice number is already entered: skipped, not refused.
+    expect((await postBill(db, companyId, bill.id)).status).toBe("posted");
+    expect(await run(companyId, "bills", text)).toMatchObject({ imported: 0, skipped: 2 });
+
+    const bad = [
+      "Supplier invoice,Supplier,Bill date,Description,Unit price,Account",
+      "90,Nobody,2026-01-05,Thing,5,5100",
+      "91,Power Co,2026-01-05,Thing,5,4020",
+      "92,Power Co,2026-01-05,Thing,5,9999",
+      "93,Power Co,2026-01-05,Fine,5,5100",
+    ].join("\n");
+    const check = await run(companyId, "bills", bad, { dryRun: true });
+    expect(check.imported).toBe(1);
+    expect(issues(check)).toEqual([
+      [2, 'There is no supplier called "Nobody". Add or import your suppliers first.'],
+      [3, expect.stringMatching(/is an income account/)],
+      [4, 'There is no account with the code "9999".'],
+    ]);
+    await expectLedgerError(run(companyId, "bills", bad), "VALIDATION");
+    expect(await listBills(db, companyId, { filter: "all", today: "2026-01-10" })).toHaveLength(2);
+  });
+
+  it("imports journal entries as drafts when they balance, and its own export into another company", async () => {
+    const { companyId, cash, capital, rent } = await freshCompany();
+    const text = [
+      "Entry,Date,Description,Account code,Debit,Credit,Memo",
+      "JE-1,2026-01-05,Owner investment,1020,\"1,000.00\",,Paid in",
+      "JE-1,,,3010,,1000.00,",
+      "JE-2,2026-01-06,January rent,5100,200,0.00,",
+      "JE-2,2026-01-06,January rent,1020,0,200,Cheque 12",
+    ].join("\n");
+    expect(await run(companyId, "journal", text, { dryRun: true })).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect(await listEntries(db, companyId)).toEqual([]);
+
+    expect(await run(companyId, "journal", text)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    const entries = await listEntries(db, companyId);
+    expect(entries.map((e) => [e.reference, e.status, e.entryNumber, e.entryDate, e.description]).sort()).toEqual([
+      ["JE-1", "draft", null, "2026-01-05", "Owner investment"],
+      ["JE-2", "draft", null, "2026-01-06", "January rent"],
+    ]);
+    const je1 = await getEntry(db, companyId, entries.find((e) => e.reference === "JE-1")!.id);
+    expect(je1.lines.map((l) => [l.accountId, l.debit, l.credit, l.memo])).toEqual([
+      [cash, "1000.0000", "0.0000", "Paid in"],
+      [capital, "0.0000", "1000.0000", null],
+    ]);
+    const je2 = await getEntry(db, companyId, entries.find((e) => e.reference === "JE-2")!.id);
+    expect(je2.lines.map((l) => [l.accountId, l.debit, l.credit, l.memo])).toEqual([
+      [rent, "200.0000", "0.0000", null],
+      [cash, "0.0000", "200.0000", "Cheque 12"],
+    ]);
+    expect((await audits(companyId, "import_journal")).map((a) => a.details)).toEqual([{ fileName: "journal.csv", imported: 2, skipped: 0 }]);
+
+    // A draft posts as usual; the same reference on the same date is not imported again.
+    expect((await postEntry(db, companyId, je1.id)).status).toBe("posted");
+    expect(await run(companyId, "journal", text)).toMatchObject({ imported: 0, skipped: 2 });
+
+    const bad = [
+      "Entry,Date,Description,Account code,Debit,Credit",
+      "B-1,2026-01-05,Out of balance,1020,100,",
+      "B-1,,,3010,,90",
+      "B-2,2026-01-05,Bad lines,1000,10,",
+      "B-2,,,9999,,10",
+      "B-2,,,1020,-5,",
+      "B-2,,,1020,5,5",
+      "B-2,,,1020,,",
+      "B-3,2026-01-05,,1020,10,",
+      "B-3,,,3010,,10",
+      "B-4,2026-01-05,Fine,1020,10,",
+      "B-4,,,3010,,10",
+    ].join("\n");
+    const check = await run(companyId, "journal", bad, { dryRun: true });
+    expect(check.imported).toBe(1);
+    expect(issues(check)).toEqual([
+      [2, "Entry B-1 does not balance. Debits (100.00) and credits (90.00) must be equal."],
+      [5, 'There is no account with the code "9999".'],
+      [6, "The debit can't be negative. Put the amount in the credit column."],
+      [9, "The description is missing."],
+    ]);
+    // Once those are fixed the form's own rules speak: a header account, a line with both sides, an empty line.
+    const next = bad.replace("B-1,,,3010,,90", "B-1,,,3010,,100").replace("B-2,,,9999,,10\n", "").replace("B-2,,,1020,-5,\n", "").replace("B-3,2026-01-05,,", "B-3,2026-01-05,Named,");
+    expect(issues(await run(companyId, "journal", next, { dryRun: true }))).toEqual([
+      [5, "A line can have a debit or a credit, not both."],
+      [6, "Enter a debit or a credit amount."],
+    ]);
+    const header = "Entry,Date,Description,Account code,Debit,Credit\nH-1,2026-01-05,Header,1000,10,\nH-1,,,3010,,10\n";
+    expect(issues(await run(companyId, "journal", header, { dryRun: true }))).toEqual([[2, expect.stringMatching(/1000 Assets/)]]);
+    await expectLedgerError(run(companyId, "journal", bad), "VALIDATION");
+    expect(await listEntries(db, companyId)).toHaveLength(2);
+
+    // The journal's own export maps itself: posted entries of one company become drafts in another.
+    const from = await freshCompany();
+    await createEntry(
+      db,
+      from.companyId,
+      { date: "2026-02-01", description: "Owner investment", reference: "DEP-1", lines: [{ accountId: from.cash, debit: "500" }, { accountId: from.capital, credit: "500", memo: "Shares" }] },
+      { post: true },
+    );
+    await createEntry(
+      db,
+      from.companyId,
+      { date: "2026-02-02", description: "Rent, \"February\"", lines: [{ accountId: from.rent, debit: "75.50" }, { accountId: from.cash, credit: "75.50" }] },
+      { post: true },
+    );
+    const file = await buildExport("journal", { db, companyId: from.companyId, companyName: "Test Co", canViewAudit: false, inventory: false, params: new URLSearchParams() });
+    const exported = decodeStatementFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+    const to = await freshCompany();
+    expect(mappingFor("journal", exported).columns).toMatchObject({ number: 0, date: 1, description: 3, accountCode: 6, debit: 8, credit: 9, memo: 10 });
+    expect(await run(to.companyId, "journal", exported)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    const copied = await Promise.all((await listEntries(db, to.companyId)).map((e) => getEntry(db, to.companyId, e.id)));
+    expect(copied.map((e) => [e.entryDate, e.description, e.status, e.lines.map((l) => [l.accountCode, l.debit, l.credit, l.memo])]).sort()).toEqual([
+      ["2026-02-01", "Owner investment", "draft", [["1020", "500.0000", "0.0000", null], ["3010", "0.0000", "500.0000", "Shares"]]],
+      ["2026-02-02", 'Rent, "February"', "draft", [["5100", "75.5000", "0.0000", null], ["1020", "0.0000", "75.5000", null]]],
+    ]);
+  });
+
+  it("imports what customers owe and what suppliers are owed as posted opening documents", async () => {
+    const { companyId, company } = await freshCompany();
+    const acme = await createCustomer(db, companyId, { name: "Acme" });
+    await createCustomer(db, companyId, { name: "Globex" });
+    await createSupplier(db, companyId, { name: "Power Co" });
+    const customers = [
+      "Customer,Invoice no,Balance,Due date,Notes",
+      "Acme,INV-88,\"1,200.00\",15/12/2025,Overdue",
+      "Acme,INV-91,300,,",
+      "Globex,PREPAY,-150.00,20/12/2025,Paid in advance",
+    ].join("\n");
+    // Without the opening date nothing can be posted.
+    await expectLedgerError(run(companyId, "opening-customers", customers), "VALIDATION");
+    const check = await run(companyId, "opening-customers", customers, { dryRun: true, openingDate: "2026-01-01" });
+    expect(check).toEqual({ imported: 3, skipped: 0, errors: [], notes: [] });
+    expect(await listOpeningDocuments(db, companyId)).toEqual([]);
+
+    expect(await run(companyId, "opening-customers", customers, { openingDate: "2026-01-01" })).toEqual({ imported: 3, skipped: 0, errors: [], notes: [] });
+    const docs = await listOpeningDocuments(db, companyId);
+    expect(docs.map((d) => [d.kind, d.party, d.reference, d.date, d.dueDate, d.total, d.status])).toEqual([
+      ["invoice", "Acme", "INV-88", "2026-01-01", "2025-12-15", "1200.0000", "open"],
+      ["invoice", "Acme", "INV-91", "2026-01-01", "2026-01-01", "300.0000", "open"],
+      // A negative amount is unused credit, which has no due date.
+      ["credit-note", "Globex", "PREPAY", "2026-01-01", null, "150.0000", "open"],
+    ]);
+    // Posted at once, against the opening balance account, and Accounts Receivable agrees with the documents.
+    const opened = await getInvoice(db, companyId, docs[0].id);
+    expect(opened).toMatchObject({ status: "issued", isOpening: true, taxTotal: "0.0000", notes: "Overdue" });
+    expect(opened.lines.map((l) => l.revenueAccountId)).toEqual([company.openingBalanceAccountId]);
+    expect(await receivablesCheck(db, companyId)).toMatchObject({ ledgerBalance: "1350.0000", unpaidInvoices: "1500.0000", unusedCredit: "150.0000", matches: true });
+    const aged = await agedReceivables(db, companyId, { asOf: "2026-01-01" });
+    expect(aged).toMatchObject({ total: "1350.0000", ledgerBalance: "1350.0000", matches: true });
+    expect(aged.customers.find((c) => c.customerId === acme.id)?.total).toBe("1500.0000");
+    expect((await audits(companyId, "import_opening-customers")).map((a) => a.details)).toEqual([
+      { fileName: "opening-customers.csv", imported: 3, skipped: 0 },
+    ]);
+
+    // A second import adds only what is new.
+    expect(await run(companyId, "opening-customers", `${customers}\nGlobex,INV-95,40,,`, { openingDate: "2026-01-01" })).toMatchObject({ imported: 1, skipped: 3 });
+
+    const suppliers = "Supplier,Bill no,Amount due\nPower Co,B-7,250.00\nPower Co,CR-1,(30.00)\n";
+    expect(await run(companyId, "opening-suppliers", suppliers, { openingDate: "2026-01-01" })).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect((await listOpeningDocuments(db, companyId)).filter((d) => d.party === "Power Co").map((d) => [d.kind, d.reference, d.total])).toEqual([
+      ["bill", "B-7", "250.0000"],
+      ["supplier-credit", "CR-1", "30.0000"],
+    ]);
+    expect(await payablesCheck(db, companyId)).toMatchObject({ ledgerBalance: "220.0000", matches: true });
+    expect(await run(companyId, "opening-suppliers", suppliers, { openingDate: "2026-01-01" })).toMatchObject({ imported: 0, skipped: 2 });
+
+    const bad = "Customer,Invoice no,Balance,Due date\nNobody,X-1,10,\nAcme,X-2,0,\nAcme,X-3,abc,\nAcme,X-4,10,soon\nAcme,X-5,10.555,\nAcme,X-6,10,\n";
+    const badCheck = await run(companyId, "opening-customers", bad, { dryRun: true, openingDate: "2026-01-01" });
+    expect(badCheck.imported).toBe(1);
+    expect(issues(badCheck)).toEqual([
+      [2, 'There is no customer called "Nobody". Add or import your customers first.'],
+      [3, "Enter the amount still open. A negative amount is unused credit."],
+      [4, 'The amount "abc" is not a number.'],
+      [5, 'The due date "soon" doesn\'t fit the date format chosen: Year - Month - Day (2026-01-31).'],
+      [6, "Enter the amount with at most 2 decimals."],
+    ]);
+    // A date in a period that is not open is refused by the posting itself.
+    const closed = await run(companyId, "opening-customers", "Customer,Number,Amount\nAcme,Y-1,10\n", { dryRun: true, openingDate: "2031-01-01" });
+    expect(closed.errors).toHaveLength(1);
+    expect(await listOpeningDocuments(db, companyId)).toHaveLength(6);
+
+    // Nothing can come over before the opening balance account is chosen.
+    await db.update(companies).set({ openingBalanceAccountId: null }).where(eq(companies.id, companyId));
+    const err = await expectLedgerError(run(companyId, "opening-customers", "Customer,Number,Amount\nAcme,Z-1,10\n", { openingDate: "2026-01-01" }), "VALIDATION");
+    expect(err.message).toMatch(/opening balance account/);
+  });
+
+  it("reads exchange rates and amounts in a foreign currency for a company that has one", async () => {
+    const { companyId, capital, revenue } = await freshCompany();
+    await addCurrency(db, companyId, "EUR");
+    await setRate(db, companyId, { currency: "EUR", date: "2026-01-01", rate: "1.10" });
+    const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
+    await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+    await createCustomer(db, companyId, { name: "Euro GmbH", currency: "EUR" });
+    await createItem(db, companyId, { sku: "CONS", name: "Consulting", salePrice: "90", revenueAccountId: revenue });
+    const fx = { multiCurrency: true, inventory: false };
+    const go = (kind: ImportKind, text: string, opts: { dryRun?: boolean; openingDate?: string } = {}) =>
+      importRecords(
+        db,
+        companyId,
+        kind,
+        { text, mapping: guessImportMapping(importFields(kind, fx), parseCsv(text)), openingDate: opts.openingDate },
+        { dryRun: opts.dryRun },
+      );
+    // The columns are only offered to such a company.
+    expect(importFields("invoices", has).some((f) => f.key === "exchangeRate")).toBe(false);
+    expect(importFields("journal", has).some((f) => f.key === "foreignAmount")).toBe(false);
+
+    const invoicesFile = "Invoice number,Customer,Issue date,Item,Description,Unit price,Revenue account,Exchange rate\nE-1,Euro GmbH,2026-01-10,,Beratung,100,4020,1.08765432\n";
+    expect(await go("invoices", invoicesFile)).toMatchObject({ imported: 1, errors: [] });
+    const [draft] = await listInvoices(db, companyId, { filter: "all", today: "2026-01-10" });
+    expect(draft).toMatchObject({ reference: "E-1", status: "draft", currency: "EUR", exchangeRate: "1.08765432", total: "100.0000" });
+    // The catalog price is in the company's currency, so a foreign customer's row must give its own.
+    const noPrice = await go("invoices", "Invoice number,Customer,Issue date,Item\nE-2,Euro GmbH,2026-01-10,CONS\n", { dryRun: true });
+    expect(issues(noPrice)).toEqual([[2, "Enter the unit price: Euro GmbH is invoiced in EUR and the item's price is not."]]);
+    const badRate = await go("invoices", invoicesFile.replace("E-1", "E-3").replace("1.08765432", "soon"), { dryRun: true });
+    expect(issues(badRate)).toEqual([[2, "Enter the exchange rate as a positive number with up to 8 decimals, or leave it blank."]]);
+
+    // An opening invoice is booked at the rate the old system closed at.
+    const opening = "Customer,Number,Amount,Exchange rate\nEuro GmbH,OLD-1,200,1.2\n";
+    expect(await go("opening-customers", opening, { openingDate: "2026-01-01" })).toMatchObject({ imported: 1, errors: [] });
+    expect((await listOpeningDocuments(db, companyId)).map((d) => [d.reference, d.currency, d.total, d.baseTotal])).toEqual([
+      ["OLD-1", "EUR", "200.0000", "240.0000"],
+    ]);
+
+    // A line on a bank account kept in euros carries its amount in euros.
+    const journal = "Entry,Date,Description,Account code,Debit,Credit,Amount in currency\nJ-1,2026-01-05,Capital in euros,1030,110,,100\nJ-1,,,3010,,110,\n";
+    expect(await go("journal", journal)).toMatchObject({ imported: 1, errors: [] });
+    const entry = await getEntry(db, companyId, (await listEntries(db, companyId, { status: "draft" }))[0].id);
+    expect(entry.lines.map((l) => [l.accountId, l.debit, l.credit, l.currency, l.foreignAmount])).toEqual([
+      [eurLedger.id, "110.0000", "0.0000", "EUR", "100.0000"],
+      [capital, "0.0000", "110.0000", null, null],
+    ]);
+    expect((await postEntry(db, companyId, entry.id)).status).toBe("posted");
+  });
+
+  it("says what a document import did and where it ends", () => {
+    expect(importedMessage("invoices", { imported: "2", skipped: "1", status: "draft" })).toBe(
+      "Imported 2 draft invoices. 1 already there was skipped. Nothing is posted until you check and post them.",
+    );
+    expect(importedMessage("journal", { imported: "1" })).toBe("Imported 1 draft journal entry. Nothing is posted until you check and post them.");
+    expect(importedMessage("opening-customers", { imported: "3" })).toBe("Imported 3 opening documents.");
+    expect(importedMessage("bills", { imported: "0", skipped: "4" })).toBe("Nothing new: every bill in that file is already here.");
+    expect(importedHref("invoices", { imported: 2, skipped: 1 })).toBe("/invoices?status=draft&imported=2&skipped=1");
+    expect(importedHref("opening-suppliers", { imported: 2, skipped: 0 })).toBe("/settings/opening-balances?imported=2&skipped=0");
+    expect(importedHref("customers", { imported: 2, skipped: 0 })).toBe("/customers?imported=2&skipped=0");
   });
 });
 

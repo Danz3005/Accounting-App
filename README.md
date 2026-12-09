@@ -100,7 +100,7 @@ How each part of the app works, for users and developers.
 | [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. Switched off in the app for now. |
 | [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
 | [Sales tax](docs/tax.md) | Tax codes, tax on documents and the tax report. |
-| [Importing lists](docs/imports.md) | Customers, suppliers and products & services from a CSV file. |
+| [Importing lists and documents](docs/imports.md) | Customers, suppliers, products & services, the chart of accounts, invoices, bills, journal entries and opening documents from a CSV file. |
 | [Opening balances](docs/opening-balances.md) | Moving from another system: account balances, unpaid invoices and bills, credit and stock. |
 | [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |

@@ -1,12 +1,14 @@
-# Importing lists
+# Importing lists and documents
 
-Bringing customers, suppliers, products & services and the chart of accounts in from a CSV file.
+Bringing customers, suppliers, products & services and the chart of accounts in from a CSV file, and after them documents: invoices, bills, journal entries, and the unpaid invoices and bills of an old system.
 
 **Code:** `src/lib/imports`, `src/components/record-import-form.tsx`, `src/app/actions/imports.ts`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
-For bank statements see [Banking](banking.md); for balances, unpaid invoices and bills from another system see [Opening balances](opening-balances.md).
+For bank statements see [Banking](banking.md); for account balances and stock from another system see [Opening balances](opening-balances.md).
+
+## Lists
 
 - **Where.** *Import CSV* on the Customers, Suppliers, Products & Services and Chart of Accounts pages. Choose the file, check which column is which, press **Check the file**, then import.
 - **The file.** One record per row, comma, semicolon or tab separated, up to 1 MB and 2,000 rows. Only the name is needed (for accounts: code, name and type). The page offers an empty template; a file exported from this app (Export CSV) maps itself.
@@ -25,7 +27,7 @@ For bank statements see [Banking](banking.md); for balances, unpaid invoices and
 - **Same rules as the forms.** Every row is saved by the function its form uses (`createCustomer`, `createSupplier`, `createItem`, `createAccount`), in one transaction, with an audit row each plus one for the import. A row that breaks a rule (an invalid email, an unknown tax code, a currency that is not switched on...) stops the whole import: nothing is saved, and every such row is listed with its line number.
 - **Already there = skipped.** A customer or supplier with the same name (ignoring capitals), an item with the same SKU or name, or an account with the same code, is left out, as is the second copy of a row within the file. Nothing existing is ever changed by an import, so importing a file twice adds nothing twice. To change records, edit them in the app.
 - **Check the file** runs the real import and rolls it back, so it reports exactly what importing would do: how many new, how many skipped, and every row that would fail.
-- Imports create records only. They post nothing to the ledger.
+- List imports create records only. They post nothing to the ledger.
 
 ## The chart of accounts
 
@@ -38,6 +40,42 @@ A new company starts with a starter chart. A company moving in from another syst
 - **Not read:** the *Active* column of the export, balances, and foreign-currency accounts. Starter accounts that are not in the file stay; make the ones you don't use inactive on their page. No setting changes (receivable, payable, tax and the other accounts chosen in Settings stay as they are).
 - **Then the balances.** Once the accounts are in, the opening trial balance can be filled in from a file by account code. See [Opening balances](opening-balances.md).
 
+## Documents
+
+*Import CSV* on the Invoices, Bills and Journal pages, and in steps 2 and 3 of Settings → Opening balances. The screen is the same as for lists, with two more choices: how the file writes its **dates** (guessed from the file) and its **decimal mark**.
+
+- **Everything they name must be here already.** Customers and suppliers are found by name, accounts and tax codes by code, items by SKU or name. A name that is not here, or that two customers share, is an error on that row: import the lists first.
+- **All or nothing**, and *Check the file* is the real import rolled back, as for lists. The counts are documents, not rows.
+- **Same rules as the forms.** Each document is saved by the function its form uses (`createInvoice`, `createBill`, `createEntry`, `createOpeningDocument`), so a rule that would stop you on the form stops the row, with the row's line number.
+
+### Invoices, bills and journal entries: drafts
+
+One row per line. Rows with the same number are one document. The number is needed on every row; the document's own columns (customer or supplier, dates, notes, exchange rate) are taken from the first row that gives them and may be blank after it. A later row that says otherwise is an error.
+
+| Import | Columns (bold = needed) |
+|---|---|
+| Invoices | **Invoice number**, **Customer**, **Issue date**, Due date, Item, Description, Quantity, Unit price, Tax code, Tax %, Revenue account, Notes, Exchange rate |
+| Bills | **Supplier invoice**, **Supplier**, **Bill date**, Due date, **Description**, Quantity, **Unit price**, **Account**, Tax code, Tax %, Notes, Exchange rate |
+| Journal entries | **Entry**, **Date**, **Description**, **Account code**, Debit, Credit, Memo, Amount in currency |
+
+- **Drafts only.** The import never issues or posts: no journal entry is written and no invoice or bill number is taken. Open each draft, check it, and issue or post it as usual. A draft that is wrong is deleted.
+- **The number in the file is kept as the reference** (the supplier's invoice number on a bill). The app gives the document its own number when it is issued or posted.
+- **Already there = skipped**, so a file can be imported twice: an invoice of that customer with the same reference, a bill of that supplier with the same supplier invoice number (void ones don't count), a journal entry with the same reference on the same date.
+- **Invoices.** *Item* fills in what the row leaves blank: description, price, tax and revenue account. A row that says anything about tax (a code or a %) keeps its own. Without an item the row needs a description, a price and a revenue account code. Quantity blank is 1; due date blank is the issue date. For a customer in a foreign currency the price must be in the file (the item's price is in the company's currency). A draft with stocked items has no ship-from location yet: choose it before issuing.
+- **Bills.** Quantity blank is 1. Due date blank is the bill date plus the supplier's payment terms. Two suppliers may use the same invoice number: rows are one bill when the supplier and the number are the same.
+- **Journal entries.** Each entry must balance (a typed draft may be out of balance; a file that is not is a mistake in the file). A zero in the other column is read as blank. The same account rules as a typed entry apply. The journal's *Export CSV* has the columns the import reads, so entries can be copied to another company; the entry number becomes the reference. *Amount in currency* is for a line on a bank account kept in a foreign currency.
+- *Exchange rate* and *Amount in currency* are only offered to a company with a foreign currency.
+
+### Opening documents: posted
+
+One row per document, for moving in: *Import CSV* under **What customers owe** and **What you owe suppliers** in [Opening balances](opening-balances.md).
+
+- **Columns:** **Customer** (or **Supplier**), **Number**, **Amount**, Due date, Notes, Exchange rate. The amount is what is still open, tax included. This is the shape of an aged receivables or payables list.
+- **A negative amount is unused credit**: an opening credit note (or supplier credit) instead of an invoice (or bill). Zero is an error.
+- The **opening date** is typed once on the screen and used for every row. *Due date* is the original one and may be earlier; blank is the opening date. Credit has no due date.
+- **Posted at once**, against the opening balance account and without tax, exactly as when typed. A mistake found later is fixed by voiding that document.
+- **Already there = skipped:** an opening document of the same kind (invoice, credit, bill, supplier credit) for the same customer or supplier with the same number, void ones aside. That is why the number is needed.
+
 ## Not imported
 
-Documents (invoices, bills, payments, journal entries) have no CSV import. Unpaid invoices and bills from another system are typed in as [opening documents](opening-balances.md).
+Payments, credit notes, refunds and stock receipts have no CSV import. The Export CSV of invoices and bills has one row per document without its lines, so it can't be imported back; the import page offers an empty template with the right columns.

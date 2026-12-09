@@ -2,6 +2,7 @@ import Link from "next/link";
 import { voidOpeningBalancesAction } from "@/app/actions/opening";
 import { ledgerContext } from "@/lib/context";
 import { formatDate } from "@/lib/dates";
+import { importedMessage } from "@/lib/imports/fields";
 import { inCurrency, money, sum } from "@/lib/money";
 import {
   getOpeningAccount,
@@ -60,8 +61,9 @@ function DocumentsTable({ rows, base }: { rows: OpeningDocumentRow[]; base: stri
   );
 }
 
-export default async function OpeningBalancesPage() {
+export default async function OpeningBalancesPage({ searchParams }: PageProps<"/settings/opening-balances">) {
   const { db, company, companyId, role, inventory, canWrite } = await ledgerContext();
+  const imported = importedMessage("opening-customers", await searchParams);
   const [account, choices, entries, documents] = await Promise.all([
     getOpeningAccount(db, companyId),
     openingAccountChoices(db, companyId),
@@ -84,6 +86,11 @@ export default async function OpeningBalancesPage() {
         subtitle="What you bring over when you move from another system: account balances, unpaid invoices and bills, and stock."
       />
       <SettingsTabs current="/settings/opening-balances" role={role} />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
 
       <div className="space-y-6">
         <Card className="p-4">
@@ -211,6 +218,9 @@ export default async function OpeningBalancesPage() {
                       <Link href="/settings/opening-balances/new?kind=credit-note" className={btn.secondary}>
                         Add customer credit
                       </Link>
+                      <Link href="/settings/opening-balances/import?side=customers" className={btn.secondary}>
+                        Import CSV
+                      </Link>
                     </>
                   )}
                 </div>
@@ -243,6 +253,9 @@ export default async function OpeningBalancesPage() {
                       </Link>
                       <Link href="/settings/opening-balances/new?kind=supplier-credit" className={btn.secondary}>
                         Add supplier credit
+                      </Link>
+                      <Link href="/settings/opening-balances/import?side=suppliers" className={btn.secondary}>
+                        Import CSV
                       </Link>
                     </>
                   )}
