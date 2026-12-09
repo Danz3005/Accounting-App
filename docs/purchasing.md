@@ -52,4 +52,4 @@ Suppliers, supplier bills, supplier payments, supplier credit notes and supplier
 - A source's unused credit = its amount − what was applied − posted refunds.
 - A payment or credit note with posted refunds can't be voided until the refunds are.
 - **Foreign suppliers:** a credit note on a bill is booked at the bill's rate. Applying credit booked at another rate posts only the exchange difference, and a refund posts the difference to the rate the credit was booked at. See [Currencies](currencies.md).
-- **Limits:** a supplier refund is not matched to a bank statement row when recorded (match it on the bank page afterwards), and supplier credit notes are not emailed or printed as PDF (they are the supplier's documents).
+- **Limits:** supplier credit notes are not emailed or printed as PDF (they are the supplier's documents).

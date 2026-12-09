@@ -17,9 +17,7 @@
  *   arrive as monthly bills.
  * - credits: credit notes, a deposit applied later, a refunded overpayment
  *   and recurring invoices.
- * - banking: a reconciled October, an imported November statement and a
- *   reconciliation in progress.
- * - currencies: a euro customer, supplier and bank account, with a month-end
+ * - currencies: a euro customer, supplier and cash account, with a month-end
  *   revaluation.
  * - supplier-credits: a supplier credit note taken off a bill, goods sent
  *   back to a supplier from stock, an overpayment applied to a later bill and
@@ -27,17 +25,14 @@
  * - opening: unpaid invoices, a customer credit and a bill brought over from
  *   the old books, with the opening entry that balances them.
  *
- * The parts after "books" look everything up by name and date what touches
- * the main bank account after 30 November, so the bank reconciliations are
- * not disturbed. The company needs the inventory module on, with its
- * accounts set.
+ * The parts after "books" look everything up by name. The company needs the
+ * inventory module on, with its accounts set.
  */
 import Decimal from "decimal.js";
 import { and, eq } from "drizzle-orm";
 import type { Executor } from "../src/db";
 import {
   accounts,
-  bankReconciliations,
   bills,
   companies,
   customers,
@@ -46,23 +41,8 @@ import {
   recurringInvoices,
   suppliers,
 } from "../src/db/schema";
-import {
-  acceptSuggestions,
-  completeReconciliation,
-  createBankAccount,
-  getReconciliation,
-  importStatement,
-  listBankAccounts,
-  setCleared,
-  startReconciliation,
-  tickBulk,
-  updateBankAccount,
-  updateReconciliation,
-  type CsvMapping,
-} from "../src/lib/banking";
-import { addCurrency, postRevaluation, setRate } from "../src/lib/currency";
-import { toCsv } from "../src/lib/csv";
-import { money, sum } from "../src/lib/money";
+import { addCurrency, postRevaluation, setAccountCurrency, setRate } from "../src/lib/currency";
+import { money } from "../src/lib/money";
 import { createItem } from "../src/lib/catalog/items";
 import { hasFeature } from "../src/lib/features";
 import { countSheet, createLocation, createReceipt, getInventorySettings, listLocations } from "../src/lib/inventory";
@@ -198,7 +178,7 @@ async function ensureTaxCode(db: Executor, companyId: number) {
 
 // ---------------------------------------------------------------------------
 
-export const DEMO_PARTS = ["books", "credits", "banking", "currencies", "supplier-credits", "opening"] as const;
+export const DEMO_PARTS = ["books", "credits", "currencies", "supplier-credits", "opening"] as const;
 export type DemoPart = (typeof DEMO_PARTS)[number];
 
 /** Where the progress lines go: the console for the command, nowhere for the test. */
@@ -217,12 +197,6 @@ async function demoPartsPresent(db: Executor, companyId: number): Promise<Set<De
     .from(recurringInvoices)
     .where(and(eq(recurringInvoices.companyId, companyId), eq(recurringInvoices.name, MAINTENANCE_CONTRACT)));
   if (credits) here.add("credits");
-  const [banking] = await db
-    .select({ id: bankReconciliations.id })
-    .from(bankReconciliations)
-    .where(eq(bankReconciliations.companyId, companyId))
-    .limit(1);
-  if (banking) here.add("banking");
   const [currencies] = await db
     .select({ id: customers.id })
     .from(customers)
@@ -262,7 +236,6 @@ export async function seedDemo(
   const parts: Record<DemoPart, (db: Executor, companyId: number) => Promise<void>> = {
     books: seed,
     credits: seedCreditsAndRecurring,
-    banking: seedBanking,
     currencies: seedCurrencies,
     "supplier-credits": seedSupplierCredits,
     opening: seedOpening,
@@ -500,8 +473,7 @@ async function seedOpening(db: Executor, companyId: number) {
  * rates, a customer invoiced in it (one invoice paid at a better rate, one
  * still open), a supplier billed in it (part paid at a worse rate), a bank
  * account kept in it, and the November month-end revaluation. All of it is
- * dated from October on and stays off the main bank account, so the
- * reconciliations already in the demo are not disturbed.
+ * dated from October on and stays off the main bank account.
  */
 async function seedCurrencies(db: Executor, companyId: number) {
   const [company] = await db.select({ base: companies.baseCurrency }).from(companies).where(eq(companies.id, companyId));
@@ -525,7 +497,7 @@ async function seedCurrencies(db: Executor, companyId: number) {
     await setRate(db, companyId, { currency: FX, date, rate });
   }
 
-  // A bank account kept in the currency, on its own ledger account.
+  // A bank account kept in the currency, on its own ledger account (a cash account).
   let code = 1030;
   while (acctRows.some((r) => r.code === String(code))) code += 1;
   const fxLedger = await createAccount(db, companyId, {
@@ -534,13 +506,7 @@ async function seedCurrencies(db: Executor, companyId: number) {
     type: "asset",
     parentId: acctRows.find((r) => r.code === "1000" && !r.isPostable)?.id ?? null,
   });
-  await createBankAccount(db, companyId, {
-    accountId: fxLedger.id,
-    kind: "bank",
-    bankName: "Banque Rive Gauche",
-    numberTail: "7730",
-    currency: FX,
-  });
+  await setAccountCurrency(db, companyId, fxLedger.id, FX);
 
   const customer = await createCustomer(db, companyId, {
     name: FOREIGN_CUSTOMER,
@@ -820,106 +786,6 @@ async function seedCreditsAndRecurring(db: Executor, companyId: number) {
   });
   log(
     `${returned ? 2 : 1} credit notes, a deposit applied, an overpayment refunded and 3 recurring schedules (${run.created.length} invoices created).`,
-  );
-}
-
-const STATEMENT_MAPPING: CsvMapping = {
-  hasHeader: true,
-  dateColumn: 0,
-  dateFormat: "dmy",
-  descriptionColumn: 1,
-  referenceColumn: 2,
-  amountMode: "single",
-  amountColumn: 3,
-  flipSign: false,
-  inColumn: null,
-  outColumn: null,
-  decimal: ".",
-};
-
-/**
- * Banking for the main bank account (1020): October reconciled with its last
- * days still outstanding, the November statement imported in two files (the
- * first matched, the second left to review, with a bank fee and interest
- * that are not in the books yet), and the November reconciliation started.
- * Built from the bank lines already in the ledger, so it also runs on top of
- * older demo data.
- */
-async function seedBanking(db: Executor, companyId: number) {
-  const [ledger] = await db
-    .select({ id: accounts.id })
-    .from(accounts)
-    .where(and(eq(accounts.companyId, companyId), eq(accounts.code, "1020")));
-  if (!ledger) throw new Error("Account 1020 is missing from the chart.");
-  const details = { kind: "bank" as const, bankName: "First Harbor Bank", numberTail: "4821" };
-  const existing = (await listBankAccounts(db, companyId)).find((b) => b.accountId === ledger.id);
-  if (existing) await updateBankAccount(db, companyId, existing.id, details);
-  const bankId = existing ? existing.id : (await createBankAccount(db, companyId, { accountId: ledger.id, ...details })).id;
-
-  // October: everything up to the 28th has cleared; the last days are outstanding.
-  const october = await startReconciliation(db, companyId, bankId, { statementDate: "2026-10-31", closingBalance: "0" });
-  await tickBulk(db, companyId, october.id, "cancelled");
-  const octoberLines = (await getReconciliation(db, companyId, october.id)).lines;
-  await setCleared(db, companyId, october.id, {
-    lineIds: octoberLines
-      .filter((l) => !l.cleared && !l.voided && !l.isReversal && l.entryDate <= "2026-10-28")
-      .map((l) => l.lineId),
-    cleared: true,
-  });
-  const octoberClosing = (await getReconciliation(db, companyId, october.id)).clearedBalance;
-  await updateReconciliation(db, companyId, october.id, {
-    closingBalance: octoberClosing,
-    notes: "October statement. The items of the last three days cleared in November.",
-  });
-  await completeReconciliation(db, companyId, october.id);
-
-  // November: the bank's side, built from the ledger. The bank shows an item
-  // up to two days after the books do; the last days of the month are not on
-  // the statement yet, and voided payments never reached the bank.
-  const november = await startReconciliation(db, companyId, bankId, {
-    statementDate: "2026-11-30",
-    closingBalance: octoberClosing,
-  });
-  const onStatement = (await getReconciliation(db, companyId, november.id)).lines.filter(
-    (l) => !l.voided && !l.isReversal && l.entryDate <= "2026-11-27",
-  );
-  const rows = onStatement.map((l) => ({
-    date: l.entryDate < "2026-11-01" ? "2026-11-02" : addDays(l.entryDate, l.lineId % 3),
-    // "Payment PAY-0091: Harbor & Pine Restaurant" reads "HARBOR & PINE RESTAURANT" at the bank.
-    description: l.description.replace(/^[^:]*\b[A-Z]{2,}-\d+: /, "").toUpperCase().slice(0, 60),
-    reference: (l.reference ?? "").split(" / ").pop() ?? "",
-    amount: money(l.moneyIn).minus(l.moneyOut),
-  }));
-  rows.push(
-    { date: "2026-11-30", description: "MONTHLY ACCOUNT FEE", reference: "", amount: money("-15.00") },
-    { date: "2026-11-30", description: "CREDIT INTEREST", reference: "", amount: money("4.36") },
-  );
-  rows.sort((a, b) => a.date.localeCompare(b.date));
-  const file = (part: typeof rows) =>
-    toCsv(
-      ["Date", "Description", "Reference", "Amount"],
-      part.map((r) => [`${r.date.slice(8, 10)}/${r.date.slice(5, 7)}/${r.date.slice(0, 4)}`, r.description, r.reference, r.amount.toFixed(2)]),
-    );
-  const firstHalf = rows.filter((r) => r.date <= "2026-11-15");
-  const secondHalf = rows.filter((r) => r.date > "2026-11-15");
-  await importStatement(db, companyId, bankId, {
-    fileName: "first-harbor-2026-11-01-to-15.csv",
-    text: file(firstHalf),
-    mapping: STATEMENT_MAPPING,
-  });
-  const matched = await acceptSuggestions(db, companyId, bankId);
-  await importStatement(db, companyId, bankId, {
-    fileName: "first-harbor-2026-11-16-to-30.csv",
-    text: file(secondHalf),
-    mapping: STATEMENT_MAPPING,
-  });
-  await updateReconciliation(db, companyId, november.id, {
-    closingBalance: money(octoberClosing).plus(sum(rows.map((r) => r.amount))).toFixed(2),
-    notes: "November statement, imported as two files.",
-  });
-  await tickBulk(db, companyId, november.id, "matched");
-  log(
-    `Bank: October reconciled; ${rows.length} November statement rows imported (${matched} matched, the rest to review); November reconciliation started.`,
   );
 }
 

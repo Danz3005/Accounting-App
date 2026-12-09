@@ -18,7 +18,7 @@ export default async function FeaturesPage() {
       <>
         <PageHeader
           title="Features"
-          subtitle="The ledger, invoicing, purchases and the product & service catalog are always on."
+          subtitle="The ledger, invoicing, purchases and fixed assets are always on."
         />
         <SettingsTabs current="/settings/features" role={role} />
         <Card className="p-5">

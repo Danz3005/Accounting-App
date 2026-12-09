@@ -4,9 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import { getDb, type Executor } from "@/db";
 import { getMembership } from "@/lib/auth/members";
 import { can } from "@/lib/auth/permissions";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { getCurrentUser, requireUser } from "@/lib/auth/session";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { MULTI_CURRENCY_ENABLED } from "@/lib/currency/enabled";
 import { listFeatures } from "@/lib/features";
 import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
@@ -78,16 +78,16 @@ export async function inventoryWriteContext() {
   return ctx;
 }
 
-/** For banking pages: the ledger context, or a 404 while banking is switched off (src/lib/banking/enabled.ts). */
-export async function bankingContext() {
+/** For the product & service pages: the ledger context, or a 404 while the catalog is switched off (src/lib/catalog/enabled.ts). */
+export async function catalogContext() {
   const ctx = await ledgerContext();
-  if (!BANKING_ENABLED) notFound();
+  if (!CATALOG_ENABLED) notFound();
   return ctx;
 }
 
-/** `writeContext()` for banking pages: the 404 comes first, so a viewer is not told about a page that is not there. */
-export async function bankingWriteContext() {
-  const ctx = await bankingContext();
+/** `writeContext()` for catalog pages: the 404 comes first, so a viewer is not told about a page that is not there. */
+export async function catalogWriteContext() {
+  const ctx = await catalogContext();
   if (!ctx.canWrite) redirect("/view-only");
   return ctx;
 }
@@ -99,7 +99,7 @@ export async function multiCurrencyContext() {
   return ctx;
 }
 
-/** `writeContext()` for currency pages: the 404 comes first, as for banking. */
+/** `writeContext()` for currency pages: the 404 comes first, as for the catalog. */
 export async function multiCurrencyWriteContext() {
   const ctx = await multiCurrencyContext();
   if (!ctx.canWrite) redirect("/view-only");

@@ -36,7 +36,7 @@ export default async function CurrenciesPage() {
     const parts = [
       u.customers ? `${u.customers} customer${u.customers === 1 ? "" : "s"}` : "",
       u.suppliers ? `${u.suppliers} supplier${u.suppliers === 1 ? "" : "s"}` : "",
-      u.bankAccounts ? `${u.bankAccounts} bank account${u.bankAccounts === 1 ? "" : "s"}` : "",
+      u.cashAccounts ? `${u.cashAccounts} cash account${u.cashAccounts === 1 ? "" : "s"}` : "",
     ].filter(Boolean);
     return parts.length ? parts.join(", ") : "Not used yet";
   };

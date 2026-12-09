@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
   accounts,
-  bankAccounts,
   companies,
   fxRevaluationLines,
   fxRevaluations,
@@ -29,8 +28,8 @@ import { rateOn } from "./rates";
 // - receivables and payables: the difference is posted on the date and
 //   undone the next day, so documents keep the rate they were booked at and
 //   the gain or loss realised when they are settled stays exact;
-// - foreign bank accounts: the difference is posted on the date and stays
-//   (the bank balance simply has a new base value).
+// - cash accounts kept in a foreign currency: the difference is posted on
+//   the date and stays (the balance simply has a new base value).
 // The adjustment lines carry the currency with a foreign amount of zero: no
 // money moves, so reconciliations never see them.
 //
@@ -44,10 +43,9 @@ export function formatRevaluationNumber(n: number | null | undefined): string {
 export interface RevaluationRow {
   kind: RevaluationKind;
   currency: string;
-  /** Foreign bank accounts only. */
-  bankAccountId: number | null;
+  /** The receivable, payable or foreign cash account. */
   accountId: number;
-  /** "Receivables", "Payables" or the bank account's name. */
+  /** "Receivables", "Payables" or the cash account's name. */
   label: string;
   /** The open balance in the currency (payables as a positive amount owed). */
   foreignBalance: string;
@@ -87,7 +85,7 @@ async function buildRows(db: Executor, companyId: number, date: string): Promise
   };
   const out: RevaluationRow[] = [];
   const add = async (
-    row: Pick<RevaluationRow, "kind" | "currency" | "bankAccountId" | "accountId" | "label">,
+    row: Pick<RevaluationRow, "kind" | "currency" | "accountId" | "label">,
     foreign: Decimal,
     base: Decimal,
   ) => {
@@ -106,7 +104,7 @@ async function buildRows(db: Executor, companyId: number, date: string): Promise
   if (company.receivable) {
     for (const b of await balancesByCurrency(db, companyId, company.receivable, date)) {
       await add(
-        { kind: "receivable", currency: b.currency, bankAccountId: null, accountId: company.receivable, label: "Receivables" },
+        { kind: "receivable", currency: b.currency, accountId: company.receivable, label: "Receivables" },
         b.foreign,
         b.base,
       );
@@ -116,23 +114,23 @@ async function buildRows(db: Executor, companyId: number, date: string): Promise
     // A liability: what is owed is credits minus debits.
     for (const b of await balancesByCurrency(db, companyId, company.payable, date)) {
       await add(
-        { kind: "payable", currency: b.currency, bankAccountId: null, accountId: company.payable, label: "Payables" },
+        { kind: "payable", currency: b.currency, accountId: company.payable, label: "Payables" },
         b.foreign.neg(),
         b.base.neg(),
       );
     }
   }
+  // Cash accounts kept in a foreign currency (the stored kind is still "bank").
   const banks = await db
-    .select({ id: bankAccounts.id, accountId: bankAccounts.accountId, code: accounts.code, name: accounts.name, currency: accounts.currency })
-    .from(bankAccounts)
-    .innerJoin(accounts, eq(accounts.id, bankAccounts.accountId))
-    .where(and(eq(bankAccounts.companyId, companyId), sql`${accounts.currency} IS NOT NULL`))
+    .select({ accountId: accounts.id, code: accounts.code, name: accounts.name, currency: accounts.currency })
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), sql`${accounts.currency} IS NOT NULL`))
     .orderBy(asc(accounts.code));
   for (const bank of banks) {
     const [b] = await balancesByCurrency(db, companyId, bank.accountId, date);
     if (!b) continue;
     await add(
-      { kind: "bank", currency: bank.currency!, bankAccountId: bank.id, accountId: bank.accountId, label: `${bank.code} ${bank.name}` },
+      { kind: "bank", currency: bank.currency!, accountId: bank.accountId, label: `${bank.code} ${bank.name}` },
       b.foreign,
       b.base,
     );
@@ -286,7 +284,7 @@ export async function postRevaluation(db: Executor, companyId: number, input: Re
         revaluationId: id,
         kind: r.kind,
         currency: r.currency,
-        bankAccountId: r.bankAccountId,
+        accountId: r.kind === "bank" ? r.accountId : null,
         foreignBalance: r.foreignBalance,
         rate: r.rate!,
         baseBefore: r.baseBefore,
@@ -375,7 +373,7 @@ export async function getRevaluation(db: Executor, companyId: number, id: number
       id: fxRevaluationLines.id,
       kind: fxRevaluationLines.kind,
       currency: fxRevaluationLines.currency,
-      bankAccountId: fxRevaluationLines.bankAccountId,
+      accountId: fxRevaluationLines.accountId,
       bankCode: accounts.code,
       bankName: accounts.name,
       foreignBalance: fxRevaluationLines.foreignBalance,
@@ -385,8 +383,7 @@ export async function getRevaluation(db: Executor, companyId: number, id: number
       adjustment: fxRevaluationLines.adjustment,
     })
     .from(fxRevaluationLines)
-    .leftJoin(bankAccounts, eq(bankAccounts.id, fxRevaluationLines.bankAccountId))
-    .leftJoin(accounts, eq(accounts.id, bankAccounts.accountId))
+    .leftJoin(accounts, eq(accounts.id, fxRevaluationLines.accountId))
     .where(eq(fxRevaluationLines.revaluationId, id))
     .orderBy(asc(fxRevaluationLines.id));
   const entryIds = [rev.openItemsEntryId, rev.unwindEntryId, rev.bankEntryId].filter((v): v is number => v !== null);

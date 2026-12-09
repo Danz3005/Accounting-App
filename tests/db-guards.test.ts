@@ -5,10 +5,10 @@
 import type { ResultSetHeader } from "mysql2";
 import { describe, expect, it } from "vitest";
 import { getPool } from "@/db";
-import { createBankAccount, importStatement, listStatementLines, startReconciliation } from "@/lib/banking";
-import { addCurrency, postRevaluation, setRate } from "@/lib/currency";
+import { addCurrency, postRevaluation, setAccountCurrency, setRate } from "@/lib/currency";
 import { createCustomer, createInvoice, recordPayment, recordRefund } from "@/lib/invoicing";
-import { createAccount, createEntry } from "@/lib/ledger";
+import { cashFlow, createAccount, createEntry, getAccount, updateAccount } from "@/lib/ledger";
+import { money } from "@/lib/money";
 import { createBill, createSupplier, recordSupplierPayment } from "@/lib/purchasing";
 import { db, freshCompany } from "./helpers";
 
@@ -140,148 +140,57 @@ describe("database guards", () => {
   });
 });
 
-describe("banking guards", () => {
-  const bankId = async (companyId: number, accountId: number) => {
-    const [rows] = await pool().query("SELECT id FROM bank_accounts WHERE company_id = ? AND account_id = ?", [companyId, accountId]);
-    return (rows as Array<{ id: number }>)[0].id;
-  };
-  const insertId = async (sql: string, params: unknown[]) => (await pool().query<ResultSetHeader>(sql, params))[0].insertId;
-  const startRec =
-    "INSERT INTO bank_reconciliations (company_id, bank_account_id, statement_date, opening_balance, closing_balance) VALUES (?, ?, ?, ?, ?)";
-  const clear = "INSERT INTO bank_reconciliation_lines (company_id, reconciliation_id, journal_line_id) VALUES (?, ?, ?)";
-
-  /** A posted 100.00 deposit on 10 Jan and a completed reconciliation that cleared it. */
-  async function reconciled() {
-    const ctx = await postedEntry();
-    const bank = await bankId(ctx.companyId, ctx.cash);
-    const bankLine = ctx.entry.lines.find((l) => l.accountId === ctx.cash)!.id;
-    const rec = await insertId(startRec, [ctx.companyId, bank, "2026-01-31", 0, 100]);
-    await pool().query(clear, [ctx.companyId, rec, bankLine]);
-    await pool().query("UPDATE bank_reconciliations SET status = 'completed', completed_at = NOW(3) WHERE id = ?", [rec]);
-    return { ...ctx, bank, bankLine, rec };
-  }
-
-  it("only lets a postable, non-control asset that is not receivables be a bank account", async () => {
-    const { companyId, receivable, capital, cash, acct } = await freshCompany();
-    const other = await freshCompany();
-    const insert = "INSERT INTO bank_accounts (company_id, account_id) VALUES (?, ?)";
-    await rawFails(insert, [companyId, receivable], /receivable account cannot be a bank account/);
-    await rawFails(insert, [companyId, capital], /postable asset account/);
-    await rawFails(insert, [companyId, acct("1000")], /postable asset account/);
-    await rawFails(insert, [companyId, other.acct("1500")], /postable asset account/);
-    await rawFails(insert, [companyId, cash], /bank_accounts_account_uq|Duplicate/);
+describe("cash account guards", () => {
+  it("keeps the cash flag to postable, non-control asset accounts that are not receivables", async () => {
+    const { companyId, cash, receivable, revenue, acct } = await freshCompany();
+    const flag = "UPDATE accounts SET is_cash = 1 WHERE company_id = ? AND id = ?";
+    await rawFails(flag, [companyId, revenue], /accounts_cash_chk|CONSTRAINT/);
+    await rawFails(flag, [companyId, acct("2010")], /accounts_cash_chk|CONSTRAINT/);
+    await rawFails(flag, [companyId, acct("1000")], /accounts_cash_chk|CONSTRAINT/); // a header
+    await rawFails(flag, [companyId, receivable], /receivable account cannot be a cash account/);
+    // The starter chart's cash and bank accounts are cash; the receivable account can't take their place.
     await rawFails(
-      "UPDATE bank_accounts SET account_id = ? WHERE company_id = ? AND account_id = ?",
-      [acct("1500"), companyId, cash],
-      /cannot move to another company or ledger account/,
+      "UPDATE companies SET receivable_account_id = ? WHERE id = ?",
+      [cash, companyId],
+      /cash account cannot be the receivable account/,
     );
   });
 
-  it("starts reconciliations open, in date order, from the last closing balance", async () => {
-    const { companyId, bank, rec } = await reconciled();
-    await rawFails(
-      "INSERT INTO bank_reconciliations (company_id, bank_account_id, statement_date, opening_balance, closing_balance, status, completed_at) VALUES (?, ?, '2026-02-28', 100, 100, 'completed', NOW(3))",
-      [companyId, bank],
-      /starts open/,
-    );
-    await rawFails(startRec, [companyId, bank, "2026-01-31", 100, 100], /must be after the last reconciliation/);
-    await rawFails(startRec, [companyId, bank, "2026-01-15", 100, 100], /must be after the last reconciliation/);
-    await rawFails(startRec, [companyId, bank, "2026-02-28", 0, 100], /opening balance must be the closing balance/);
-    const next = await insertId(startRec, [companyId, bank, "2026-02-28", 100, 100]);
-    await rawFails(startRec, [companyId, bank, "2026-03-31", 100, 100], /already has a reconciliation in progress/);
-    // With a later one, the first cannot be reopened.
-    await rawFails(
-      "UPDATE bank_reconciliations SET status = 'open', completed_at = NULL WHERE id = ?",
-      [rec],
-      /only the latest reconciliation/,
-    );
-    await pool().query("DELETE FROM bank_reconciliations WHERE id = ?", [next]);
-    await pool().query("UPDATE bank_reconciliations SET status = 'open', completed_at = NULL WHERE id = ?", [rec]);
-  });
+  it("is ticked on the account, and counts in the cash flow statement", async () => {
+    const { companyId, cash, receivable, capital, acct } = await freshCompany();
+    expect((await getAccount(db, companyId, cash)).isCash).toBe(true);
+    expect((await getAccount(db, companyId, acct("1010"))).isCash).toBe(true);
+    await expect(updateAccount(db, companyId, receivable, { isCash: true })).rejects.toThrow(/can't count as cash/);
+    await expect(updateAccount(db, companyId, capital, { isCash: true })).rejects.toThrow(/Only a postable asset account/);
 
-  it("completes a reconciliation only when the cleared balance equals the statement", async () => {
-    const { companyId, cash, entry } = await postedEntry();
-    const bank = await bankId(companyId, cash);
-    const rec = await insertId(startRec, [companyId, bank, "2026-01-31", 0, 80]);
-    const complete = "UPDATE bank_reconciliations SET status = 'completed', completed_at = NOW(3) WHERE id = ?";
-    await rawFails(complete, [rec], /cleared balance does not equal/);
-    await pool().query(clear, [companyId, rec, entry.lines.find((l) => l.accountId === cash)!.id]);
-    await rawFails(complete, [rec], /cleared balance does not equal/); // 100 cleared, statement says 80
-    await rawFails("UPDATE bank_reconciliations SET statement_date = '2026-02-01' WHERE id = ?", [rec], /cannot change/);
-    await rawFails("UPDATE bank_reconciliations SET opening_balance = 20 WHERE id = ?", [rec], /cannot change/);
-    await pool().query("UPDATE bank_reconciliations SET closing_balance = 100 WHERE id = ?", [rec]);
-    await pool().query(complete, [rec]);
-  });
-
-  it("locks a completed reconciliation and its cleared lines", async () => {
-    const { rec, bankLine, companyId } = await reconciled();
-    await rawFails("UPDATE bank_reconciliations SET closing_balance = 5 WHERE id = ?", [rec], /locked/);
-    await rawFails("UPDATE bank_reconciliations SET notes = 'x' WHERE id = ?", [rec], /locked/);
-    await rawFails("DELETE FROM bank_reconciliation_lines WHERE reconciliation_id = ?", [rec], /locked/);
-    await rawFails("DELETE FROM bank_reconciliations WHERE id = ?", [rec], /cannot be deleted|foreign key/i);
-    await rawFails(clear, [companyId, rec, bankLine], /locked|Duplicate/);
-    await rawFails("UPDATE bank_reconciliation_lines SET journal_line_id = journal_line_id WHERE reconciliation_id = ?", [rec], /cannot be changed/);
-  });
-
-  it("only clears posted lines of the bank account dated up to the statement, and each once", async () => {
-    const { companyId, bank, bankLine, cash, revenue, entry } = await reconciled();
-    const later = await createEntry(
+    const savings = await createAccount(db, companyId, { code: "1030", name: "Savings", type: "asset" });
+    await createEntry(
       db,
       companyId,
-      { date: "2026-03-05", description: "Later", lines: [{ accountId: cash, debit: "40" }, { accountId: revenue, credit: "40" }] },
+      {
+        date: "2026-01-10",
+        description: "To savings",
+        lines: [
+          { accountId: savings.id, debit: "300" },
+          { accountId: capital, credit: "300" },
+        ],
+      },
       { post: true },
     );
-    const draft = await createEntry(db, companyId, {
-      date: "2026-02-05",
-      description: "Draft",
-      lines: [{ accountId: cash, debit: "7" }, { accountId: revenue, credit: "7" }],
-    });
-    const other = await postedEntry();
-    const rec = await insertId(startRec, [companyId, bank, "2026-02-28", 100, 100]);
-    const lineOf = (e: typeof entry, accountId: number) => e.lines.find((l) => l.accountId === accountId)!.id;
-    await rawFails(clear, [companyId, rec, lineOf(later, cash)], /dated after the statement date/);
-    await rawFails(clear, [companyId, rec, lineOf(draft, cash)], /only posted lines/);
-    await rawFails(clear, [companyId, rec, lineOf(entry, revenue)], /not on this bank account/);
-    await rawFails(clear, [companyId, rec, lineOf(other.entry, other.cash)], /only posted lines of the same company/);
-    await rawFails(clear, [companyId, rec, bankLine], /bank_rec_lines_line_uq|Duplicate/); // cleared by January
-  });
-
-  it("keeps imported rows as the bank wrote them and their matches honest", async () => {
-    const { companyId, bank, bankLine, entry, revenue } = await reconciled();
-    const imp = await insertId("INSERT INTO bank_statement_imports (company_id, bank_account_id, file_name) VALUES (?, ?, 'x.csv')", [
-      companyId,
-      bank,
-    ]);
-    const insert =
-      "INSERT INTO bank_statement_lines (company_id, bank_account_id, import_id, line_date, description, amount, line_hash, occurrence, journal_line_id) VALUES (?, ?, ?, '2026-01-10', 'Deposit', ?, ?, ?, ?)";
-    await rawFails(insert, [companyId, bank, imp, 100, "h", 1, bankLine], /imported unmatched/);
-    await rawFails(insert, [companyId, bank, imp, 0, "h", 1, null], /bank_lines_amount_chk/);
-    const row = await insertId(insert, [companyId, bank, imp, 100, "h", 1, null]);
-    const wrong = await insertId(insert, [companyId, bank, imp, 60, "h", 2, null]);
-    const out = await insertId(insert, [companyId, bank, imp, -100, "h2", 1, null]);
-    await rawFails(insert, [companyId, bank, imp, 100, "h", 1, null], /bank_lines_dedupe_uq|Duplicate/);
-
-    await rawFails("UPDATE bank_statement_lines SET amount = 99 WHERE id = ?", [row], /cannot be changed/);
-    await rawFails("UPDATE bank_statement_lines SET line_date = '2026-01-11' WHERE id = ?", [row], /cannot be changed/);
-    await rawFails("UPDATE bank_statement_imports SET file_name = 'y.csv' WHERE id = ?", [imp], /cannot be changed/);
-
-    const match = "UPDATE bank_statement_lines SET journal_line_id = ? WHERE id = ?";
-    await rawFails(match, [bankLine, wrong], /same amount and direction/);
-    await rawFails(match, [bankLine, out], /same amount and direction/);
-    await rawFails(match, [entry.lines.find((l) => l.accountId === revenue)!.id, row], /posted line on its own bank account/);
-    await pool().query(match, [bankLine, row]);
-    await rawFails("UPDATE bank_statement_lines SET ignored = 1 WHERE id = ?", [row], /bank_lines_ignored_chk/);
-    // The line was cleared by a completed reconciliation: the match is final.
-    await rawFails(match, [null, row], /completed reconciliation/);
-    await rawFails("DELETE FROM bank_statement_lines WHERE id = ?", [row], /matched statement row cannot be deleted/);
-    await pool().query("DELETE FROM bank_statement_lines WHERE id = ?", [wrong]);
+    const range = { from: "2026-01-01", to: "2026-12-31" };
+    expect((await cashFlow(db, companyId, range)).cashAccounts.map((c) => c.accountId)).not.toContain(savings.id);
+    await updateAccount(db, companyId, savings.id, { isCash: true });
+    const flow = await cashFlow(db, companyId, range);
+    expect(flow).toMatchObject({ reconciles: true });
+    expect(flow.cashAccounts.map((c) => c.accountId)).toContain(savings.id);
+    expect(money(flow.closingCash.amount).toFixed(2)).toBe("300.00");
   });
 });
 
 describe("currency guards", () => {
   const insertId = async (sql: string, params: unknown[]) => (await pool().query<ResultSetHeader>(sql, params))[0].insertId;
 
-  /** EUR at 1.10 (1.20 from 31 Jan), a EUR bank account holding 500 EUR, a EUR customer and supplier. */
+  /** EUR at 1.10 (1.20 from 31 Jan), a EUR cash account holding 500 EUR, a EUR customer and supplier. */
   async function world() {
     const ctx = await freshCompany();
     const { companyId } = ctx;
@@ -289,7 +198,7 @@ describe("currency guards", () => {
     await setRate(db, companyId, { currency: "EUR", date: "2026-01-01", rate: "1.10" });
     await setRate(db, companyId, { currency: "EUR", date: "2026-01-31", rate: "1.20" });
     const eur = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
-    const eurBank = await createBankAccount(db, companyId, { accountId: eur.id, currency: "EUR" });
+    await setAccountCurrency(db, companyId, eur.id, "EUR");
     const customer = await createCustomer(db, companyId, { name: "Euro GmbH", currency: "EUR" });
     const local = await createCustomer(db, companyId, { name: "Local Inc" });
     const supplier = await createSupplier(db, companyId, { name: "Lieferant AG", currency: "EUR" });
@@ -318,7 +227,7 @@ describe("currency guards", () => {
         },
         { issue: true },
       );
-    return { ...ctx, eur: eur.id, eurBank, customer, local, supplier, funding, invoice };
+    return { ...ctx, eur: eur.id, customer, local, supplier, funding, invoice };
   }
 
   it("keeps the base currency apart from the foreign ones, and used currencies in place", async () => {
@@ -469,9 +378,12 @@ describe("currency guards", () => {
     await rawFails(post, [c], /a currency the company does not use/);
   });
 
-  it("keeps revaluations immutable and their lines out of the bank reconciliation", async () => {
-    const { companyId, eurBank, eur } = await world();
+  it("keeps revaluations and their lines immutable", async () => {
+    const { companyId, eur } = await world();
     const rev = await postRevaluation(db, companyId, { date: "2026-01-31" });
+    // The foreign cash account's line names its ledger account.
+    const [named] = await pool().query("SELECT account_id FROM fx_revaluation_lines WHERE revaluation_id = ? AND kind = 'bank'", [rev.id]);
+    expect((named as Array<{ account_id: number }>).map((r) => Number(r.account_id))).toEqual([eur]);
     await rawFails("UPDATE fx_revaluations SET revaluation_date = '2026-01-30' WHERE id = ?", [rev.id], /immutable/);
     await rawFails("UPDATE fx_revaluations SET bank_entry_id = NULL WHERE id = ?", [rev.id], /immutable/);
     await rawFails("DELETE FROM fx_revaluations WHERE id = ?", [rev.id], /cannot be deleted/);
@@ -486,37 +398,5 @@ describe("currency guards", () => {
     await rawFails(insert, [companyId, 50, "2026-02-28", "posted", null, null], /at least one journal entry/);
     const other = await postedEntry();
     await rawFails(insert, [companyId, 50, "2026-02-28", "posted", other.entry.id, null], /posted entries of the same company/);
-
-    // The revaluation's bank line moves no money: it can't be cleared or matched.
-    const [found] = await pool().query(
-      "SELECT l.id FROM journal_lines l WHERE l.entry_id = ? AND l.account_id = ?",
-      [rev.bankEntry!.id, eur],
-    );
-    const revLine = (found as Array<{ id: number }>)[0].id;
-    const rec = await startReconciliation(db, companyId, eurBank.id, { statementDate: "2026-01-31", closingBalance: "500" });
-    await rawFails(
-      "INSERT INTO bank_reconciliation_lines (company_id, reconciliation_id, journal_line_id) VALUES (?, ?, ?)",
-      [companyId, rec.id, revLine],
-      /moves no money and cannot be cleared/,
-    );
-    await importStatement(db, companyId, eurBank.id, {
-      fileName: "eur.csv",
-      text: "Date,Description,Amount\n2026-01-31,Adjustment,50.00",
-      mapping: {
-        hasHeader: true,
-        dateColumn: 0,
-        dateFormat: "ymd",
-        descriptionColumn: 1,
-        referenceColumn: null,
-        amountMode: "single",
-        amountColumn: 2,
-        flipSign: false,
-        inColumn: null,
-        outColumn: null,
-        decimal: ".",
-      },
-    });
-    const [row] = await listStatementLines(db, companyId, eurBank.id);
-    await rawFails("UPDATE bank_statement_lines SET journal_line_id = ? WHERE id = ?", [revLine, row.id], /moves no money and cannot be matched/);
   });
 });

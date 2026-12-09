@@ -1,4 +1,3 @@
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { cashFlow, type CashFlowSection } from "@/lib/ledger";
@@ -47,14 +46,14 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
 
       {cf.cashAccounts.length === 0 ? (
         <Card>
-          <EmptyState title="No bank accounts yet">
+          <EmptyState title="No cash accounts yet">
             <p>
-              The cash flow statement explains the change in your cash and bank accounts.
-              {BANKING_ENABLED ? " Say which accounts those are first." : " This company has none set."}
+              The cash flow statement explains the change in your cash and bank accounts. Tick &quot;Counts as cash&quot; on
+              those accounts first.
             </p>
-            {canWrite && BANKING_ENABLED && (
-              <Link href="/banking/new" className={`${btn.secondary} mt-4`}>
-                Add bank account
+            {canWrite && (
+              <Link href="/accounts" className={`${btn.secondary} mt-4`}>
+                Chart of accounts
               </Link>
             )}
           </EmptyState>
@@ -118,7 +117,7 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
                 <tbody>
                   <tr>
                     <td className={`${td} text-red-700`} colSpan={cols}>
-                      The statement does not tie to the bank balances. This should never happen; please report it.
+                      The statement does not tie to the cash balances. This should never happen; please report it.
                     </td>
                   </tr>
                 </tbody>

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type Decimal from "decimal.js";
 import type { Executor } from "@/db";
-import { accounts, bankAccounts, type AccountType, type CashFlowCategory } from "@/db/schema";
+import { accounts, type AccountType, type CashFlowCategory } from "@/db/schema";
 import { addDays, isIsoDate } from "@/lib/dates";
 import { money, sum, toDbAmount } from "@/lib/money";
 import { LedgerError } from "./errors";
@@ -10,13 +10,13 @@ import { previousPeriod } from "./statements";
 
 // Cash flow statement, indirect method, built from posted entries only.
 //
-// "Cash" is the ledger accounts registered as bank accounts. Every entry
+// "Cash" is the ledger accounts ticked as cash (`accounts.is_cash`). Every entry
 // balances, so over any period
 //   change in cash = net profit - change in every other balance sheet account
 // (with balances taken as debits minus credits). The statement is that
 // identity laid out: net profit first, then each non-cash balance sheet
 // account's movement under its cash flow category. It therefore always ties
-// to the change in the bank balances, to the cent.
+// to the change in the cash balances, to the cent.
 //
 // Lines are classified by account, not by transaction: the profit on selling
 // a fixed asset, say, stays inside net profit. The total is still exact.
@@ -125,8 +125,7 @@ export async function cashFlow(
   if (opts.from > opts.to) throw new LedgerError("VALIDATION", "The start date must be on or before the end date.");
   const prior = opts.compare ? previousPeriod(opts.from, opts.to) : null;
 
-  const [chart, cashRows] = await Promise.all([
-    db
+  const chart = await db
       .select({
         id: accounts.id,
         code: accounts.code,
@@ -134,13 +133,12 @@ export async function cashFlow(
         type: accounts.type,
         isPostable: accounts.isPostable,
         category: accounts.cashFlowCategory,
+        isCash: accounts.isCash,
       })
       .from(accounts)
       .where(eq(accounts.companyId, companyId))
-      .orderBy(accounts.code),
-    db.select({ accountId: bankAccounts.accountId }).from(bankAccounts).where(eq(bankAccounts.companyId, companyId)),
-  ]);
-  const cash = new Set(cashRows.map((r) => r.accountId));
+      .orderBy(accounts.code);
+  const cash = new Set(chart.filter((a) => a.isCash).map((a) => a.id));
   const [current, before] = await Promise.all([
     period(db, companyId, opts.from, opts.to, cash),
     prior ? period(db, companyId, prior.from, prior.to, cash) : Promise.resolve(null),

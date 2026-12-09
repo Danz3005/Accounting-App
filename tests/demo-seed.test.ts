@@ -6,9 +6,8 @@
  */
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bankReconciliations, journalEntries, stockMoves } from "@/db/schema";
+import { journalEntries, stockMoves } from "@/db/schema";
 import { registerUser } from "@/lib/auth/users";
-import { reconciliationReport } from "@/lib/banking";
 import { enableInventory, getInventorySettings, inventoryValuation } from "@/lib/inventory";
 import { agedReceivables, receivablesCheck } from "@/lib/invoicing";
 import { cashFlow, trialBalance } from "@/lib/ledger";
@@ -75,18 +74,6 @@ describe("the demo data", () => {
       expect(await taxReport(db, companyId, { from, to }), `tax ${from}`).toMatchObject({ reconciles: true, difference: "0.0000" });
       expect(await cashFlow(db, companyId, { from, to }), `cash ${from}`).toMatchObject({ reconciles: true });
     }
-  });
-
-  it("leaves the completed bank reconciliation tied to the ledger", async () => {
-    const recs = await db
-      .select({ id: bankReconciliations.id, status: bankReconciliations.status })
-      .from(bankReconciliations)
-      .where(eq(bankReconciliations.companyId, companyId));
-    // October is finished. November is still open: its statement has a fee and interest the books don't have yet.
-    expect(recs.map((r) => r.status).sort()).toEqual(["completed", "open"]);
-    const october = recs.find((r) => r.status === "completed")!;
-    // What the later parts post on the bank account is dated in December, so October still ties.
-    expect(await reconciliationReport(db, companyId, october.id)).toMatchObject({ reconciles: true });
   });
 
   it("has supplier credit: a credit note on a bill, returned stock, credit applied and a refund", async () => {

@@ -473,8 +473,8 @@ describe("CSV", () => {
       { issue: true },
     );
     const base = { db, companyId: ctx.companyId, companyName: "Test & Co", canViewAudit: true, inventory: false };
-    // These need to be told which account, reconciliation or customer; they are checked below and in their own tests.
-    const needsParam = ["inventory-valuation", "general-ledger", "bank-statement", "bank-reconciliation", "customer-statement"];
+    // These need to be told which account or customer; they are checked below and in their own tests.
+    const needsParam = ["inventory-valuation", "general-ledger", "customer-statement"];
     for (const name of EXPORT_NAMES.filter((n) => !needsParam.includes(n))) {
       const file = await buildExport(name, { ...base, params: new URLSearchParams({ asOf: "2026-12-31" }) });
       expect(file.filename).toMatch(/^test-co-.+\.csv$/);
@@ -492,7 +492,6 @@ describe("CSV", () => {
     const cash = await buildExport("cash-flow", { ...base, params: new URLSearchParams({ from: "2026-01-01", to: "2026-12-31" }) });
     expect(cash.csv).toContain("Increase in Accounts Receivable,-100.00");
     expect(cash.csv).toContain("Net change in cash,0.00");
-    await expect(buildExport("bank-statement", { ...base, params: new URLSearchParams() })).rejects.toBeInstanceOf(ExportNotFound);
 
     await expect(buildExport("nope", { ...base, params: new URLSearchParams() })).rejects.toBeInstanceOf(ExportNotFound);
     await expect(

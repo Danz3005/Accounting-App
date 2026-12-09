@@ -211,6 +211,27 @@
       "when": 1796785467359,
       "tag": "0029_tax_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1796793141765,
+      "tag": "0030_cash_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1796793153180,
+      "tag": "0031_drop_banking",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796793177168,
+      "tag": "0032_cash_account_triggers",
+      "breakpoints": true
     }
   ]
 }

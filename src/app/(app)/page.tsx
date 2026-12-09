@@ -5,8 +5,6 @@ import { ACCOUNT_TYPES } from "@/db/schema";
 import { inventorySummary } from "@/lib/inventory";
 import { dueSchedulesCount, receivablesCheck } from "@/lib/invoicing";
 import { payablesCheck } from "@/lib/purchasing";
-import { bankRowsToReview } from "@/lib/banking";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { money, sum } from "@/lib/money";
 import { formatDate, todayIso } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
@@ -15,7 +13,7 @@ export default async function DashboardPage() {
   const { db, company, companyId, inventory, canWrite } = await ledgerContext();
   const today = todayIso();
   const year = today.slice(0, 4);
-  const [balances, yearBalances, recent, drafts, tb, stock, ar, ap, recurringDue, bankRows] = await Promise.all([
+  const [balances, yearBalances, recent, drafts, tb, stock, ar, ap, recurringDue] = await Promise.all([
     accountBalances(db, companyId),
     accountBalances(db, companyId, { from: `${year}-01-01` }),
     listEntries(db, companyId, { limit: 8 }),
@@ -25,7 +23,6 @@ export default async function DashboardPage() {
     receivablesCheck(db, companyId),
     payablesCheck(db, companyId),
     dueSchedulesCount(db, companyId, today),
-    BANKING_ENABLED ? bankRowsToReview(db, companyId) : Promise.resolve(0),
   ]);
 
   // Balance sheet types as of today; income and expenses for this year only
@@ -111,13 +108,6 @@ export default async function DashboardPage() {
           <Link href="/invoices/recurring">
             <Badge tone="amber">
               {recurringDue} recurring invoice schedule{recurringDue === 1 ? "" : "s"} due
-            </Badge>
-          </Link>
-        )}
-        {bankRows > 0 && (
-          <Link href="/banking">
-            <Badge tone="amber">
-              {bankRows} bank statement row{bankRows === 1 ? "" : "s"} to review
             </Badge>
           </Link>
         )}

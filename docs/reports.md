@@ -21,9 +21,9 @@ What each report shows, how it is calculated and what it is checked against.
   - Each customer's page shows their own aging, and each row links to that customer's statement of account ending on the report's date (see [Invoicing](invoicing.md#customer-statements)).
 - **Aged payables** works the same way for suppliers: rebuilt as of the date, net of supplier credit not yet used on that date, checked against Accounts Payable, and shown per supplier on their page.
 - **Cash flow** (Reports → Cash Flow) explains the change in cash over any date range, by the indirect method.
-  - **Cash** is every account registered under Banking → Bank Accounts.
+  - **Cash** is every account ticked *Counts as cash* on its page in the chart of accounts. New companies start with 1010 Cash and 1020 Bank Account ticked; tick a second bank account or a savings account when you add one. Only a postable asset account that is not a control account or Accounts Receivable can be cash (`accounts.is_cash`, CHECK `accounts_cash_chk` and the triggers in `drizzle/0032_cash_account_triggers.sql`).
   - **Operating:** net profit (the same figure as the P&L), then one line per operating account whose balance changed ("Increase in Accounts Receivable"). **Investing** and **Financing:** one line per account. Amounts in brackets reduce cash.
-  - Each asset, liability and equity account has a **cash flow category** (operating, investing or financing), set on the account's page. Defaults: equipment and other fixed assets are investing, loans and equity are financing, the rest operating. Accumulated Depreciation is operating, so depreciation is added back to profit.
+  - Each asset, liability and equity account has a **cash flow category** (operating, investing or financing), set on the account's page (a cash account has none in use). Defaults: equipment and other fixed assets are investing, loans and equity are financing, the rest operating. Accumulated Depreciation is operating, so depreciation is added back to profit.
   - **It always ties:** the net change equals the change in the cash and bank accounts, and the page shows the check.
   - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
   - **Compare** adds the previous period, as on the P&L.

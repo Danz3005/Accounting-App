@@ -1,5 +1,5 @@
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { MULTI_CURRENCY_ENABLED } from "@/lib/currency/enabled";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Executor } from "@/db";
@@ -51,6 +51,7 @@ export const AUDIT_ENTITY_TYPES = [
   "stock_receipt",
   "stock_adjustment",
   "stock_transfer",
+  // Banking was removed; its audit rows stay readable.
   "bank_account",
   "bank_reconciliation",
   "bank_statement_import",
@@ -153,7 +154,7 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
     case "supplier_refund":
       return `/supplier-refunds/${entityId}`;
     case "item":
-      return `/items/${entityId}`;
+      return CATALOG_ENABLED ? `/items/${entityId}` : null;
     case "location":
       return INVENTORY_ENABLED ? "/inventory/locations" : null;
     case "supplier":
@@ -164,8 +165,6 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
       return INVENTORY_ENABLED ? `/inventory/adjustments/${entityId}` : null;
     case "stock_transfer":
       return INVENTORY_ENABLED ? `/inventory/transfers/${entityId}` : null;
-    case "bank_account":
-      return BANKING_ENABLED ? `/banking/${entityId}` : null;
     case "exchange_rate":
       return MULTI_CURRENCY_ENABLED ? "/settings/currencies" : null;
     case "fx_revaluation":

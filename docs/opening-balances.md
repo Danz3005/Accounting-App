@@ -11,7 +11,7 @@ Everything is entered under **Settings → Opening balances**, in any order. Eac
 - **Date.** Date everything on the day the books start here (or the day before). The date must be in an open period, so create the fiscal year first if needed. The forms propose the date already in use, else the first day of the earliest open period.
 - **1. Account balances** (`/settings/opening-balances/accounts`): the old system's closing trial balance, typed as one debit or credit per account. It is posted as one journal entry ("Opening balances", reference `OPENING`); whatever the typed balances don't balance by goes to the opening balance account.
   - **Accounts Receivable, Accounts Payable and Inventory (while the inventory module is on) are not typed here.** They are built from the documents below, so that the customer, supplier and stock records agree with the ledger from the first day.
-  - A bank account kept in a foreign currency needs its balance in that currency too.
+  - A cash account kept in a foreign currency needs its balance in that currency too.
   - Moving in the middle of a year: type the income and expense balances for the year so far as well. Earlier years' profit goes to an equity account such as Retained Earnings.
   - **From a file:** *Fill in from a CSV file* reads the old system's trial balance: a `Code` column with the account codes used here, and `Debit` and `Credit` columns or one `Balance` column (debit balances positive). It only fills in the boxes: codes that are not in the chart of accounts are listed and left out, as are Accounts Receivable, Accounts Payable and stock. Check the result, then post as usual. To bring the old system's accounts in first, [import the chart of accounts](imports.md#the-chart-of-accounts).
   - The entry can't be edited or reversed by hand. **Void** it on the page (a reversing entry is posted) and enter the balances again. Several opening entries are allowed, for example one per part of the trial balance.
@@ -24,7 +24,6 @@ Everything is entered under **Settings → Opening balances**, in any order. Eac
 - **3. What you owe suppliers:** the same with **opening bills** (Dr the opening balance account / Cr Accounts Payable) and **supplier credit** (an opening supplier credit note). The supplier's invoice number must still be unique among that supplier's bills. *Import CSV* there takes an aged payables list in the same way.
 - **4. Stock on hand** (inventory module): [opening stock](inventory.md#opening-stock), balanced against the opening balance account.
 - **Foreign currencies.** A foreign customer's or supplier's opening document is in their currency and booked at the rate typed on the form, or the rate table's on the opening date. Use the rate the old system closed at, so Accounts Receivable and Payable come over at the same base value.
-- **Bank reconciliation.** The first reconciliation of a bank account starts from zero: tick the opening balance line on it. Cheques and deposits that had not cleared in the old system are not separate lines; if they matter, leave them out of the opening balance and enter them as their own journal entries.
 
 ## Rules
 

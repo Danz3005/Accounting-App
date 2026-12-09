@@ -8,8 +8,6 @@ import {
   hasCashFlowCategory,
   listAccounts,
 } from "@/lib/ledger";
-import { listBankAccounts } from "@/lib/banking";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
@@ -18,7 +16,7 @@ import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHea
 import { EditAccountForm } from "./edit-account-form";
 
 export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
-  const { db, companyId, canWrite } = await ledgerContext();
+  const { db, company, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const sp = await searchParams;
   const from = typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : undefined;
@@ -26,11 +24,12 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
 
   const account = await orNotFound(getAccount(db, companyId, id));
   const gl = account.isPostable ? await generalLedger(db, companyId, id, { from, to }) : null;
-  const bankAccount = (await listBankAccounts(db, companyId)).find((b) => b.accountId === account.id) ?? null;
-  // Bank accounts are the cash itself; header accounts carry no balances.
+  // Cash accounts are the cash itself; header accounts carry no balances.
   const cashFlowCategory =
-    account.isPostable && !bankAccount && hasCashFlowCategory(account.type) ? account.cashFlowCategory : null;
-  const cashFlowNote = bankAccount ? "Cash" : cashFlowCategory ? `${CASH_FLOW_LABELS[cashFlowCategory]} cash flow` : null;
+    account.isPostable && !account.isCash && hasCashFlowCategory(account.type) ? account.cashFlowCategory : null;
+  const cashFlowNote = account.isCash ? "Cash" : cashFlowCategory ? `${CASH_FLOW_LABELS[cashFlowCategory]} cash flow` : null;
+  const canBeCash =
+    account.type === "asset" && account.isPostable && !account.isControl && account.id !== company.receivableAccountId;
   const childAccounts = account.isPostable
     ? []
     : (await listAccounts(db, companyId)).filter((a) => a.parentId === account.id);
@@ -59,11 +58,6 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                   ...(to ? { to } : {}),
                 })}`}
               />
-            )}
-            {bankAccount && BANKING_ENABLED && (
-              <Link href={`/banking/${bankAccount.id}`} className={btn.secondary}>
-                Bank account
-              </Link>
             )}
             {!canWrite ? null : account.isActive ? (
               <ActionButton
@@ -211,6 +205,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             name={account.name}
             description={account.description ?? ""}
             cashFlowCategory={cashFlowCategory}
+            isCash={canBeCash ? account.isCash : null}
           />
         </ViewOnly>
       </Card>

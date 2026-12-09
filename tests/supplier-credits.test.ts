@@ -5,9 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { getPool } from "@/db";
-import { createBankAccount } from "@/lib/banking";
 import { createItem, getItem } from "@/lib/catalog/items";
-import { addCurrency, postRevaluation, previewRevaluation, setRate } from "@/lib/currency";
+import { addCurrency, postRevaluation, previewRevaluation, setAccountCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import {
   createLocation,
@@ -561,7 +560,7 @@ describe("supplier credit in a foreign currency", () => {
   it("keeps an overpayment as credit at the payment's rate and takes a refund at the refund's rate", async () => {
     const { companyId, supplier, cash, payable, fxGain, bill, net, lines, checks } = await fxSetup();
     const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
-    await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+    await setAccountCurrency(db, companyId, eurLedger.id, "EUR");
     const b = await bill("100", "2026-01-15"); // 110.00
     // 150 EUR for 180 USD (1.20): 100 settles the bill's 110 for 120 (a loss of 10), 50 is credit worth 60.
     const p = await recordSupplierPayment(db, companyId, {

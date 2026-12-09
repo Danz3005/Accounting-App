@@ -29,7 +29,6 @@ src/lib/                the business logic ("service layer"): all rules live her
   ledger/                 accounts, periods, journal entries, statements, cash flow, audit log, runTx
   invoicing/              customers, invoices, payments, credit notes, credit, recurring, PDF, email, aging
   purchasing/             suppliers, bills, supplier payments, aging
-  banking/                bank accounts, statement import, matching, quick entry, reconciliation
   currency/               currencies, rate table, conversion, settlement (realised differences), revaluation
   inventory/              optional module: locations, receipts, adjustments, transfers, costing, reports
   catalog/                products & services
@@ -108,7 +107,7 @@ The complete list, area by area, is in [`CLAUDE.md`](CLAUDE.md). It is written f
 
 ```bash
 npm test                          # everything
-npx vitest run tests/banking.test.ts   # one file
+npx vitest run tests/assets.test.ts    # one file
 npm run test:watch                # re-run on save
 ```
 

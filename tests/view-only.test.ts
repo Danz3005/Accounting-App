@@ -19,7 +19,7 @@ function routes(dir = APP, prefix = ""): string[] {
 const source = (route: string) => readFileSync(path.join(APP, route, "page.tsx"), "utf8");
 
 /** Folders whose page only enters or changes something. */
-const WRITE_SEGMENTS = ["new", "edit", "import", "apply-credit", "spend", "receive", "count"];
+const WRITE_SEGMENTS = ["new", "edit", "import", "apply-credit", "count"];
 /** The same, for pages not named that way. */
 const WRITE_ROUTES = ["settings/opening-balances/accounts"];
 /** Not part of a company's books: first-run setup, the no-company page and the message itself. */
@@ -33,7 +33,7 @@ const WRITE_LINK = new RegExp(`href=\\{?[\`"][^\`"]*/(${[...WRITE_SEGMENTS, ...W
 const ACTION = /<(?!PrintButton\b)([A-Z]\w*(Form|Forms|Actions|Button)|StatementTable|Workspace)\b|@\/app\/actions\//;
 /** The page looked at the role: `canWrite` from the context, or a narrower `can(role, ...)`. */
 const ROLE_CHECK = /\bcanWrite\b|\bcan\(role\b/;
-const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|bankingWriteContext|multiCurrencyWriteContext)\(/;
+const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|multiCurrencyWriteContext|catalogWriteContext)\(/;
 
 describe("view-only access", () => {
   const all = routes().filter((r) => !EXEMPT.includes(r));
@@ -46,7 +46,7 @@ describe("view-only access", () => {
 
   it("sends viewers away from every page that only enters or changes something", () => {
     const open = all.filter(isWriteRoute).filter((r) => !WRITE_CONTEXT.test(source(r)));
-    expect(open, "these pages must use writeContext(), inventoryWriteContext(), bankingWriteContext() or multiCurrencyWriteContext()").toEqual([]);
+    expect(open, "these pages must use writeContext(), inventoryWriteContext(), multiCurrencyWriteContext() or catalogWriteContext()").toEqual([]);
   });
 
   it("keeps the view-only redirect off pages that are for reading", () => {
@@ -64,15 +64,7 @@ describe("view-only access", () => {
     expect(unchecked, "these pages show a write link, form or action without looking at canWrite").toEqual([]);
   });
 
-  // Banking is behind one switch (src/lib/banking/enabled.ts): its pages answer 404 through their context.
-  it("keeps every banking page behind the banking switch", () => {
-    const banking = all.filter((r) => r === "banking" || r.startsWith("banking/"));
-    expect(banking.length).toBeGreaterThan(5);
-    const open = banking.filter((r) => !/\b(bankingContext|bankingWriteContext)\(/.test(source(r)));
-    expect(open, "these pages must use bankingContext() or bankingWriteContext()").toEqual([]);
-  });
-
-  // So is inventory (src/lib/inventory/enabled.ts): `inventoryContext()` answers 404 while it is off.
+  // Inventory is behind one switch (src/lib/inventory/enabled.ts): `inventoryContext()` answers 404 while it is off.
   it("keeps every inventory page behind the inventory switch", () => {
     const inventory = all.filter(
       (r) => r === "inventory" || r.startsWith("inventory/") || r === "reports/inventory-valuation",
@@ -90,5 +82,13 @@ describe("view-only access", () => {
     expect(currency.length).toBe(4);
     const open = currency.filter((r) => !/\b(multiCurrencyContext|multiCurrencyWriteContext)\(/.test(source(r)));
     expect(open, "these pages must use multiCurrencyContext() or multiCurrencyWriteContext()").toEqual([]);
+  });
+
+  // And the product & service catalog (src/lib/catalog/enabled.ts).
+  it("keeps every product & service page behind the catalog switch", () => {
+    const catalog = all.filter((r) => r === "items" || r.startsWith("items/"));
+    expect(catalog.length).toBe(4);
+    const open = catalog.filter((r) => !/\b(catalogContext|catalogWriteContext)\(/.test(source(r)));
+    expect(open, "these pages must use catalogContext() or catalogWriteContext()").toEqual([]);
   });
 });

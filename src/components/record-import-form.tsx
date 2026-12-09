@@ -2,8 +2,8 @@
 
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { checkRecordImportAction, importRecordsAction } from "@/app/actions/imports";
-import { decodeStatementFile } from "@/lib/banking/formats";
-import { DATE_FORMAT_LABELS, DATE_FORMATS, type DateFormat } from "@/lib/banking/mapping";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
+import { DATE_FORMAT_LABELS, DATE_FORMATS, decodeTextFile, type DateFormat } from "@/lib/imports/values";
 import { parseCsv, toCsv } from "@/lib/csv";
 import {
   groupImportRows,
@@ -93,7 +93,11 @@ export function RecordImportForm({
   const [checking, startCheck] = useTransition();
 
   const names = IMPORT_LABELS[kind];
-  const fields = useMemo(() => importFields(kind, has), [kind, has]);
+  // An invoice file names no items while the product & service catalog is switched off (the server drops the column too).
+  const fields = useMemo(
+    () => importFields(kind, has).filter((f) => CATALOG_ENABLED || kind !== "invoices" || f.key !== "item"),
+    [kind, has],
+  );
   const cells = useMemo(() => (file ? parseCsv(file.text) : []), [file]);
   const width = useMemo(() => cells.slice(0, 50).reduce((n, r) => Math.max(n, r.length), 0), [cells]);
   const mapped = useMemo(() => (mapping ? mapImportRows(fields, cells, mapping) : null), [fields, cells, mapping]);
@@ -113,7 +117,7 @@ export function RecordImportForm({
     setMapping(null);
     if (!f) return;
     if (f.size > MAX_IMPORT_BYTES) return setFileError("The file is larger than 1 MB. Split it into smaller files.");
-    const text = decodeStatementFile(await f.arrayBuffer());
+    const text = decodeTextFile(await f.arrayBuffer());
     const rows = parseCsv(text);
     if (rows.length === 0) return setFileError("The file is empty.");
     if (rows.length > MAX_IMPORT_ROWS + 1) {

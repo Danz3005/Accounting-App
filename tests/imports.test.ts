@@ -1,17 +1,9 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { auditLog, companies, journalEntries } from "@/db/schema";
-import { createBankAccount, importStatement, listBankAccounts, listStatementLines, previewImport } from "@/lib/banking";
-import {
-  decodeStatementFile,
-  detectStatementFormat,
-  guessQifOptions,
-  parseOfx,
-  parseQif,
-  parseQifDate,
-} from "@/lib/banking/formats";
+import { decodeTextFile } from "@/lib/imports/values";
 import { createItem, listItems } from "@/lib/catalog/items";
-import { addCurrency, setRate } from "@/lib/currency";
+import { addCurrency, setAccountCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import {
   groupImportRows,
@@ -44,272 +36,10 @@ async function expectLedgerError(p: Promise<unknown>, code: LedgerError["code"])
   return err as LedgerError;
 }
 
-// An OFX 1.x file as banks write it: SGML, values without closing tags.
-const OFX_SGML = `OFXHEADER:100
-DATA:OFXSGML
-VERSION:102
-ENCODING:USASCII
-CHARSET:1252
-
-<OFX>
-<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>20260201120000<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>
-<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS>
-<STMTRS>
-<CURDEF>USD
-<BANKACCTFROM><BANKID>123456789<ACCTID>000111222333<ACCTTYPE>CHECKING</BANKACCTFROM>
-<BANKTRANLIST>
-<DTSTART>20260101<DTEND>20260131
-<STMTTRN>
-<TRNTYPE>CREDIT
-<DTPOSTED>20260105120000[-5:EST]
-<TRNAMT>1000.00
-<FITID>2026010501
-<NAME>OWNER INVESTMENT
-<MEMO>Transfer &amp; deposit
-</STMTTRN>
-<STMTTRN>
-<TRNTYPE>CHECK
-<DTPOSTED>20260110
-<TRNAMT>-200.00
-<FITID>2026011001
-<CHECKNUM>1042
-<NAME>ACME PROPERTIES
-</STMTTRN>
-<STMTTRN>
-<TRNTYPE>DEBIT
-<DTPOSTED>20260112
-<TRNAMT>-4.50
-<FITID>2026011201
-<NAME>COFFEE
-<MEMO>COFFEE
-</STMTTRN>
-<STMTTRN>
-<TRNTYPE>DEBIT
-<DTPOSTED>20260112
-<TRNAMT>-4.50
-<FITID>2026011202
-<NAME>COFFEE
-<MEMO>COFFEE
-</STMTTRN>
-<STMTTRN>
-<TRNTYPE>OTHER
-<DTPOSTED>20260131
-<TRNAMT>0.00
-<FITID>2026013101
-<NAME>STATEMENT NOTE
-</STMTTRN>
-</BANKTRANLIST>
-<LEDGERBAL><BALAMT>791.00<DTASOF>20260131</LEDGERBAL>
-</STMTRS>
-</STMTTRNRS></BANKMSGSRSV1>
-</OFX>
-`;
-
-// OFX 2.x: XML, a credit card statement, a decimal comma, CDATA.
-const OFX_XML = `<?xml version="1.0" encoding="UTF-8"?>
-<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
-<OFX>
-  <CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS>
-    <CURDEF>EUR</CURDEF>
-    <CCACCTFROM><ACCTID>4111 1111 1111 9876</ACCTID></CCACCTFROM>
-    <BANKTRANLIST>
-      <DTSTART>20260201</DTSTART><DTEND>20260228</DTEND>
-      <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260203</DTPOSTED><TRNAMT>-12,30</TRNAMT><FITID>a1</FITID><NAME><![CDATA[Café <Zürich>]]></NAME></STMTTRN>
-      <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20260215</DTPOSTED><TRNAMT>+50</TRNAMT><FITID>a2</FITID><MEMO>Refund</MEMO><REFNUM>R-77</REFNUM></STMTTRN>
-    </BANKTRANLIST>
-  </CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>
-</OFX>`;
-
-const QIF = `!Type:Bank
-D01/05/2026
-T1,000.00
-POwner investment
-^
-D1/10'26
-T-200.00
-N1042
-PAcme Properties
-MJanuary rent
-SRent
-$-200.00
-^
-D01/12/2026
-T0.00
-POpening note
-^
-`;
-
-describe("statement file formats", () => {
-  it("tells OFX, QIF and CSV apart from the file itself", () => {
-    expect(detectStatementFormat(OFX_SGML)).toBe("ofx");
-    expect(detectStatementFormat(OFX_XML)).toBe("ofx");
-    expect(detectStatementFormat(QIF)).toBe("qif");
-    expect(detectStatementFormat("﻿!Account\nNChecking\n^\n!Type:Bank\n")).toBe("qif");
-    expect(detectStatementFormat("Date,Description,Amount\n2026-01-05,Rent,-200\n")).toBe("csv");
-    // A CSV cell that mentions a format is still CSV.
-    expect(detectStatementFormat("Date,Description,Amount\n2026-01-05,!Type:Bank,-200\n")).toBe("csv");
-  });
-
-  it("reads an OFX 1.x (SGML) bank statement", () => {
-    const s = parseOfx(OFX_SGML);
-    expect(s.fileError).toBeNull();
-    expect(s.errors).toEqual([]);
-    expect(s.blank).toBe(1);
-    expect(s.rows).toEqual([
-      { row: 1, date: "2026-01-05", description: "OWNER INVESTMENT · Transfer & deposit", reference: null, amount: "1000.0000" },
-      { row: 2, date: "2026-01-10", description: "ACME PROPERTIES", reference: "1042", amount: "-200.0000" },
-      // Name and memo that say the same are written once.
-      { row: 3, date: "2026-01-12", description: "COFFEE", reference: null, amount: "-4.5000" },
-      { row: 4, date: "2026-01-12", description: "COFFEE", reference: null, amount: "-4.5000" },
-    ]);
-    expect(s.info).toMatchObject({
-      account: "000111222333",
-      currency: "USD",
-      from: "2026-01-01",
-      to: "2026-01-31",
-      closingBalance: "791.0000",
-      closingDate: "2026-01-31",
-    });
-  });
-
-  it("reads an OFX 2.x (XML) credit card statement", () => {
-    const s = parseOfx(OFX_XML);
-    expect(s.rows).toEqual([
-      { row: 1, date: "2026-02-03", description: "Café <Zürich>", reference: null, amount: "-12.3000" },
-      { row: 2, date: "2026-02-15", description: "Refund", reference: "R-77", amount: "50.0000" },
-    ]);
-    expect(s.info.currency).toBe("EUR");
-    expect(s.info.account).toBe("4111 1111 1111 9876");
-  });
-
-  it("reports OFX rows it can't read, and refuses a file with two accounts", () => {
-    const broken = OFX_SGML.replace("<TRNAMT>1000.00", "<TRNAMT>1,000.00.5").replace("<DTPOSTED>20260110", "<DTPOSTED>20261340");
-    expect(parseOfx(broken).errors).toEqual([
-      { row: 1, message: "The amount is not a number." },
-      { row: 2, message: 'The date "20261340" is not a date.' },
-    ]);
-    const second = OFX_SGML.slice(OFX_SGML.indexOf("<STMTRS>"), OFX_SGML.indexOf("</STMTRS>") + 9).replace("000111222333", "999");
-    const two = OFX_SGML.replace("</STMTTRNRS>", `<STMTTRNRS>${second}</STMTTRNRS></STMTTRNRS>`);
-    expect(parseOfx(two).fileError).toMatch(/more than one account/);
-    expect(parseOfx("Date,Amount\n").fileError).toBe("This is not an OFX file.");
-  });
-
-  it("reads QIF dates in every style Quicken writes", () => {
-    expect(parseQifDate("01/31/2026", "mdy")).toBe("2026-01-31");
-    expect(parseQifDate("31/01/2026", "dmy")).toBe("2026-01-31");
-    expect(parseQifDate("31.01.26", "dmy")).toBe("2026-01-31");
-    expect(parseQifDate("1/31'26", "mdy")).toBe("2026-01-31");
-    expect(parseQifDate("1/31' 6", "mdy")).toBe("2006-01-31");
-    // Two-digit years without the apostrophe are 19xx from 70 on.
-    expect(parseQifDate("1/31/98", "mdy")).toBe("1998-01-31");
-    expect(parseQifDate("2026-01-31", "ymd")).toBe("2026-01-31");
-    expect(parseQifDate("31/01/2026", "mdy")).toBeNull();
-    expect(parseQifDate("2026-01-31", "dmy")).toBeNull();
-    expect(parseQifDate("02/30/2026", "mdy")).toBeNull();
-  });
-
-  it("reads a QIF bank statement", () => {
-    const guess = guessQifOptions(QIF);
-    // Every date has a day of 12 or less: both orders fit, the user decides.
-    expect(guess).toEqual({ options: { dateFormat: "mdy", decimal: "." }, ambiguous: true });
-    const s = parseQif(QIF, guess.options);
-    expect(s.errors).toEqual([]);
-    expect(s.blank).toBe(1);
-    expect(s.rows).toEqual([
-      { row: 2, date: "2026-01-05", description: "Owner investment", reference: null, amount: "1000.0000" },
-      { row: 6, date: "2026-01-10", description: "Acme Properties · January rent", reference: "1042", amount: "-200.0000" },
-    ]);
-    expect(parseQif(QIF, { dateFormat: "dmy", decimal: "." }).rows.map((r) => r.date)).toEqual(["2026-05-01", "2026-10-01"]);
-  });
-
-  it("guesses the QIF style, leaves out what is not a statement and refuses two accounts", () => {
-    const european = "!Type:CCard\nD31.01.2026\nT-1.234,56\nPHotel\n^\n!Type:Invst\nD31.01.2026\nT500,00\nNBuy\n^\n!Type:Cat\nNRent\nE\n^\n";
-    const guess = guessQifOptions(european);
-    expect(guess).toEqual({ options: { dateFormat: "dmy", decimal: "," }, ambiguous: false });
-    const s = parseQif(european, guess.options);
-    expect(s.rows).toEqual([{ row: 2, date: "2026-01-31", description: "Hotel", reference: null, amount: "-1234.5600" }]);
-    expect(s.info.notes).toEqual(["Investment transactions in the file are left out."]);
-
-    expect(parseQif("!Type:Bank\nD13/13/2026\nT5\n^\nDxx\nTabc\n^\n", { dateFormat: "mdy", decimal: "." }).errors).toEqual([
-      { row: 2, message: 'The date "13/13/2026" doesn\'t fit the date format.' },
-      { row: 5, message: "The amount is not a number." },
-    ]);
-
-    const account = (name: string) => `!Account\nN${name}\nTBank\n^\n!Type:Bank\nD01/05/2026\nT10.00\n^\n`;
-    expect(parseQif(account("Checking"), { dateFormat: "mdy", decimal: "." }).rows).toHaveLength(1);
-    expect(parseQif(account("Checking") + account("Savings"), { dateFormat: "mdy", decimal: "." }).fileError).toMatch(
-      /more than one account/,
-    );
-  });
-
+describe("uploaded files", () => {
   it("decodes Windows-1252 files that are not UTF-8", () => {
-    expect(decodeStatementFile(new TextEncoder().encode("Café"))).toBe("Café");
-    expect(decodeStatementFile(new Uint8Array([0x43, 0x61, 0x66, 0xe9]))).toBe("Café");
-  });
-});
-
-describe("importing OFX and QIF statements", () => {
-  async function setup() {
-    const ctx = await freshCompany();
-    const bank = (await listBankAccounts(db, ctx.companyId)).find((b) => b.accountId === ctx.cash)!;
-    const rows = () => listStatementLines(db, ctx.companyId, bank.id, { filter: "all" });
-    return { ...ctx, bank, rows };
-  }
-
-  it("imports an OFX file without a mapping and skips it the second time", async () => {
-    const { companyId, bank, rows } = await setup();
-    const preview = await previewImport(db, companyId, bank.id, { text: OFX_SGML, mapping: null });
-    expect(preview).toMatchObject({ format: "ofx", newCount: 4, duplicateCount: 0, blankCount: 1 });
-
-    const first = await importStatement(db, companyId, bank.id, { fileName: "january.ofx", text: OFX_SGML, mapping: null });
-    expect(first).toMatchObject({ imported: 4, skipped: 0 });
-    const lines = await rows();
-    expect(lines.map((l) => l.amount).sort()).toEqual(["-200.0000", "-4.5000", "-4.5000", "1000.0000"]);
-    expect(lines.find((l) => l.reference === "1042")?.description).toBe("ACME PROPERTIES");
-    // The CSV mapping of the account is left alone.
-    expect((await listBankAccounts(db, companyId)).find((b) => b.id === bank.id)?.csvMapping ?? null).toBeNull();
-
-    // The same file again adds nothing, the two identical coffees included.
-    expect(await importStatement(db, companyId, bank.id, { fileName: "january.ofx", text: OFX_SGML, mapping: null })).toMatchObject({
-      importId: null,
-      imported: 0,
-      skipped: 4,
-    });
-    expect(await rows()).toHaveLength(4);
-  });
-
-  it("refuses an OFX file in another currency, or one with a row it can't read", async () => {
-    const { companyId, bank, rows } = await setup();
-    const err = await expectLedgerError(
-      importStatement(db, companyId, bank.id, { fileName: "card.ofx", text: OFX_XML, mapping: null }),
-      "VALIDATION",
-    );
-    expect(err.message).toBe("The file is in EUR, but this bank account is in USD. Choose the EUR account.");
-    await expectLedgerError(previewImport(db, companyId, bank.id, { text: OFX_XML, mapping: null }), "VALIDATION");
-
-    const broken = OFX_SGML.replace("<TRNAMT>-200.00", "<TRNAMT>two hundred");
-    const bad = await expectLedgerError(
-      importStatement(db, companyId, bank.id, { fileName: "january.ofx", text: broken, mapping: null }),
-      "VALIDATION",
-    );
-    expect(bad.message).toBe("Nothing was imported. Row 2: The amount is not a number.");
-    expect(await rows()).toHaveLength(0);
-  });
-
-  it("imports a QIF file once told how its dates are written", async () => {
-    const { companyId, bank, rows } = await setup();
-    // QIF doesn't describe itself: the date and number style is required.
-    await expectLedgerError(importStatement(db, companyId, bank.id, { fileName: "january.qif", text: QIF, mapping: null }), "VALIDATION");
-    const done = await importStatement(db, companyId, bank.id, {
-      fileName: "january.qif",
-      text: QIF,
-      mapping: { dateFormat: "mdy", decimal: "." },
-    });
-    expect(done).toMatchObject({ imported: 2, skipped: 0 });
-    expect((await rows()).map((l) => [l.date, l.amount]).sort()).toEqual([
-      ["2026-01-05", "1000.0000"],
-      ["2026-01-10", "-200.0000"],
-    ]);
+    expect(decodeTextFile(new TextEncoder().encode("Café"))).toBe("Café");
+    expect(decodeTextFile(new Uint8Array([0x43, 0x61, 0x66, 0xe9]))).toBe("Café");
   });
 });
 
@@ -652,7 +382,7 @@ describe("importing the chart of accounts", () => {
     expect(lines).toContain("6000,Marketing,Expense,,no,,,yes");
 
     // As the browser hands it over: decoded, without the byte order mark.
-    const exported = decodeStatementFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+    const exported = decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
     const to = await freshCompany();
     const mapping = mappingFor(exported);
     const starter = (await chart(to.companyId)).size;
@@ -962,7 +692,7 @@ describe("importing documents from CSV", () => {
       { post: true },
     );
     const file = await buildExport("journal", { db, companyId: from.companyId, companyName: "Test Co", canViewAudit: false, inventory: false, params: new URLSearchParams() });
-    const exported = decodeStatementFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+    const exported = decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
     const to = await freshCompany();
     expect(mappingFor("journal", exported).columns).toMatchObject({ number: 0, date: 1, description: 3, accountCode: 6, debit: 8, credit: 9, memo: 10 });
     expect(await run(to.companyId, "journal", exported)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
@@ -1048,7 +778,7 @@ describe("importing documents from CSV", () => {
     await addCurrency(db, companyId, "EUR");
     await setRate(db, companyId, { currency: "EUR", date: "2026-01-01", rate: "1.10" });
     const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
-    await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+    await setAccountCurrency(db, companyId, eurLedger.id, "EUR");
     await createCustomer(db, companyId, { name: "Euro GmbH", currency: "EUR" });
     await createItem(db, companyId, { sku: "CONS", name: "Consulting", salePrice: "90", revenueAccountId: revenue });
     const fx = { multiCurrency: true, inventory: false };
