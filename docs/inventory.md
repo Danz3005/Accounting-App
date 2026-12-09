@@ -6,6 +6,13 @@ This page explains how the module works, for users and for developers. The short
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
+> **Switched off for now.** `INVENTORY_ENABLED` in `src/lib/inventory/enabled.ts` is `false`, so the app offers none of this: no company can turn the module on (the tick at setup and the card under Settings → Features are gone), every page under `/inventory` and the valuation report answer 404, the stock actions are refused and the inventory exports answer 404. Set it to `true` to bring everything back; nothing else needs to change. The tables, the triggers, `src/lib/inventory` and its tests are untouched, so what follows still describes how it works.
+>
+> While it is off:
+> - the Products & Services catalog stays for every company, without the stock fields;
+> - a company that had the module on keeps its stock, its Inventory account (still a control account) and every posted document, but has no screen for them. Nothing is migrated or deleted;
+> - invoices, credit notes, bills and supplier credit notes work as they do for a company without the module: no ship-from location, no stock lines, no returns to or from stock.
+
 - [In short](#in-short)
 - [The model](#the-model)
 - [Turning it on and off](#turning-it-on-and-off)

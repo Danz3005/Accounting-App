@@ -1,4 +1,5 @@
 import type { Executor } from "@/db";
+import { assetSchedule, listAssets } from "@/lib/assets";
 import { listCustomers } from "@/lib/invoicing/customers";
 import { listItems } from "@/lib/catalog/items";
 import { getBankAccount } from "@/lib/banking/accounts";
@@ -25,7 +26,9 @@ import {
   listAccounts,
   listJournalLines,
   profitAndLoss,
+  profitAndLossByMonth,
   trialBalance,
+  type MonthlySection,
   type StatementSection,
 } from "@/lib/ledger";
 import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
@@ -113,6 +116,14 @@ function sectionRows(section: StatementSection, withCompare: boolean): CsvValue[
   return rows;
 }
 
+function monthlySectionRows(section: MonthlySection): CsvValue[][] {
+  const figures = (r: { months: string[]; total: string }) => [...r.months.map((m) => csvMoney(m)), csvMoney(r.total)];
+  return [
+    ...section.groups.flatMap((g) => g.lines.map((l) => [section.title, g.name ?? "", l.code, l.name, ...figures(l)])),
+    [section.title, "", "", `Total ${section.title.toLowerCase()}`, ...figures(section)],
+  ];
+}
+
 type Exporter = (ctx: ExportContext) => Promise<{ name: string; headers: string[]; rows: CsvValue[][] }>;
 
 const EXPORTS: Record<string, Exporter> = {
@@ -158,6 +169,30 @@ const EXPORTS: Record<string, Exporter> = {
         ...sectionRows(pl.income, compare),
         ...(pl.grossProfit ? [...sectionRows(pl.costOfSales, compare), result("Gross profit", pl.grossProfit)] : []),
         ...sectionRows(pl.expenses, compare),
+        result("Net profit", pl.netProfit),
+      ],
+    };
+  },
+
+  "profit-and-loss-monthly": async ({ db, companyId, params }) => {
+    const typed = Number(params.get("year"));
+    const year = Number.isInteger(typed) && typed >= 1900 && typed <= 9999 ? typed : Number(todayIso().slice(0, 4));
+    const pl = await profitAndLossByMonth(db, companyId, { year });
+    const result = (label: string, r: { months: string[]; total: string }): CsvValue[] => [
+      "",
+      "",
+      "",
+      label,
+      ...r.months.map((m) => csvMoney(m)),
+      csvMoney(r.total),
+    ];
+    return {
+      name: `profit-and-loss-by-month-${year}`,
+      headers: ["Section", "Group", "Code", "Account", ...pl.months.map((m) => m.from.slice(0, 7)), "Total"],
+      rows: [
+        ...monthlySectionRows(pl.income),
+        ...(pl.grossProfit ? [...monthlySectionRows(pl.costOfSales), result("Gross profit", pl.grossProfit)] : []),
+        ...monthlySectionRows(pl.expenses),
         result("Net profit", pl.netProfit),
       ],
     };
@@ -222,6 +257,56 @@ const EXPORTS: Record<string, Exporter> = {
   },
 
   // The reconciliation report of one statement: ?reconciliation=<id>.
+  "fixed-assets": async ({ db, companyId, params }) => {
+    const typed = Number(params.get("year"));
+    const year = Number.isInteger(typed) && typed >= 1900 && typed <= 9999 ? typed : Number(todayIso().slice(0, 4));
+    const schedule = await assetSchedule(db, companyId, { year });
+    const figures = (r: { opening: string; additions: string; depreciation: string; disposals: string; closing: string }) => [
+      csvMoney(r.opening),
+      csvMoney(r.additions),
+      csvMoney(r.depreciation),
+      csvMoney(r.disposals),
+      csvMoney(r.closing),
+    ];
+    return {
+      name: `fixed-asset-schedule-${year}`,
+      headers: ["Class", "Rate %", "Opening net book value", "Additions", "Depreciation", "Disposals", "Closing net book value"],
+      rows: [
+        ...schedule.rows.map((r) => [r.className, formatTaxRate(r.rate).slice(0, -1), ...figures(r)]),
+        ["Total", "", ...figures(schedule.totals)],
+      ],
+    };
+  },
+
+  assets: async ({ db, companyId }) => {
+    const assets = await listAssets(db, companyId);
+    return {
+      name: "fixed-assets",
+      headers: [
+        "Asset",
+        "Reference",
+        "Class",
+        "Rate %",
+        "Bought",
+        "Cost",
+        "Accumulated depreciation",
+        "Net book value",
+        "Disposed",
+      ],
+      rows: assets.map((a) => [
+        a.name,
+        a.reference ?? "",
+        a.className,
+        formatTaxRate(a.rate).slice(0, -1),
+        a.acquiredDate,
+        csvMoney(a.cost),
+        csvMoney(a.accumulated),
+        csvMoney(a.netBookValue),
+        a.disposedDate ?? "",
+      ]),
+    };
+  },
+
   "bank-reconciliation": async ({ db, companyId, params }) => {
     const id = Number(params.get("reconciliation"));
     if (!Number.isSafeInteger(id) || id <= 0) throw new ExportNotFound();

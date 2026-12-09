@@ -10,6 +10,7 @@ import { deleteBillDraftAction, postBillAction, voidBillAction } from "@/app/act
 import { ActionButton } from "@/components/action-form";
 import { Amount, Badge, BillStatusBadge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 import { VoidForm } from "@/components/void-form";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 
 function plain(stored: string, minDecimals = 0) {
   const d = money(stored);
@@ -118,9 +119,13 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
       {bill.receipt && (
         <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
           Created by posting stock receipt{" "}
-          <Link href={`/inventory/receipts/${bill.receipt.id}`} className="font-medium underline">
-            {bill.receipt.label}
-          </Link>{" "}
+          {INVENTORY_ENABLED ? (
+            <Link href={`/inventory/receipts/${bill.receipt.id}`} className="font-medium underline">
+              {bill.receipt.label}
+            </Link>
+          ) : (
+            <span className="font-medium">{bill.receipt.label}</span>
+          )}{" "}
           on account. It shares the receipt&apos;s journal entry, and is voided by voiding the receipt.
         </div>
       )}
@@ -385,9 +390,13 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
           {bill.receipt ? (
             <p className="mt-1 text-sm text-slate-500">
               This bill belongs to stock receipt{" "}
-              <Link href={`/inventory/receipts/${bill.receipt.id}`} className="underline">
-                {bill.receipt.label}
-              </Link>
+              {INVENTORY_ENABLED ? (
+                <Link href={`/inventory/receipts/${bill.receipt.id}`} className="underline">
+                  {bill.receipt.label}
+                </Link>
+              ) : (
+                bill.receipt.label
+              )}
               . Void the receipt to cancel both
               {hasPaid || linkedPosted.length > 0 ? ", after voiding the payments and credit notes on this bill" : ""}.
             </p>

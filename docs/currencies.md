@@ -6,6 +6,10 @@ Foreign-currency customers, suppliers and bank accounts, exchange gains and loss
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
+> **Switched off for now.** `MULTI_CURRENCY_ENABLED` in `src/lib/currency/enabled.ts` is `false`, so the app is single-currency: Settings → Currencies and Revaluation answer 404 and are out of the menus, the currency actions are refused, and no form offers a currency (customers, suppliers and their documents are all in the base currency). Set it to `true` to bring everything back; nothing else needs to change. The tables, the triggers, `src/lib/currency` and its tests are untouched, so what follows still describes how it works.
+>
+> While it is off, a company that already has foreign customers, suppliers or documents keeps them, and the library still books them correctly, but it can't add rates or revalue. Nothing is migrated or deleted.
+
 A company keeps its books in one **base currency**. It can also invoice, be billed and hold bank accounts in other currencies. Nothing changes for a company that never adds one.
 
 - **The ledger stays in the base currency.** Debits and credits are always base amounts, so the trial balance, P&L, balance sheet and cash flow work as before. A foreign document keeps its own amounts, the **rate it was booked at** and its **base value**; changing the rate table later never changes a posted document.

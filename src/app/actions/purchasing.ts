@@ -19,6 +19,7 @@ import {
 } from "@/lib/purchasing";
 import { matchToStatementRow } from "@/lib/banking";
 import { BANKING_ENABLED } from "@/lib/banking/enabled";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -64,7 +65,7 @@ export async function createSupplierAction(_: ActionState, form: FormData): Prom
   revalidateBooks();
   const returnTo = text(form, "returnTo");
   redirect(
-    returnTo === "receipt"
+    returnTo === "receipt" && INVENTORY_ENABLED
       ? `/inventory/receipts/new?supplier=${supplierId}`
       : returnTo === "bill"
         ? `/bills/new?supplier=${supplierId}`

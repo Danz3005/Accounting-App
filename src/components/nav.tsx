@@ -47,6 +47,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     links: [
       { href: "/journal", label: "Journal" },
       { href: "/accounts", label: "Chart of Accounts" },
+      { href: "/assets", label: "Fixed Assets" },
       { href: "/periods", label: "Fiscal Periods" },
       { href: "/revaluation", label: "Revaluation", multiCurrency: true },
     ],
@@ -55,11 +56,14 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     title: "Reports",
     links: [
       { href: "/reports/profit-and-loss", label: "Profit & Loss" },
+      { href: "/reports/profit-and-loss-monthly", label: "Profit & Loss by Month" },
       { href: "/reports/balance-sheet", label: "Balance Sheet" },
       { href: "/reports/cash-flow", label: "Cash Flow" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
       { href: "/reports/aged-payables", label: "Aged Payables" },
+      { href: "/reports/fixed-assets", label: "Fixed Asset Schedule" },
       { href: "/reports/tax", label: "Tax Report" },
+      { href: "/reports/tax-zakat", label: "Tax & Zakat Estimate" },
       { href: "/reports/trial-balance", label: "Trial Balance" },
       { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
     ],

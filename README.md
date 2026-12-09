@@ -100,12 +100,14 @@ How each part of the app works, for users and developers.
 | [Invoicing and getting paid](docs/invoicing.md) | Customers, invoices, payments, customer credit, credit notes, recurring invoices, email and PDF. |
 | [Purchases](docs/purchasing.md) | Suppliers, bills, supplier payments, supplier credit notes and supplier credit. |
 | [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. Switched off in the app for now. |
-| [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
+| [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. Switched off in the app for now. |
 | [Sales tax](docs/tax.md) | Tax codes, tax on documents and the tax report. |
 | [Importing lists and documents](docs/imports.md) | Customers, suppliers, products & services, the chart of accounts, invoices, bills, journal entries and opening documents from a CSV file. |
 | [Opening balances](docs/opening-balances.md) | Moving from another system: account balances, unpaid invoices and bills, credit and stock. |
-| [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
-| [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
+| [Reports](docs/reports.md) | Profit & loss (also by month), balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
+| [Fixed assets](docs/fixed-assets.md) | Asset classes, the register, depreciation runs and the fixed asset schedule. |
+| [Tax & zakat estimate](docs/tax-estimate.md) | A calculator on the year's profit for a sole proprietor in Malaysia. |
+| [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. Switched off in the app for now. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |
 
 ## Contributing

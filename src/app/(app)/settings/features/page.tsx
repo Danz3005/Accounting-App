@@ -2,6 +2,7 @@ import { can } from "@/lib/auth/permissions";
 import { ledgerContext } from "@/lib/context";
 import { listAccounts } from "@/lib/ledger";
 import { accountNet, getInventorySettings } from "@/lib/inventory";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { formatMoney, money } from "@/lib/money";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { DisableInventoryButton, EnableInventoryForm } from "./features-forms";
@@ -11,6 +12,21 @@ export const metadata = { title: "Features" };
 
 export default async function FeaturesPage() {
   const { db, companyId, role, inventory } = await ledgerContext();
+  // Inventory is the only optional module, and it is switched off for now (src/lib/inventory/enabled.ts).
+  if (!INVENTORY_ENABLED) {
+    return (
+      <>
+        <PageHeader
+          title="Features"
+          subtitle="The ledger, invoicing, purchases and the product & service catalog are always on."
+        />
+        <SettingsTabs current="/settings/features" role={role} />
+        <Card className="p-5">
+          <p className="text-sm text-slate-600">There are no optional modules to switch on.</p>
+        </Card>
+      </>
+    );
+  }
   const [settings, accounts] = await Promise.all([
     getInventorySettings(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),

@@ -2,13 +2,16 @@
 
 What each report shows, how it is calculated and what it is checked against.
 
-**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/tax/report.ts`, `src/lib/exports.ts`
+**Code:** `src/lib/ledger/statements.ts`, `src/lib/ledger/cash-flow.ts`, `src/lib/invoicing/aging.ts`, `src/lib/purchasing/aging.ts`, `src/lib/tax/report.ts`, `src/lib/assets/schedule.ts`, `src/lib/tax-estimate`, `src/lib/exports.ts`
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
 - **Profit & loss** (Reports → Profit & Loss) covers any date range; the default is this year to date.
   - Income, cost of sales (the COGS and inventory adjustment accounts), gross profit, expenses and net profit, grouped under the chart's header accounts.
   - **Compare** adds the previous period: the months just before for whole months, the same dates last year for year to date, otherwise the same number of days just before.
+- **Profit & loss by month** (Reports → Profit & Loss by Month, or **By month** on the profit & loss) shows one calendar year with a column per month and the year's total.
+  - The same sections and accounts as the profit & loss. An account appears when it moved in any month of the year.
+  - The total column is the profit & loss of 1 January to 31 December, and each row's months add up to it.
 - **Balance sheet** for any date: assets, liabilities and equity. It checks that assets equal liabilities plus equity.
 - **Year-end close is computed, not posted.** Fiscal years are calendar years. Nothing is run at year end: the balance sheet shows earlier years' profit as *retained earnings* and this year's as *current year earnings*. Income and expense accounts are never zeroed, so a P&L works for any range.
 - **Aged receivables** for any date shows what each customer owed then, by days past due.
@@ -25,6 +28,8 @@ What each report shows, how it is calculated and what it is checked against.
   - Lines are classified by account, not by transaction: a gain on selling equipment stays in profit. The total is still exact.
   - **Compare** adds the previous period, as on the P&L.
 - **Tax report** (Reports → Tax Report): sales and purchases by tax code for any date range, the net tax to pay or reclaim, and a check against the tax account. See [Sales tax](tax.md).
+- **Fixed asset schedule** (Reports → Fixed Asset Schedule): a year per asset class, from opening to closing net book value, checked against the asset and accumulated depreciation accounts. See [Fixed assets](fixed-assets.md).
+- **Tax & zakat estimate** (Reports → Tax & Zakat Estimate): a calculator on the year's profit for a sole proprietor in Malaysia. It is not a report of the books: it posts nothing and its reliefs may not be the current ones. See [Tax & zakat estimate](tax-estimate.md).
 - **Audit log** (Settings → Audit log, owners and accountants): every change, newest first, filtered by record type, user and date, with links to the record.
 - **CSV export:**
   - Every report and list has an **Export CSV** button that downloads what the page shows, with the same filters.

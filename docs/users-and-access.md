@@ -21,7 +21,7 @@ Sign-in, sessions, companies and who can see what.
 | Read the books, reports and exports | ✓ | ✓ | ✓ | ✓ |
 | Enter and change transactions (`books.write`) | ✓ | ✓ | ✓ | |
 | Close and reopen periods, add fiscal years (`periods.manage`) | ✓ | ✓ | | |
-| Change tax codes, currencies and the exchange difference accounts (`accounting.settings`) | ✓ | ✓ | | |
+| Change tax codes, asset classes, currencies and the exchange difference accounts (`accounting.settings`) | ✓ | ✓ | | |
 | Reopen a finished bank reconciliation (`reconciliation.reopen`) | ✓ | ✓ | | |
 | See and export the audit log (`audit.view`) | ✓ | ✓ | | |
 | Switch modules on and off (`features.manage`) | ✓ | | | |
@@ -29,7 +29,7 @@ Sign-in, sessions, companies and who can see what.
 
 - The table lives in one place, `src/lib/auth/permissions.ts` (`can`, `requirePermission`). The roles are fixed: there are no custom roles and no permissions per person.
 - The Bookkeeper role is stored as `member` (the role everyone but owners had before roles were added), so existing members became bookkeepers. **They can no longer close or reopen periods**: an owner makes them Accountant on the Members page if they should.
-- `books.write` covers everything a bookkeeper does day to day: customers, suppliers, invoices, bills, credit notes, payments, banking, journal entries, the chart of accounts, stock, recurring schedules, exchange rates, revaluation and opening balances.
+- `books.write` covers everything a bookkeeper does day to day: customers, suppliers, invoices, bills, credit notes, payments, banking, journal entries, the chart of accounts, stock, recurring schedules, exchange rates, revaluation, opening balances, the fixed asset register, depreciation runs and the tax & zakat estimate.
 - A viewer sees the books without the buttons and forms they can't use, with a notice at the top of every page that their access is view-only:
   - lists and documents show no New, Edit, Import, Record payment, Void, Email, Issue, Post, Delete or Match buttons; filters, PDF, Print and Export CSV stay;
   - pages that hold details in a form (a customer, a supplier, a product, an account, the settings pages) show the fields greyed out, with no Save button;

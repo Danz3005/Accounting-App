@@ -21,6 +21,7 @@ import {
 import { runAs } from "@/lib/ledger/audit";
 import { setUpCompany } from "@/lib/ledger/setup";
 import { getMembership } from "@/lib/auth/members";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { requireUser } from "@/lib/auth/session";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
@@ -47,7 +48,8 @@ export async function setUpCompanyAction(_: ActionState, form: FormData): Promis
         baseCurrency: String(form.get("currency") ?? "USD"),
         years: [year, year + 1],
         ownerUserId: user.id,
-        inventory: form.get("inventory") === "on",
+        // The tick is not offered while the module is switched off (src/lib/inventory/enabled.ts).
+        inventory: INVENTORY_ENABLED && form.get("inventory") === "on",
       }),
     );
   } catch (err) {

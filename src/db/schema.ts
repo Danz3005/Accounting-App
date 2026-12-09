@@ -166,6 +166,8 @@ export const companies = mysqlTable("companies", {
   openingBalanceAccountId: idRef("opening_balance_account_id").references((): AnyMySqlColumn => accounts.id, {
     onDelete: "restrict",
   }),
+  /** Next gapless depreciation run number (DEP-0001). */
+  nextDepreciationNumber: int("next_depreciation_number", { unsigned: true }).notNull().default(1),
   createdAt: createdAt(),
 });
 
@@ -2085,3 +2087,184 @@ export const openingBalances = mysqlTable(
 );
 
 export type OpeningBalance = typeof openingBalances.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Fixed assets and depreciation (src/lib/assets).
+// The register is a subledger of the asset and accumulated depreciation
+// accounts: adding an asset posts nothing (its purchase is already in the
+// books), a depreciation run posts Dr depreciation expense / Cr accumulated
+// depreciation per class. Runs are born posted, immutable and corrected by
+// voiding the latest. Triggers in the fixed asset triggers migration enforce
+// the same rules.
+// ---------------------------------------------------------------------------
+
+/** A kind of asset ("Office equipment"): its yearly rate and the three accounts it uses. */
+export const assetClasses = mysqlTable(
+  "asset_classes",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Straight line, in percent of cost per year (20 = five years). 0 for assets that are not depreciated, such as land. */
+    rate: decimal("rate", { precision: 7, scale: 4, mode: "string" }).notNull(),
+    /** Where the cost of these assets sits. */
+    assetAccountId: idRef("asset_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    /** The contra account a run credits. */
+    accumulatedAccountId: idRef("accumulated_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    /** The expense account a run debits. */
+    expenseAccountId: idRef("expense_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("asset_classes_name_uq").on(t.companyId, t.name),
+    check("asset_classes_rate_chk", sql`${t.rate} >= 0 AND ${t.rate} <= 100`),
+    check("asset_classes_accounts_chk", sql`${t.assetAccountId} <> ${t.accumulatedAccountId}`),
+  ],
+);
+
+/** One asset in the register. */
+export const fixedAssets = mysqlTable(
+  "fixed_assets",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    classId: idRef("class_id")
+      .notNull()
+      .references(() => assetClasses.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    /** A tag or serial number. */
+    reference: varchar("reference", { length: 100 }),
+    acquiredDate: date("acquired_date", { mode: "string" }).notNull(),
+    cost: money("cost"),
+    /** The first month this register charges; later than the purchase for an asset brought over part-depreciated. */
+    depreciationStartDate: date("depreciation_start_date", { mode: "string" }).notNull(),
+    /** Depreciation already charged in another system before the start date. */
+    openingAccumulated: money("opening_accumulated"),
+    /** Sold or scrapped: it leaves the register on this date and is not depreciated from that month on. */
+    disposedDate: date("disposed_date", { mode: "string" }),
+    notes: varchar("notes", { length: 1000 }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("fixed_assets_company_idx").on(t.companyId, t.classId),
+    check("fixed_assets_cost_chk", sql`${t.cost} > 0`),
+    check("fixed_assets_opening_chk", sql`${t.openingAccumulated} >= 0 AND ${t.openingAccumulated} <= ${t.cost}`),
+    check("fixed_assets_start_chk", sql`${t.depreciationStartDate} >= ${t.acquiredDate}`),
+    check("fixed_assets_disposed_chk", sql`${t.disposedDate} IS NULL OR ${t.disposedDate} >= ${t.acquiredDate}`),
+  ],
+);
+
+export const DEPRECIATION_RUN_STATUSES = ["posted", "void"] as const;
+export type DepreciationRunStatus = (typeof DEPRECIATION_RUN_STATUSES)[number];
+
+/** A depreciation run up to a month end: one journal entry, one line per asset charged. */
+export const depreciationRuns = mysqlTable(
+  "depreciation_runs",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    runNumber: int("run_number", { unsigned: true }).notNull(),
+    status: mysqlEnum("status", DEPRECIATION_RUN_STATUSES).notNull().default("posted"),
+    /** Always the last day of a month. */
+    runDate: date("run_date", { mode: "string" }).notNull(),
+    notes: varchar("notes", { length: 1000 }),
+    journalEntryId: idRef("journal_entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "restrict" }),
+    voidEntryId: idRef("void_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
+    voidedBy: idRef("voided_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
+    voidedAt: datetime("voided_at", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("depreciation_runs_number_uq").on(t.companyId, t.runNumber),
+    uniqueIndex("depreciation_runs_entry_uq").on(t.journalEntryId),
+    index("depreciation_runs_date_idx").on(t.companyId, t.runDate),
+    check(
+      "depreciation_runs_status_chk",
+      sql`(${t.status} = 'posted' AND ${t.voidEntryId} IS NULL) OR (${t.status} = 'void' AND ${t.voidEntryId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** What a run charged on one asset. */
+export const depreciationRunLines = mysqlTable(
+  "depreciation_run_lines",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    runId: idRef("run_id")
+      .notNull()
+      .references(() => depreciationRuns.id, { onDelete: "restrict" }),
+    assetId: idRef("asset_id")
+      .notNull()
+      .references(() => fixedAssets.id, { onDelete: "restrict" }),
+    amount: money("amount"),
+  },
+  (t) => [
+    uniqueIndex("depreciation_run_lines_asset_uq").on(t.runId, t.assetId),
+    index("depreciation_run_lines_asset_idx").on(t.assetId),
+    check("depreciation_run_lines_amount_chk", sql`${t.amount} > 0`),
+  ],
+);
+
+export type AssetClass = typeof assetClasses.$inferSelect;
+export type FixedAsset = typeof fixedAssets.$inferSelect;
+export type DepreciationRun = typeof depreciationRuns.$inferSelect;
+export type DepreciationRunLine = typeof depreciationRunLines.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Tax & zakat estimate
+// ---------------------------------------------------------------------------
+
+/**
+ * What a company typed into the tax & zakat estimate of one year, kept so it
+ * is not retyped. It is a calculator's input only: nothing is posted from it
+ * and no report reads it. The profit is read from the ledger every time.
+ */
+export const taxEstimates = mysqlTable(
+  "tax_estimates",
+  {
+    id: pk(),
+    companyId: idRef("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "restrict" }),
+    year: int("year", { unsigned: true }).notNull(),
+    /** Zakat as a percent of the year's profit. */
+    zakatRate: decimal("zakat_rate", { precision: 7, scale: 4, mode: "string" }).notNull().default("0.0000"),
+    /** Relief key -> what was typed (an amount or a count), see src/lib/tax-estimate/reliefs.ts. */
+    reliefs: json("reliefs").$type<Record<string, string>>().notNull(),
+    /** The tax worked out from the year's rate table, typed by the user. */
+    taxCharged: money("tax_charged"),
+    zakatPaid: money("zakat_paid"),
+    updatedBy: idRef("updated_by").references(() => users.id, { onDelete: "restrict" }),
+    updatedAt: datetime("updated_at", { mode: "date", fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (t) => [
+    uniqueIndex("tax_estimates_year_uq").on(t.companyId, t.year),
+    check("tax_estimates_year_chk", sql`${t.year} BETWEEN 1900 AND 9999`),
+    check("tax_estimates_rate_chk", sql`${t.zakatRate} >= 0 AND ${t.zakatRate} <= 100`),
+    check("tax_estimates_amounts_chk", sql`${t.taxCharged} >= 0 AND ${t.zakatPaid} >= 0`),
+  ],
+);
+
+export type TaxEstimate = typeof taxEstimates.$inferSelect;
