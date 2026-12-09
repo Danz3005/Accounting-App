@@ -63,6 +63,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore, including a reconciled bank statement and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. |
 | `npm run db:generate` | Creates a migration from your changes to `src/db/schema.ts`. |
 | `npm run db:migrate` | Applies new migrations (`npm run dev` already does this). |
+| `npm run db:studio` | Opens Drizzle Studio to browse the development database in your browser (https://local.drizzle.studio). Look, don't edit: changes there skip the app's rules (the triggers still apply). |
 | `npm run db:up` / `npm run db:down` | Start / stop the Docker services. Stopping keeps your data. |
 
 ### Other
@@ -73,6 +74,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | `npm run build` / `npm start` | Production build, and serving it. |
 | `npm run user:reset-password -- <email>` | Set a user's password from the terminal. |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company. Meant for a daily cron job; an optional date argument replaces today. |
+| `npm run files:cleanup` | Clear uploads that were started but never confirmed (older than 24 hours, or pass minutes: `-- 60`), for every company. Meant for a nightly cron job. |
 | `npm run db:seed-e2e` | Demo user (owner), a second user with view-only access and their company in the **test** database, for the `web-e2e` server on port 3001 (sign-in details in `scripts/seed-e2e.ts`). |
 
 ## Troubleshooting

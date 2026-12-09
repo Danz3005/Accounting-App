@@ -15,7 +15,7 @@ The bytes of each file live in S3-compatible storage: Garage in development, Ama
 
 ## The API
 
-Every request needs a signed-in member of the company. Listing and downloading are open to every role, viewers included; uploading, confirming and removing need a role that can change the books (bookkeeper, accountant or owner). Errors are JSON, `{ "error": "message" }`, with a status: 400 bad input, 401 not signed in, 403 no access, 404 not found (also for another company's files), 409 a rule refused it.
+Every request needs a signed-in member of the company. A request without a session cookie gets `401 { "error": "Sign in first." }` straight from `src/proxy.ts`, never the login page. Listing and downloading are open to every role, viewers included; uploading, confirming and removing need a role that can change the books (bookkeeper, accountant or owner). Errors are JSON, `{ "error": "message" }`, with a status: 400 bad input, 401 not signed in, 403 no access, 404 not found (also for another company's files), 409 a rule refused it.
 
 | Request | Body or query | Answer |
 |---|---|---|
@@ -65,6 +65,31 @@ Removing a file is a soft delete: the row and the stored object are kept, and th
 Files on posted or issued records are the evidence behind the books, so they stay. Attaching more files to such a record is allowed. `removeFile` locks the company row first, like posting and issuing do, so a record can't be posted halfway through the check.
 
 Every upload start, confirmed upload and removal is written to the audit log (record type "File") with the user who did it.
+
+## The database checks too
+
+`drizzle/0028_file_triggers.sql` repeats these rules in MariaDB triggers, so raw SQL or a bug can't break them:
+
+- A new file must point at an existing record of its own company, and starts `pending`.
+- A file's details (company, record, name, size, type, storage key, who uploaded it, when) never change.
+- Status only moves forward: `pending` → `ready` → `deleted`, or `pending` → `deleted`. A deleted file stays deleted, and only a deleted file has `deleted_by` and `deleted_at` (`deleted_at` is required).
+- A `ready` file on a posted journal entry or an issued, posted or void invoice, credit note or bill can't be marked deleted.
+- `DELETE FROM files` is always refused.
+
+A refusal reads `LEDGER: ...` and reaches the app as a `DB_RULE` error (409 from the API).
+
+## Clearing abandoned uploads
+
+An upload that is started but never confirmed stays `pending`, and its link stops working after 5 minutes. `npm run files:cleanup` (`scripts/files-cleanup.ts`) clears them in every company with `clearAbandonedUploads`: each one is marked `deleted` (with `deleted_at`, no `deleted_by`) and an audit row `clear_abandoned`, and any bytes that did reach storage are deleted. Ready files are never touched.
+
+By default it clears uploads started more than 24 hours ago; pass another age in minutes (10 at least) to change that:
+
+```bash
+npm run files:cleanup          # older than 24 hours
+npm run files:cleanup -- 60    # older than an hour
+```
+
+It is safe to run as often as you like. In production, run it from cron, for example every night: `0 3 * * *  cd /path/to/app && npm run files:cleanup`.
 
 ## Setting up storage (Garage)
 
@@ -121,8 +146,8 @@ Garage keeps its files outside the project, in `~/garage`, so its secrets never 
    npx tsx --env-file=.env scripts/garage-cors.ts
    ```
 
-   For a real domain, add it to `AllowedOrigins` in that script and run it against the production bucket.
+   For a real domain, add it to `ORIGINS` in that script and run it against the production bucket. Each origin gets its own rule: Garage answers with every origin of a rule, and browsers refuse an answer that names more than one.
 
 ## Tests
 
-`tests/files.test.ts` replaces `storage.ts` with an in-memory stand-in, so `npm test` needs no Garage.
+`tests/files.test.ts` replaces `storage.ts` with an in-memory stand-in, so `npm test` needs no Garage. It covers the upload rules, removal, clearing abandoned uploads, the triggers (with raw SQL) and the 401 for signed-out API calls.

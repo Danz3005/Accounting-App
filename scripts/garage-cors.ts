@@ -4,6 +4,9 @@
  */
 import { PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
 
+/** The pages allowed to upload: `npm run dev` (3000) and the e2e server (3001). Add a real domain here. */
+const ORIGINS = ["http://localhost:3000", "http://localhost:3001"];
+
 async function main() {
   const s3 = new S3Client({
     endpoint: process.env.S3_ENDPOINT,
@@ -19,18 +22,18 @@ async function main() {
     new PutBucketCorsCommand({
       Bucket: process.env.S3_BUCKET,
       CORSConfiguration: {
-        CORSRules: [
-          {
-            AllowedOrigins: ["http://localhost:3000", "http://localhost:3001"],
-            AllowedMethods: ["PUT", "GET"],
-            AllowedHeaders: ["content-type"],
-            MaxAgeSeconds: 3000,
-          },
-        ],
+        // One rule per origin: Garage answers with every origin of the matching
+        // rule, and browsers refuse an answer that names more than one.
+        CORSRules: ORIGINS.map((origin) => ({
+          AllowedOrigins: [origin],
+          AllowedMethods: ["PUT", "GET"],
+          AllowedHeaders: ["content-type"],
+          MaxAgeSeconds: 3000,
+        })),
       },
     }),
   );
-  console.log(`Browsers on localhost can now upload to ${process.env.S3_BUCKET}.`);
+  console.log(`Pages on ${ORIGINS.join(" and ")} can now upload to ${process.env.S3_BUCKET}.`);
 }
 
 main().catch((err) => {

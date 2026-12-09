@@ -2,7 +2,7 @@
 // these functions; storage.ts talks to Garage / S3.
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import {
@@ -20,7 +20,7 @@ import { currentActor, writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
-import { createDownloadUrl, createUploadUrl, getStoredFileSize } from "./storage";
+import { createDownloadUrl, createUploadUrl, deleteStoredFile, getStoredFileSize } from "./storage";
 
 const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -149,7 +149,12 @@ export async function confirmUpload(db: Executor, companyId: number, fileId: num
   }
 
   await runTx(db, async (tx) => {
-    await tx.update(files).set({ status: "ready" }).where(eq(files.id, fileId));
+    // Only a pending file becomes ready: if it was removed or cleared meanwhile, nothing changes.
+    const res = await tx
+      .update(files)
+      .set({ status: "ready" })
+      .where(and(eq(files.id, fileId), eq(files.status, "pending")));
+    if (res[0].affectedRows === 0) throw new LedgerError("NOT_FOUND", "File not found.");
     await writeAudit(tx, {
       companyId,
       entityType: "file",
@@ -229,4 +234,48 @@ export async function removeFile(db: Executor, companyId: number, fileId: number
       details: { fileName: file.fileName, attachedTo: file.entityType, attachedToId: file.entityId },
     });
   });
+}
+
+/**
+ * Clears uploads that were started but never confirmed before `before`: marks
+ * them deleted (with an audit row) and deletes any bytes that did reach
+ * storage. Upload links last 5 minutes, so anything older than that is
+ * abandoned. Run by `npm run files:cleanup`. Returns the ids it cleared.
+ */
+export async function clearAbandonedUploads(db: Executor, companyId: number, before: Date): Promise<number[]> {
+  const stale = await db
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.companyId, companyId), eq(files.status, "pending"), lt(files.createdAt, before)))
+    .orderBy(asc(files.id));
+
+  const cleared: number[] = [];
+  for (const { id } of stale) {
+    const storageKey = await runTx(db, async (tx) => {
+      const [file] = await tx
+        .select()
+        .from(files)
+        .where(and(eq(files.id, id), eq(files.companyId, companyId)))
+        .for("update");
+      // Confirmed or removed since the list was read: leave it alone.
+      if (!file || file.status !== "pending") return null;
+      await tx
+        .update(files)
+        .set({ status: "deleted", deletedBy: currentActor()?.userId ?? null, deletedAt: new Date() })
+        .where(eq(files.id, id));
+      await writeAudit(tx, {
+        companyId,
+        entityType: "file",
+        entityId: id,
+        action: "clear_abandoned",
+        details: { fileName: file.fileName, attachedTo: file.entityType, attachedToId: file.entityId },
+      });
+      return file.storageKey;
+    });
+    if (storageKey === null) continue;
+    // Outside the transaction, like email: storage is not part of the database.
+    await deleteStoredFile(storageKey);
+    cleared.push(id);
+  }
+  return cleared;
 }

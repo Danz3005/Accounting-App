@@ -17,12 +17,14 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
+    "db:studio": "drizzle-kit studio",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "db:reset": "tsx --env-file=.env scripts/reset-db.ts",
     "db:seed-demo": "tsx --env-file=.env scripts/seed-demo.ts",
     "db:seed-e2e": "tsx --env-file=.env scripts/seed-e2e.ts",
     "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts",
-    "recurring": "tsx --env-file=.env scripts/recurring.ts"
+    "recurring": "tsx --env-file=.env scripts/recurring.ts",
+    "files:cleanup": "tsx --env-file=.env scripts/files-cleanup.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1186.0",

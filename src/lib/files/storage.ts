@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // Talks to S3-compatible storage (Garage in development), configured in .env:
@@ -52,4 +52,9 @@ export async function createDownloadUrl(storageKey: string, fileName: string) {
     ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
   });
   return getSignedUrl(s3, command, { expiresIn: 300 });
+}
+
+/** Deletes the stored bytes. Safe to call when nothing was uploaded under that key. */
+export async function deleteStoredFile(storageKey: string): Promise<void> {
+  await s3.send(new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key: storageKey }));
 }
