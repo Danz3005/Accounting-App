@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { CATALOG_ENABLED, CATALOG_OFF_MESSAGE } from "@/lib/catalog/enabled";
 import { createItem, updateItem, type ItemInput } from "@/lib/catalog/items";
 import {
   createLocation,
@@ -31,7 +32,13 @@ import { toState, type ActionState } from "./state";
 // services re-check that the inventory feature is on. The module, location
 // and stock document actions are refused while inventory is switched off
 // (src/lib/inventory/enabled.ts); the catalog actions are for every company
-// and use asAnyMember.
+// and use asCatalogMember, refused while the catalog itself is switched off
+// (src/lib/catalog/enabled.ts).
+
+const asCatalogMember: typeof asAnyMember = async (fn, permission) => {
+  if (!CATALOG_ENABLED) throw new LedgerError("FEATURE_DISABLED", CATALOG_OFF_MESSAGE);
+  return asAnyMember(fn, permission);
+};
 
 const asMember: typeof asAnyMember = async (fn, permission) => {
   if (!INVENTORY_ENABLED) throw new LedgerError("FEATURE_DISABLED", INVENTORY_OFF_MESSAGE);
@@ -132,7 +139,7 @@ export async function createItemAction(_: ActionState, form: FormData): Promise<
   const input = itemFromForm(form);
   let itemId: number;
   try {
-    itemId = (await asAnyMember(({ db, companyId }) => createItem(db, companyId, input))).id;
+    itemId = (await asCatalogMember(({ db, companyId }) => createItem(db, companyId, input))).id;
   } catch (err) {
     return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
@@ -143,7 +150,7 @@ export async function createItemAction(_: ActionState, form: FormData): Promise<
 export async function updateItemAction(itemId: number, _: ActionState, form: FormData): Promise<ActionState> {
   const input = itemFromForm(form);
   try {
-    await asAnyMember(({ db, companyId }) =>
+    await asCatalogMember(({ db, companyId }) =>
       updateItem(db, companyId, itemId, { ...input, isActive: form.get("isActive") === "on" }),
     );
   } catch (err) {

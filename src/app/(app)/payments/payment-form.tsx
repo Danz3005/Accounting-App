@@ -7,7 +7,6 @@ import { recordPaymentAction } from "@/app/actions/invoicing";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
-import { BankRowNotice } from "@/components/bank-row-notice";
 import { BankSideFields, bankSideOk, type FxData } from "@/components/rate-field";
 import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
 
@@ -44,7 +43,6 @@ export function PaymentForm({
   preselectInvoiceId,
   defaultDate,
   existingCredit = "0",
-  fromBank = null,
   currency = null,
   fx,
 }: {
@@ -57,8 +55,6 @@ export function PaymentForm({
   defaultDate: string;
   /** The customer's unused credit already on file. */
   existingCredit?: string;
-  /** The bank statement row this payment is recorded from, if any. */
-  fromBank?: { statementLineId: number; date: string; amount: string; description: string } | null;
   /** The chosen customer's currency (null = base): invoices and the payment are in it. */
   currency?: string | null;
   /** Given for companies that use a foreign currency. */
@@ -74,15 +70,13 @@ export function PaymentForm({
   );
   const depositAccount = allowedAccounts.find((a) => String(a.id) === deposit);
   const accountCurrency = depositAccount ? (depositAccount.currency ?? null) : undefined;
-  // From a bank row on a base-currency account, the row's amount is what arrived in base currency.
-  const bankRowInBase = Boolean(fromBank && currency && depositAccount && !depositAccount.currency);
   const [rateText, setRateText] = useState("");
-  const [baseText, setBaseText] = useState(bankRowInBase ? (fromBank?.amount ?? "") : "");
+  const [baseText, setBaseText] = useState("");
   const [method, setMethod] = useState("bank_transfer");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   // Blank means "the total applied"; more than that is kept as customer credit.
-  const [received, setReceived] = useState(bankRowInBase ? "" : (fromBank?.amount ?? ""));
+  const [received, setReceived] = useState("");
   const [applied, setApplied] = useState<Record<number, string>>(() => {
     const pre = invoices.find((i) => i.id === preselectInvoiceId);
     return pre ? { [pre.id]: cents(pre.balance) } : {};
@@ -130,9 +124,7 @@ export function PaymentForm({
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
-      {fromBank && <input type="hidden" name="statementLine" value={fromBank.statementLineId} />}
       <FormError state={state} />
-      {fromBank && <BankRowNotice row={fromBank} verb="received" />}
 
       <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
         <div className="sm:col-span-3">
@@ -143,7 +135,6 @@ export function PaymentForm({
             onChange={(e) => {
               const query = new URLSearchParams({
                 ...(e.target.value ? { customer: e.target.value } : {}),
-                ...(fromBank ? { statementLine: String(fromBank.statementLineId) } : {}),
               }).toString();
               router.replace(`/payments/new${query ? `?${query}` : ""}`);
             }}

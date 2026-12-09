@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Executor, Tx } from "@/db";
-import { accounts, companies, companyCurrencies, customers, exchangeRates, suppliers } from "@/db/schema";
+import { accounts, companies, companyCurrencies, customers, exchangeRates, journalLines, suppliers } from "@/db/schema";
 import { writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
@@ -10,7 +10,7 @@ import { isCurrencyCode } from "./codes";
 // Which currencies a company uses, and where exchange differences post.
 //
 // The ledger is always in the base currency. A foreign currency is "on" for
-// a company once it is listed here; customers, suppliers and bank accounts
+// a company once it is listed here; customers, suppliers and cash accounts
 // can then be set to it. Everywhere else a NULL currency means the base
 // currency.
 
@@ -139,6 +139,55 @@ export async function addCurrency(db: Executor, companyId: number, code: string)
   });
 }
 
+/**
+ * Keeps a cash account in a foreign currency (or back in the base currency):
+ * every line on it then carries the amount in that currency, and it is
+ * revalued. Only a postable, non-control asset account that is not Accounts
+ * Receivable and has no entries yet; it becomes a cash account.
+ */
+export async function setAccountCurrency(
+  db: Executor,
+  companyId: number,
+  accountId: number,
+  code: string | null,
+): Promise<void> {
+  await runTx(db, async (tx) => {
+    const company = await lockCompany(tx, companyId);
+    const [account] = await tx
+      .select()
+      .from(accounts)
+      .where(and(eq(accounts.companyId, companyId), eq(accounts.id, accountId)));
+    if (!account) throw new LedgerError("ACCOUNT_INVALID", "Choose the ledger account.");
+    if (account.type !== "asset" || !account.isPostable || account.isControl || account.id === company.receivableAccountId) {
+      throw new LedgerError(
+        "ACCOUNT_INVALID",
+        `${account.code} ${account.name} can't be kept in a foreign currency. Choose a cash or bank asset account.`,
+      );
+    }
+    const currency = await resolveCurrency(tx, companyId, code);
+    if (currency === account.currency) {
+      if (!account.isCash) await tx.update(accounts).set({ isCash: true }).where(eq(accounts.id, account.id));
+      return;
+    }
+    // Every line of a foreign account carries its foreign amount, so the account must start empty.
+    const [used] = await tx.select({ id: journalLines.id }).from(journalLines).where(eq(journalLines.accountId, account.id)).limit(1);
+    if (used) {
+      throw new LedgerError(
+        "VALIDATION",
+        `${account.code} ${account.name} already has entries in ${company.baseCurrency}. Create a new ledger account for ${currency ?? company.baseCurrency}.`,
+      );
+    }
+    await tx.update(accounts).set({ currency, isCash: true }).where(eq(accounts.id, account.id));
+    await writeAudit(tx, {
+      companyId,
+      entityType: "account",
+      entityId: account.id,
+      action: "update",
+      details: { before: { currency: account.currency }, after: { currency, isCash: true } },
+    });
+  });
+}
+
 /** Switches a currency off again. Only while nothing uses it; its rates go with it. */
 export async function removeCurrency(db: Executor, companyId: number, code: string): Promise<void> {
   const currency = code.trim().toUpperCase();
@@ -203,13 +252,13 @@ export async function currencyUsage(db: Executor, companyId: number) {
       .where(eq(accounts.companyId, companyId))
       .groupBy(accounts.currency),
   ]);
-  const usage = new Map<string, { customers: number; suppliers: number; bankAccounts: number }>();
+  const usage = new Map<string, { customers: number; suppliers: number; cashAccounts: number }>();
   const slot = (code: string) => {
-    if (!usage.has(code)) usage.set(code, { customers: 0, suppliers: 0, bankAccounts: 0 });
+    if (!usage.has(code)) usage.set(code, { customers: 0, suppliers: 0, cashAccounts: 0 });
     return usage.get(code)!;
   };
   for (const r of c) if (r.currency) slot(r.currency).customers = Number(r.n);
   for (const r of s) if (r.currency) slot(r.currency).suppliers = Number(r.n);
-  for (const r of a) if (r.currency) slot(r.currency).bankAccounts = Number(r.n);
+  for (const r of a) if (r.currency) slot(r.currency).cashAccounts = Number(r.n);
   return usage;
 }

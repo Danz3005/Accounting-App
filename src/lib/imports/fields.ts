@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DATE_FORMATS, parseStatementDate, type DateFormat } from "@/lib/banking/mapping";
+import { DATE_FORMATS, parseDate, type DateFormat } from "@/lib/imports/values";
 
 // CSV imports of lists (customers, suppliers, products & services, the chart
 // of accounts) and of documents (invoices, bills, journal entries, and the
@@ -358,7 +358,7 @@ export function guessDateFormat(
     .slice(mapping.hasHeader ? 1 : 0, 50)
     .flatMap((r) => dateColumns.map((i) => (r[i] ?? "").trim()))
     .filter(Boolean);
-  const fits = (f: DateFormat) => sample.filter((text) => parseStatementDate(text, f)).length;
+  const fits = (f: DateFormat) => sample.filter((text) => parseDate(text, f)).length;
   // Year first wins a tie, then day first: 03/04/2026 can't be told apart, and most of the world writes the day first.
   const order: DateFormat[] = ["ymd", "dmy", "mdy", "dmony"];
   return [...order].sort((a, b) => fits(b) - fits(a))[0];

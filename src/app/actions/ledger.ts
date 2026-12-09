@@ -164,6 +164,8 @@ export async function updateAccountAction(accountId: number, _: ActionState, for
         ...(form.has("cashFlowCategory")
           ? { cashFlowCategory: String(form.get("cashFlowCategory")) as CashFlowCategory }
           : {}),
+        // Only offered for accounts that can be cash (the form sends the marker with the tick).
+        ...(form.has("cashOffered") ? { isCash: form.get("isCash") === "on" } : {}),
       }),
     );
   } catch (err) {

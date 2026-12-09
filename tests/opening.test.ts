@@ -178,10 +178,10 @@ describe("opening account balances", () => {
   it("carries the balance of a foreign bank account in both currencies", async () => {
     const { companyId, acct, capital } = await setup();
     const { createAccount } = await import("@/lib/ledger");
-    const { createBankAccount } = await import("@/lib/banking");
+    const { setAccountCurrency } = await import("@/lib/currency");
     await addCurrency(db, companyId, "EUR");
     const eur = await createAccount(db, companyId, { code: "1030", name: "EUR Bank", type: "asset", parentId: acct("1000") });
-    await createBankAccount(db, companyId, { accountId: eur.id, currency: "EUR" });
+    await setAccountCurrency(db, companyId, eur.id, "EUR");
     const missing = await expectLedgerError(
       postOpeningBalances(db, companyId, { date: "2026-01-01", lines: [{ accountId: eur.id, debit: "1100" }] }),
       "VALIDATION",

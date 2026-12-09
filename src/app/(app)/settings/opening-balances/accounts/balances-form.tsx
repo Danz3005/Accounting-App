@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { postOpeningBalancesAction } from "@/app/actions/opening";
-import { decodeStatementFile } from "@/lib/banking/formats";
+import { decodeTextFile } from "@/lib/imports/values";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
 import { readTrialBalance } from "@/lib/opening/trial-balance";
@@ -52,7 +52,7 @@ export function BalancesForm({
     if (!f) return;
     if (f.size > 1_000_000) return setFromFile({ error: "The file is larger than 1 MB." });
     const read = readTrialBalance(
-      decodeStatementFile(await f.arrayBuffer()),
+      decodeTextFile(await f.arrayBuffer()),
       accounts,
       excluded.map((a) => a.code),
     );

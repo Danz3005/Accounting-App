@@ -12,12 +12,15 @@ export function EditAccountForm({
   name,
   description,
   cashFlowCategory,
+  isCash,
 }: {
   accountId: number;
   name: string;
   description: string;
-  /** Set for balance sheet accounts that are not bank accounts; null hides the field. */
+  /** Set for balance sheet accounts that are not cash accounts; null hides the field. */
   cashFlowCategory: CashFlowCategory | null;
+  /** Whether the account counts as cash; null for accounts that can't (hides the tick). */
+  isCash: boolean | null;
 }) {
   const [state, action, pending] = useActionState(updateAccountAction.bind(null, accountId), null);
   return (
@@ -43,6 +46,18 @@ export function EditAccountForm({
               ))}
             </select>
             <p className="mt-1 text-xs text-slate-500">Where this account&apos;s changes show on the cash flow statement.</p>
+          </div>
+        )}
+        {isCash !== null && (
+          <div className="sm:col-span-2">
+            <input type="hidden" name="cashOffered" value="1" />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="isCash" defaultChecked={isCash} className="h-4 w-4 rounded border-slate-300" />
+              Counts as cash
+            </label>
+            <p className="mt-1 text-xs text-slate-500">
+              Cash and bank accounts. The cash flow statement explains the change in these accounts.
+            </p>
           </div>
         )}
       </div>

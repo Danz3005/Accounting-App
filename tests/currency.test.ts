@@ -4,20 +4,8 @@
  * their base value, and exchange differences are posted exactly.
  */
 import { describe, expect, it } from "vitest";
-import {
-  acceptSuggestions,
-  completeReconciliation,
-  createBankAccount,
-  getReconciliation,
-  importStatement,
-  listBankAccounts,
-  listStatementLines,
-  postBankItem,
-  reconciliationReport,
-  setCleared,
-  startReconciliation,
-  type CsvMapping,
-} from "@/lib/banking";
+import { and, eq, sql } from "drizzle-orm";
+import { journalEntries, journalLines } from "@/db/schema";
 import { createItem, getItem } from "@/lib/catalog/items";
 import {
   addCurrency,
@@ -28,6 +16,7 @@ import {
   rateOn,
   removeCurrency,
   requireRate,
+  setAccountCurrency,
   setRate,
   voidRevaluation,
 } from "@/lib/currency";
@@ -77,26 +66,23 @@ async function expectLedgerError(p: Promise<unknown>, code: LedgerError["code"])
   return err as LedgerError;
 }
 
-const SIGNED: CsvMapping = {
-  hasHeader: true,
-  dateColumn: 0,
-  dateFormat: "ymd",
-  descriptionColumn: 1,
-  referenceColumn: null,
-  amountMode: "single",
-  amountColumn: 2,
-  flipSign: false,
-  inColumn: null,
-  outColumn: null,
-  decimal: ".",
-};
-
-const csv = (rows: Array<[string, string, string]>) =>
-  ["Date,Description,Amount", ...rows.map((r) => r.join(","))].join("\n");
+/** A posted balance in the account's own currency (the foreign amount on a foreign account) and in base currency. */
+async function ownBalance(accountId: number) {
+  const [row] = await db
+    .select({
+      balance: sql<string>`COALESCE(SUM(CASE WHEN ${journalLines.currency} IS NULL THEN ${journalLines.debit} - ${journalLines.credit}
+        WHEN ${journalLines.debit} > 0 THEN ${journalLines.foreignAmount} ELSE -${journalLines.foreignAmount} END), 0)`,
+      baseBalance: sql<string>`COALESCE(SUM(${journalLines.debit} - ${journalLines.credit}), 0)`,
+    })
+    .from(journalLines)
+    .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .where(and(eq(journalLines.accountId, accountId), eq(journalEntries.status, "posted")));
+  return { balance: money(row.balance).toFixed(4), baseBalance: money(row.baseBalance).toFixed(4) };
+}
 
 /**
  * A USD company with EUR switched on (1.10 from January, 1.15 from February,
- * 1.05 from March), a EUR bank account (1030), a EUR customer and supplier.
+ * 1.05 from March), a EUR cash account (1030), a EUR customer and supplier.
  */
 async function setup() {
   const ctx = await freshCompany();
@@ -110,7 +96,7 @@ async function setup() {
     await setRate(db, companyId, { currency: "EUR", date, rate });
   }
   const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
-  const eurBank = await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+  await setAccountCurrency(db, companyId, eurLedger.id, "EUR");
   const customer = await createCustomer(db, companyId, { name: "Euro GmbH", currency: "EUR" });
   const supplier = await createSupplier(db, companyId, { name: "Lieferant AG", currency: "EUR" });
   const all = await accountBalances(db, companyId);
@@ -209,7 +195,6 @@ async function setup() {
   return {
     ...ctx,
     eur: eurLedger.id,
-    eurBank,
     customer,
     supplier,
     fxGain,
@@ -436,7 +421,7 @@ describe("foreign invoices and bills", () => {
 
 describe("foreign customer payments", () => {
   it("posts the exchange gain into a euro account and the loss into a dollar account", async () => {
-    const { companyId, eur, eurBank, cash, receivable, fxGain, invoice, pay, lines, net, balanced } = await setup();
+    const { companyId, eur, cash, receivable, fxGain, invoice, pay, lines, net, balanced } = await setup();
     const inv1 = await invoice("1000", "2026-01-15");
     const inv2 = await invoice("1000", "2026-01-16");
 
@@ -452,8 +437,7 @@ describe("foreign customer payments", () => {
     const entry = await getEntry(db, companyId, p1.journalEntry!.id);
     expect(entry.lines[0]).toMatchObject({ currency: "EUR", foreignAmount: "1000.0000" });
     expect(entry.lines[1]).toMatchObject({ currency: "EUR", foreignAmount: "1000.0000" });
-    const bank = (await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)!;
-    expect(bank).toMatchObject({ currency: "EUR", balance: "1000.0000", baseBalance: "1150.0000" });
+    expect(await ownBalance(eur)).toEqual({ balance: "1000.0000", baseBalance: "1150.0000" });
 
     // Into the dollar account, 1,040 USD arriving: a loss of 60.
     const p2 = await pay("1000", "2026-02-12", [{ invoiceId: inv2.id, amount: "1000" }], { depositAccountId: cash, baseAmount: "1040" });
@@ -480,7 +464,7 @@ describe("foreign customer payments", () => {
     const { companyId, invoice, pay } = await setup();
     await addCurrency(db, companyId, "GBP");
     const gbpLedger = await createAccount(db, companyId, { code: "1040", name: "Sterling Bank", type: "asset" });
-    await createBankAccount(db, companyId, { accountId: gbpLedger.id, currency: "GBP" });
+    await setAccountCurrency(db, companyId, gbpLedger.id, "GBP");
     const inv = await invoice("100", "2026-01-15");
     const err = await expectLedgerError(
       pay("100", "2026-01-20", [{ invoiceId: inv.id, amount: "100" }], { depositAccountId: gbpLedger.id }),
@@ -699,9 +683,9 @@ describe("checks and aging across currencies", () => {
   });
 });
 
-describe("foreign bank accounts", () => {
+describe("foreign cash accounts", () => {
   it("carries the foreign amount on every line and refuses lines without it", async () => {
-    const { companyId, eur, eurBank, cash, capital, fund } = await setup();
+    const { companyId, eur, cash, capital, fund } = await setup();
     const entry = await fund("2026-01-10", "1000", "1.10");
     expect(entry.lines[0]).toMatchObject({ debit: "1100.0000", currency: "EUR", foreignAmount: "1000.0000" });
     await expectLedgerError(
@@ -750,13 +734,11 @@ describe("foreign bank accounts", () => {
       },
       { post: true },
     );
-    const bank = (await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)!;
-    expect(bank).toMatchObject({ balance: "1500.0000", baseBalance: "1680.0000" });
+    expect(await ownBalance(eur)).toEqual({ balance: "1500.0000", baseBalance: "1680.0000" });
 
     // Reversing keeps the foreign amount, so the euro balance goes back too.
     await reverseEntry(db, companyId, entry.id, { date: "2026-01-13" });
-    const after = (await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)!;
-    expect(after).toMatchObject({ balance: "500.0000", baseBalance: "580.0000" });
+    expect(await ownBalance(eur)).toEqual({ balance: "500.0000", baseBalance: "580.0000" });
   });
 
   it("only becomes a foreign account while its ledger account is empty", async () => {
@@ -775,58 +757,8 @@ describe("foreign bank accounts", () => {
       },
       { post: true },
     );
-    const err = await expectLedgerError(createBankAccount(db, companyId, { accountId: used.id, currency: "EUR" }), "VALIDATION");
+    const err = await expectLedgerError(setAccountCurrency(db, companyId, used.id, "EUR"), "VALIDATION");
     expect(err.message).toMatch(/already has entries/);
-  });
-
-  it("imports, matches, quick-enters and reconciles in its own currency", async () => {
-    const { companyId, eur, eurBank, cash, acct, fund, lines } = await setup();
-    await fund("2026-01-10", "1000", "1.10");
-    await importStatement(db, companyId, eurBank.id, {
-      fileName: "eur.csv",
-      text: csv([
-        ["2026-01-10", "Deposit", "1000.00"],
-        ["2026-01-20", "Bank fee", "-25.00"],
-      ]),
-      mapping: SIGNED,
-    });
-    // The deposit is found by its euro amount, not its dollar value.
-    expect(await acceptSuggestions(db, companyId, eurBank.id)).toBe(1);
-    const rows = await listStatementLines(db, companyId, eurBank.id, { filter: "review" });
-    expect(rows).toHaveLength(1);
-    // Quick entry converts at the row date's rate: 25 EUR = 27.50.
-    const fee = await postBankItem(db, companyId, rows[0].id, { accountId: acct("5900"), description: "Bank fee" });
-    expect(await lines(fee.id)).toEqual(
-      expect.arrayContaining([
-        [acct("5900"), "27.50", "0.00"],
-        [eur, "0.00", "27.50"],
-      ]),
-    );
-    expect(fee.lines.find((l) => l.accountId === eur)).toMatchObject({ currency: "EUR", foreignAmount: "25.0000" });
-    // Not straight to an account in another currency.
-    await importStatement(db, companyId, eurBank.id, {
-      fileName: "eur2.csv",
-      text: csv([["2026-01-22", "To dollar account", "-100.00"]]),
-      mapping: SIGNED,
-    });
-    const [transfer] = await listStatementLines(db, companyId, eurBank.id, { filter: "review" });
-    // The dollar account is a base account, so this is allowed at the row's rate.
-    const moved = await postBankItem(db, companyId, transfer.id, { accountId: cash, description: "Transfer" });
-    expect(moved.lines.find((l) => l.accountId === cash)).toMatchObject({ debit: "110.0000", currency: null });
-
-    const rec = await startReconciliation(db, companyId, eurBank.id, { statementDate: "2026-01-31", closingBalance: "875.00" });
-    const detail = await getReconciliation(db, companyId, rec.id);
-    expect(detail.lines.map((l) => [l.moneyIn, l.moneyOut]).sort()).toEqual(
-      [
-        ["1000.0000", "0.0000"],
-        ["0.0000", "25.0000"],
-        ["0.0000", "100.0000"],
-      ].sort(),
-    );
-    await setCleared(db, companyId, rec.id, { lineIds: detail.lines.map((l) => l.lineId), cleared: true });
-    await completeReconciliation(db, companyId, rec.id);
-    const report = await reconciliationReport(db, companyId, rec.id);
-    expect(report).toMatchObject({ reconciles: true, ledgerBalance: "875.0000" });
   });
 });
 
@@ -844,7 +776,7 @@ describe("revaluation", () => {
   }
 
   it("previews and posts the adjustment per currency, and undoes the open items the next day", async () => {
-    const { companyId, eur, eurBank, receivable, payable, fxUnrealised, net, balanced } = await world();
+    const { companyId, eur, receivable, payable, fxUnrealised, net, balanced } = await world();
     const preview = await previewRevaluation(db, companyId, "2026-01-31");
     expect(preview).toMatchObject({ missingRates: [], netGain: "110.0000", nothingToPost: false, blockedBy: null });
     const row = (kind: string) => preview.rows.find((r) => r.kind === kind)!;
@@ -858,7 +790,7 @@ describe("revaluation", () => {
     });
     expect(row("payable")).toMatchObject({ foreignBalance: "400.0000", baseBefore: "440.0000", baseAfter: "480.0000", adjustment: "40.0000" });
     expect(row("bank")).toMatchObject({
-      bankAccountId: eurBank.id,
+      accountId: eur,
       foreignBalance: "500.0000",
       baseBefore: "550.0000",
       baseAfter: "600.0000",
@@ -881,8 +813,7 @@ describe("revaluation", () => {
     expect(await net(payable, "2026-02-01")).toBe("-440.00");
     expect(await net(eur, "2026-02-01")).toBe("600.00");
     expect(await net(fxUnrealised, "2026-02-01")).toBe("-50.00");
-    const bank = (await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)!;
-    expect(bank).toMatchObject({ balance: "500.0000", baseBalance: "600.0000" });
+    expect(await ownBalance(eur)).toEqual({ balance: "500.0000", baseBalance: "600.0000" });
 
     // The reports show the adjustment on its date and still tie.
     const onDate = await agedReceivables(db, companyId, { asOf: "2026-01-31" });
@@ -896,23 +827,14 @@ describe("revaluation", () => {
     await balanced();
   });
 
-  it("leaves settlement gains exact and its lines out of the bank reconciliation", async () => {
-    const { companyId, eurBank, receivable, fxGain, inv, pay, net } = await world();
+  it("leaves settlement gains exact, and its entries can't be reversed by hand", async () => {
+    const { companyId, receivable, fxGain, inv, pay, net } = await world();
     const rev = await postRevaluation(db, companyId, { date: "2026-01-31" });
     // Paid in February at 1.15: the gain is against the booked 1,100, not the revalued 1,200.
     await pay("1000", "2026-02-10", [{ invoiceId: inv.id, amount: "1000" }], { exchangeRate: "1.15" });
     expect(await net(fxGain)).toBe("-50.00");
     expect(await net(receivable)).toBe("0.00");
     expect(await receivablesCheck(db, companyId)).toMatchObject({ matches: true });
-
-    // The statement shows 500 EUR at month end; the revaluation line is not something to tick.
-    const rec = await startReconciliation(db, companyId, eurBank.id, { statementDate: "2026-01-31", closingBalance: "500.00" });
-    const detail = await getReconciliation(db, companyId, rec.id);
-    expect(detail.lines.map((l) => [l.moneyIn, l.moneyOut])).toEqual([["500.0000", "0.0000"]]);
-    await setCleared(db, companyId, rec.id, { lineIds: detail.lines.map((l) => l.lineId), cleared: true });
-    await completeReconciliation(db, companyId, rec.id);
-    expect(await reconciliationReport(db, companyId, rec.id)).toMatchObject({ reconciles: true });
-    expect((await listBankAccounts(db, companyId)).find((b) => b.id === eurBank.id)!.uncleared).toBe(1); // the payment
 
     // Its entries can't be reversed by hand.
     const err = await expectLedgerError(reverseEntry(db, companyId, rev.bankEntry!.id, { date: "2026-02-02" }), "IMMUTABLE");

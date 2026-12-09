@@ -9,9 +9,11 @@ This page explains how the module works, for users and for developers. The short
 > **Switched off for now.** `INVENTORY_ENABLED` in `src/lib/inventory/enabled.ts` is `false`, so the app offers none of this: no company can turn the module on (the tick at setup and the card under Settings → Features are gone), every page under `/inventory` and the valuation report answer 404, the stock actions are refused and the inventory exports answer 404. Set it to `true` to bring everything back; nothing else needs to change. The tables, the triggers, `src/lib/inventory` and its tests are untouched, so what follows still describes how it works.
 >
 > While it is off:
-> - the Products & Services catalog stays for every company, without the stock fields;
+> - the Products & Services catalog is switched off too (`CATALOG_ENABLED` in `src/lib/catalog/enabled.ts`, see below). Inventory needs it: stocked items are catalog items, so switch the catalog back on first;
 > - a company that had the module on keeps its stock, its Inventory account (still a control account) and every posted document, but has no screen for them. Nothing is migrated or deleted;
 > - invoices, credit notes, bills and supplier credit notes work as they do for a company without the module: no ship-from location, no stock lines, no returns to or from stock.
+
+> **The Products & Services catalog is switched off as well.** `CATALOG_ENABLED` in `src/lib/catalog/enabled.ts` is `false`: there is no Products & Services menu entry, the pages under `/items` answer 404, items can't be added, changed, imported or exported, and invoice, credit note and recurring invoice lines have no item picker (every line is typed in full). An invoice CSV import ignores an item column. The `items` table, `src/lib/catalog` and the tests are untouched; a line that already names an item keeps it. Set it to `true` to bring the catalog back.
 
 - [In short](#in-short)
 - [The model](#the-model)

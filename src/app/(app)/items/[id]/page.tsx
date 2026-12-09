@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { catalogContext } from "@/lib/context";
 import { getItem, itemStockByLocation } from "@/lib/catalog/items";
 import { averageCost } from "@/lib/inventory/costing";
 import { formatQty } from "@/lib/inventory/moves";
@@ -29,7 +29,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
-  const { db, companyId, inventory, canWrite } = await ledgerContext();
+  const { db, companyId, inventory, canWrite } = await catalogContext();
   const id = parseId((await params).id);
   const item = await orNotFound(getItem(db, companyId, id));
   const showStock = inventory && item.trackStock;

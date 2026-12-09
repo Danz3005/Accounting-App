@@ -49,7 +49,7 @@ export type AccountType = (typeof ACCOUNT_TYPES)[number];
 /**
  * Where a balance sheet account's movements show on the cash flow statement.
  * Income and expense accounts have none (they are in net profit); accounts
- * registered as bank accounts are the cash itself.
+ * ticked as cash (`accounts.is_cash`) are the cash itself.
  */
 export const CASH_FLOW_CATEGORIES = ["operating", "investing", "financing"] as const;
 export type CashFlowCategory = (typeof CASH_FLOW_CATEGORIES)[number];
@@ -232,8 +232,13 @@ export const accounts = mysqlTable(
     /** Cash flow statement section; set for asset, liability and equity accounts only. */
     cashFlowCategory: mysqlEnum("cash_flow_category", CASH_FLOW_CATEGORIES),
     /**
-     * Set for a foreign-currency bank account: every line on it carries the
-     * amount in this currency. NULL = the company's base currency.
+     * A cash or bank account: the cash the cash flow statement explains. Only
+     * a postable, non-control asset account (not Accounts Receivable).
+     */
+    isCash: boolean("is_cash").notNull().default(false),
+    /**
+     * Set for a cash account kept in a foreign currency: every line on it
+     * carries the amount in this currency. NULL = the company's base currency.
      */
     currency: currencyCode(),
     description: varchar("description", { length: 500 }),
@@ -245,6 +250,10 @@ export const accounts = mysqlTable(
     check(
       "accounts_cash_flow_chk",
       sql`(${t.type} IN ('income', 'expense')) = (${t.cashFlowCategory} IS NULL)`,
+    ),
+    check(
+      "accounts_cash_chk",
+      sql`${t.isCash} = 0 OR (${t.type} = 'asset' AND ${t.isPostable} = 1 AND ${t.isControl} = 0)`,
     ),
     foreignKey({ columns: [t.parentId], foreignColumns: [t.id], name: "accounts_parent_fk" }).onDelete(
       "restrict",
@@ -1667,183 +1676,6 @@ export type RecurringInvoice = typeof recurringInvoices.$inferSelect;
 export type RecurringInvoiceLine = typeof recurringInvoiceLines.$inferSelect;
 
 // ---------------------------------------------------------------------------
-// Banking: bank accounts, statement imports and reconciliation
-// ---------------------------------------------------------------------------
-// None of this is ledger data. "Cleared" and "matched" point at posted journal
-// lines, which stay immutable.
-
-export const BANK_ACCOUNT_KINDS = ["bank", "cash"] as const;
-export type BankAccountKind = (typeof BANK_ACCOUNT_KINDS)[number];
-
-/** A cash or bank ledger account that is reconciled and counts as cash in the cash flow statement. */
-export const bankAccounts = mysqlTable(
-  "bank_accounts",
-  {
-    id: pk(),
-    companyId: idRef("company_id")
-      .notNull()
-      .references(() => companies.id, { onDelete: "restrict" }),
-    /** The ledger account: a postable, non-control asset that is not the receivable account. */
-    accountId: idRef("account_id")
-      .notNull()
-      .references(() => accounts.id, { onDelete: "restrict" }),
-    kind: mysqlEnum("kind", BANK_ACCOUNT_KINDS).notNull().default("bank"),
-    bankName: varchar("bank_name", { length: 200 }),
-    /** Last digits of the account number, to tell accounts apart. Never the full number. */
-    numberTail: varchar("number_tail", { length: 4 }),
-    /** The CSV column mapping last used for this account (see src/lib/banking/mapping.ts). */
-    csvMapping: json("csv_mapping"),
-    isActive: boolean("is_active").notNull().default(true),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    uniqueIndex("bank_accounts_account_uq").on(t.accountId),
-    index("bank_accounts_company_idx").on(t.companyId),
-  ],
-);
-
-export const RECONCILIATION_STATUSES = ["open", "completed"] as const;
-export type ReconciliationStatus = (typeof RECONCILIATION_STATUSES)[number];
-
-/** One bank statement being (or having been) agreed to the ledger. */
-export const bankReconciliations = mysqlTable(
-  "bank_reconciliations",
-  {
-    id: pk(),
-    companyId: idRef("company_id")
-      .notNull()
-      .references(() => companies.id, { onDelete: "restrict" }),
-    bankAccountId: idRef("bank_account_id").notNull(),
-    statementDate: date("statement_date", { mode: "string" }).notNull(),
-    /** The closing balance of the previous completed reconciliation (0 for the first). */
-    openingBalance: money("opening_balance"),
-    /** The statement's closing balance; negative when overdrawn. */
-    closingBalance: money("closing_balance"),
-    status: mysqlEnum("status", RECONCILIATION_STATUSES).notNull().default("open"),
-    notes: varchar("notes", { length: 1000 }),
-    createdBy: idRef("created_by").references(() => users.id, { onDelete: "restrict" }),
-    completedBy: idRef("completed_by").references(() => users.id, { onDelete: "restrict" }),
-    createdAt: createdAt(),
-    completedAt: datetime("completed_at", { mode: "date", fsp: 3 }),
-  },
-  (t) => [
-    uniqueIndex("bank_recs_account_date_uq").on(t.bankAccountId, t.statementDate),
-    foreignKey({ columns: [t.bankAccountId], foreignColumns: [bankAccounts.id], name: "bank_recs_account_fk" }).onDelete(
-      "restrict",
-    ),
-    check(
-      "bank_recs_status_chk",
-      sql`(${t.status} = 'open' AND ${t.completedAt} IS NULL) OR (${t.status} = 'completed' AND ${t.completedAt} IS NOT NULL)`,
-    ),
-  ],
-);
-
-/** A ledger line cleared by a reconciliation. A line clears at most once. */
-export const bankReconciliationLines = mysqlTable(
-  "bank_reconciliation_lines",
-  {
-    id: pk(),
-    companyId: idRef("company_id")
-      .notNull()
-      .references(() => companies.id, { onDelete: "restrict" }),
-    reconciliationId: idRef("reconciliation_id").notNull(),
-    journalLineId: idRef("journal_line_id").notNull(),
-  },
-  (t) => [
-    uniqueIndex("bank_rec_lines_line_uq").on(t.journalLineId),
-    index("bank_rec_lines_rec_idx").on(t.reconciliationId),
-    foreignKey({
-      columns: [t.reconciliationId],
-      foreignColumns: [bankReconciliations.id],
-      name: "bank_rec_lines_rec_fk",
-    }).onDelete("restrict"),
-    foreignKey({
-      columns: [t.journalLineId],
-      foreignColumns: [journalLines.id],
-      name: "bank_rec_lines_line_fk",
-    }).onDelete("restrict"),
-  ],
-);
-
-export const bankStatementImports = mysqlTable(
-  "bank_statement_imports",
-  {
-    id: pk(),
-    companyId: idRef("company_id")
-      .notNull()
-      .references(() => companies.id, { onDelete: "restrict" }),
-    bankAccountId: idRef("bank_account_id").notNull(),
-    fileName: varchar("file_name", { length: 255 }).notNull(),
-    rowsImported: int("rows_imported", { unsigned: true }).notNull().default(0),
-    rowsSkipped: int("rows_skipped", { unsigned: true }).notNull().default(0),
-    importedBy: idRef("imported_by").references(() => users.id, { onDelete: "restrict" }),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    index("bank_imports_account_idx").on(t.bankAccountId),
-    foreignKey({
-      columns: [t.bankAccountId],
-      foreignColumns: [bankAccounts.id],
-      name: "bank_imports_account_fk",
-    }).onDelete("restrict"),
-  ],
-);
-
-/** A row of an imported bank statement: the bank's side, never ledger data. */
-export const bankStatementLines = mysqlTable(
-  "bank_statement_lines",
-  {
-    id: pk(),
-    companyId: idRef("company_id")
-      .notNull()
-      .references(() => companies.id, { onDelete: "restrict" }),
-    bankAccountId: idRef("bank_account_id").notNull(),
-    importId: idRef("import_id").notNull(),
-    lineDate: date("line_date", { mode: "string" }).notNull(),
-    description: varchar("description", { length: 500 }).notNull(),
-    reference: varchar("reference", { length: 100 }),
-    /** Signed: positive is money in, negative is money out. */
-    amount: decimal("amount", { precision: 19, scale: 4, mode: "string" }).notNull(),
-    /** SHA-256 of date, amount, description and reference; with occurrence it spots re-imported rows. */
-    lineHash: char("line_hash", { length: 64 }).notNull(),
-    /** 1 for the first identical row of the account, 2 for the second... */
-    occurrence: int("occurrence", { unsigned: true }).notNull().default(1),
-    /** The ledger line this row is matched to. A ledger line matches at most one row. */
-    journalLineId: idRef("journal_line_id"),
-    ignored: boolean("ignored").notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    uniqueIndex("bank_lines_dedupe_uq").on(t.bankAccountId, t.lineHash, t.occurrence),
-    uniqueIndex("bank_lines_journal_line_uq").on(t.journalLineId),
-    index("bank_lines_account_date_idx").on(t.bankAccountId, t.lineDate),
-    index("bank_lines_import_idx").on(t.importId),
-    foreignKey({
-      columns: [t.bankAccountId],
-      foreignColumns: [bankAccounts.id],
-      name: "bank_lines_account_fk",
-    }).onDelete("restrict"),
-    foreignKey({
-      columns: [t.importId],
-      foreignColumns: [bankStatementImports.id],
-      name: "bank_lines_import_fk",
-    }).onDelete("restrict"),
-    foreignKey({
-      columns: [t.journalLineId],
-      foreignColumns: [journalLines.id],
-      name: "bank_lines_journal_line_fk",
-    }).onDelete("restrict"),
-    check("bank_lines_amount_chk", sql`${t.amount} <> 0`),
-    check("bank_lines_ignored_chk", sql`NOT (${t.ignored} AND ${t.journalLineId} IS NOT NULL)`),
-  ],
-);
-
-export type BankAccount = typeof bankAccounts.$inferSelect;
-export type BankReconciliation = typeof bankReconciliations.$inferSelect;
-export type BankStatementImport = typeof bankStatementImports.$inferSelect;
-export type BankStatementLine = typeof bankStatementLines.$inferSelect;
-
-// ---------------------------------------------------------------------------
 // Currencies.
 // The ledger is kept in the company's base currency. A company may also use
 // foreign currencies: each customer, supplier and bank account has one.
@@ -1891,6 +1723,7 @@ export const exchangeRates = mysqlTable(
 
 export const REVALUATION_STATUSES = ["posted", "void"] as const;
 export type RevaluationStatus = (typeof REVALUATION_STATUSES)[number];
+/** "bank" is a foreign cash account (`account_id`); the stored value keeps its old name. */
 export const REVALUATION_KINDS = ["receivable", "payable", "bank"] as const;
 export type RevaluationKind = (typeof REVALUATION_KINDS)[number];
 
@@ -1943,7 +1776,8 @@ export const fxRevaluationLines = mysqlTable(
     revaluationId: idRef("revaluation_id").notNull(),
     kind: mysqlEnum("kind", REVALUATION_KINDS).notNull(),
     currency: currencyCode().notNull(),
-    bankAccountId: idRef("bank_account_id"),
+    /** The foreign cash account of a `cash` line; NULL on receivable and payable lines. */
+    accountId: idRef("account_id"),
     /** The open balance in the currency (payables as a positive amount owed). */
     foreignBalance: decimal("foreign_balance", { precision: 19, scale: 4, mode: "string" }).notNull(),
     rate: fxRate("rate").notNull(),
@@ -1955,7 +1789,7 @@ export const fxRevaluationLines = mysqlTable(
   (t) => [
     index("fx_reval_lines_reval_idx").on(t.revaluationId),
     foreignKey({ columns: [t.revaluationId], foreignColumns: [fxRevaluations.id], name: "fx_reval_lines_reval_fk" }).onDelete("restrict"),
-    foreignKey({ columns: [t.bankAccountId], foreignColumns: [bankAccounts.id], name: "fx_reval_lines_bank_fk" }).onDelete("restrict"),
+    foreignKey({ columns: [t.accountId], foreignColumns: [accounts.id], name: "fx_reval_lines_account_fk" }).onDelete("restrict"),
     check("fx_reval_lines_rate_chk", sql`${t.rate} > 0`),
   ],
 );

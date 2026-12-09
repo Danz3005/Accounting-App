@@ -162,7 +162,7 @@ export function BankSideFields({
   id: string;
   fx: FxData | undefined;
   currency: string | null | undefined;
-  /** The chosen bank account's currency: null = base, undefined = none chosen yet. */
+  /** The chosen cash account's currency: null = base, undefined = none chosen yet. */
   accountCurrency: string | null | undefined;
   date: string;
   /** The payment or refund amount, in `currency`. */

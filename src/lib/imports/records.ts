@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import { accounts, CASH_FLOW_CATEGORIES, customers, items, suppliers, type AccountType, type CashFlowCategory } from "@/db/schema";
-import { parseStatementAmount } from "@/lib/banking/mapping";
+import { parseAmount } from "@/lib/imports/values";
 import { createItem } from "@/lib/catalog/items";
 import { parseCsv } from "@/lib/csv";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
@@ -85,7 +85,7 @@ async function itemReader(db: Executor, companyId: number, decimal: "." | ",") {
     if (!text) return null;
     try {
       // Reads 1,234.50 and $12 the way a statement amount is read; a percent sign is fine on a rate.
-      return parseStatementAmount(text.replace(/%$/, ""), decimal);
+      return parseAmount(text.replace(/%$/, ""), decimal);
     } catch {
       throw new LedgerError("VALIDATION", `${what} "${text}" is not a number.`);
     }

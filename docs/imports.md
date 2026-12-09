@@ -6,7 +6,9 @@ Bringing customers, suppliers, products & services and the chart of accounts in 
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
-For bank statements see [Banking](banking.md); for account balances and stock from another system see [Opening balances](opening-balances.md).
+> **Products & services are switched off for now** (`CATALOG_ENABLED` in `src/lib/catalog/enabled.ts`): there is no page to import them from, the import is refused, and an invoice file's item column is ignored (the form does not offer it and the server drops it). Everything below about items describes how it works when the catalog is on.
+
+For account balances and stock from another system see [Opening balances](opening-balances.md). Bank statements can't be imported: banking was removed from the app.
 
 ## Lists
 

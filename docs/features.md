@@ -18,7 +18,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Register and sign in: argon2id hashing, database sessions, lockout after 5 failed logins, no user enumeration.
 - [x] Registration can be closed (`REGISTRATION_OPEN=false`); command-line password reset.
 - [x] Company setup for new users; Members page where owners add and remove people.
-- [x] Four roles (owner, accountant, bookkeeper, viewer) with a fixed permission table: only owners and accountants close periods, change tax codes and currencies, reopen reconciliations and see the audit log; viewers change nothing.
+- [x] Four roles (owner, accountant, bookkeeper, viewer) with a fixed permission table: only owners and accountants close periods, change tax codes and currencies and see the audit log; viewers change nothing.
 - [x] Every page and server action re-checks the session and company membership.
 
 ## Invoicing
@@ -70,14 +70,9 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Depreciation runs (DEP-0001…): straight line on cost, up to a month end, catching up missed months; posts Dr depreciation expense / Cr accumulated depreciation; only the latest run can be voided.
 - [x] The register checked against the asset and accumulated depreciation accounts, with the differences listed.
 
-## Banking
-Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.ts`); the code stays. See [banking.md](banking.md).
-
-- [x] Bank and cash accounts, each linked to one ledger account.
-- [x] Spend money and receive money: a plain expense or receipt with no bill, invoice or statement row, split over several accounts if needed (no tax; a purchase with tax to reclaim is a bill).
-- [x] Bank statement import from CSV (column mapping remembered per account), OFX / QFX and QIF: preview, duplicates skipped.
-- [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
-- [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
+## Cash accounts
+- [x] Any postable asset account can be ticked *Counts as cash* (1010 Cash and 1020 Bank Account are ticked for new companies): the cash flow statement explains the change in these accounts.
+- Banking (bank account records, statement import and matching, bank reconciliation, spend and receive money) was removed from the app, with its tables. Money in and out goes through payments, bills or journal entries.
 
 ## Multiple currencies
 Switched off in the app for now (`MULTI_CURRENCY_ENABLED` in `src/lib/currency/enabled.ts`); the code stays. See [currencies.md](currencies.md).
@@ -85,8 +80,8 @@ Switched off in the app for now (`MULTI_CURRENCY_ENABLED` in `src/lib/currency/e
 - [x] Foreign currencies switched on per company, with a rate table you type in (Settings → Currencies).
 - [x] One currency per customer and supplier: their invoices, credit notes, bills, supplier credit notes, receipts and payments are in it, booked at the rate on the document.
 - [x] Realised exchange gains and losses posted exactly when a document is settled, credit is applied or refunded.
-- [x] Bank accounts kept in a foreign currency, imported and reconciled in that currency.
-- [x] Month-end revaluation of open receivables, payables and foreign bank balances (REV-0001…), with the next-day undo for receivables and payables.
+- [x] Cash accounts kept in a foreign currency, with the foreign amount on every line.
+- [x] Month-end revaluation of open receivables, payables and foreign cash balances (REV-0001…), with the next-day undo for receivables and payables.
 - [x] The ledger and every report stay in the base currency.
 
 ## Opening balances
@@ -96,7 +91,7 @@ Switched off in the app for now (`MULTI_CURRENCY_ENABLED` in `src/lib/currency/e
 
 ## Optional modules
 - [x] Modules switched on per company, at setup or in Settings → Features (owners only). Inventory is the only module, and it is switched off for now, so there is none to offer.
-- [x] Products & Services catalog for every company, with an item picker on invoice lines.
+- [x] Products & Services catalog for every company, with an item picker on invoice lines. Switched off in the app for now (`CATALOG_ENABLED` in `src/lib/catalog/enabled.ts`); the code stays. Invoice lines are typed in full.
 
 ## Inventory (when switched on)
 Switched off in the app for now (`INVENTORY_ENABLED` in `src/lib/inventory/enabled.ts`); the code stays. See [inventory.md](inventory.md).
@@ -110,7 +105,7 @@ Switched off in the app for now (`INVENTORY_ENABLED` in `src/lib/inventory/enabl
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
 ## Importing lists and documents
-- [x] Customers, suppliers and products & services from a CSV file: columns guessed from their names, preview, a check that changes nothing, all-or-nothing import.
+- [x] Customers, suppliers and products & services from a CSV file: columns guessed from their names, preview, a check that changes nothing, all-or-nothing import. (The products & services import is off while the catalog is.)
 - [x] The chart of accounts from a CSV file (code, name, type, parent, header), with type names from other systems understood, and its export in the same columns.
 - [x] Records already there (same name, or same SKU for an item) are skipped, never changed, so a file can be imported twice.
 - [x] The opening trial balance can be filled in from a CSV file (account code, debit and credit or one balance column).
@@ -119,5 +114,4 @@ Switched off in the app for now (`INVENTORY_ENABLED` in `src/lib/inventory/enabl
 
 ## Not built yet
 - [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
-- [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
 - [ ] Posting the sale of a fixed asset (record it as a journal entry for now); reducing-balance depreciation.

@@ -2,8 +2,6 @@ import Link from "next/link";
 import { writeContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getInvoiceSettings } from "@/lib/invoicing";
-import { bankPrefill } from "@/lib/banking";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { getPurchaseSettings, listSuppliers, openBills, supplierCreditTotal } from "@/lib/purchasing";
@@ -16,12 +14,11 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
   const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
-  const [suppliers, accounts, settings, invoice, fromBank, fx] = await Promise.all([
+  const [suppliers, accounts, settings, invoice, fx] = await Promise.all([
     listSuppliers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getPurchaseSettings(db, companyId),
     getInvoiceSettings(db, companyId),
-    BANKING_ENABLED ? bankPrefill(db, companyId, sp.statementLine, "out") : Promise.resolve(null),
     fxFormData(db, ctx),
   ]);
   const requested = Number(sp.supplier);
@@ -30,18 +27,13 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
     ? await Promise.all([openBills(db, companyId, supplier.id), supplierCreditTotal(db, companyId, supplier.id)])
     : [[], "0"];
   const paidFrom = accounts.filter((a) => a.type === "asset" && !a.isControl && a.id !== invoice.receivableAccountId);
-  // Opened from a bank statement row: the money left that bank account.
-  const preferred = fromBank?.accountId ?? settings.defaultPaymentAccountId;
+  const preferred = settings.defaultPaymentAccountId;
   const defaultPaidFrom = paidFrom.some((a) => a.id === preferred) ? preferred : null;
 
   return (
     <>
       <PageHeader
-        back={
-          fromBank
-            ? { href: `/banking/${fromBank.bankAccountId}`, label: "Bank statement" }
-            : { href: "/supplier-payments", label: "Supplier payments" }
-        }
+        back={{ href: "/supplier-payments", label: "Supplier payments" }}
         title="Pay supplier"
         subtitle="Money paid to a supplier. Apply it to their bills; anything left over is kept as supplier credit."
       />
@@ -71,8 +63,7 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
           defaultPaidFromAccountId={defaultPaidFrom}
           preselectBillId={Number(sp.bill) || null}
           existingCredit={existingCredit}
-          defaultDate={fromBank?.date ?? todayIso()}
-          fromBank={fromBank}
+          defaultDate={todayIso()}
           currency={supplier?.currency ?? null}
           fx={fx}
         />

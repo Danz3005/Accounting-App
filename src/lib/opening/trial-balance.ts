@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { parseStatementAmount } from "@/lib/banking/mapping";
+import { parseAmount } from "@/lib/imports/values";
 import { parseCsv } from "@/lib/csv";
 
 // Reading the old system's trial balance from a CSV file, to fill in the
@@ -57,7 +57,7 @@ export function readTrialBalance(
     if (!raw) continue;
     let amount: Decimal;
     try {
-      const read = (i: number) => new Decimal(parseStatementAmount(r[i] ?? "", decimal) ?? 0);
+      const read = (i: number) => new Decimal(parseAmount(r[i] ?? "", decimal) ?? 0);
       amount = balance >= 0 ? read(balance) : read(debit).minus(read(credit));
     } catch {
       out.error = `Row ${index + 2}: the amount of account ${raw} is not a number.`;

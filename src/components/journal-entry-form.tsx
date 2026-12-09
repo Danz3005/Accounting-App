@@ -14,7 +14,7 @@ export interface AccountOption {
   code: string;
   name: string;
   type: AccountType;
-  /** A bank account kept in a foreign currency; null or absent = the base currency. */
+  /** A cash account kept in a foreign currency; null or absent = the base currency. */
   currency?: string | null;
 }
 

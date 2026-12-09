@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, ne } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { accounts, bills, customers, invoices, items, journalEntries, suppliers } from "@/db/schema";
-import { DATE_FORMAT_LABELS, parseStatementAmount, parseStatementDate } from "@/lib/banking/mapping";
+import { DATE_FORMAT_LABELS, parseAmount, parseDate } from "@/lib/imports/values";
 import { isIsoDate } from "@/lib/dates";
 import { createInvoice } from "@/lib/invoicing/invoices";
 import { createEntry, normalizeEntry } from "@/lib/ledger/entries";
@@ -57,7 +57,7 @@ export async function codeMaps(db: Executor, companyId: number) {
 function readers(mapping: ImportMapping, maps: Awaited<ReturnType<typeof codeMaps>>) {
   return {
     date(text: string, what: string): string {
-      const iso = parseStatementDate(text, mapping.dateFormat);
+      const iso = parseDate(text, mapping.dateFormat);
       if (!iso) throw invalid(`${what} "${text}" doesn't fit the date format chosen: ${DATE_FORMAT_LABELS[mapping.dateFormat]}.`);
       return iso;
     },
@@ -65,7 +65,7 @@ function readers(mapping: ImportMapping, maps: Awaited<ReturnType<typeof codeMap
     number(text: string, what: string): string | null {
       if (!text) return null;
       try {
-        return parseStatementAmount(text.replace(/%$/, ""), mapping.decimal);
+        return parseAmount(text.replace(/%$/, ""), mapping.decimal);
       } catch {
         throw invalid(`${what} "${text}" is not a number.`);
       }

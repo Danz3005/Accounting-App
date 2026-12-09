@@ -1,6 +1,6 @@
 import { input, label } from "./ui";
 
-/** What a customer, supplier or bank account form needs to offer a currency. */
+/** What a customer or supplier form needs to offer a currency. */
 export interface CurrencyChoice {
   base: string;
   foreign: string[];
@@ -9,7 +9,7 @@ export interface CurrencyChoice {
 }
 
 /**
- * The currency of a customer, supplier or bank account. Rendered only for
+ * The currency of a customer or supplier. Rendered only for
  * companies that use a foreign currency. A locked field is not submitted, so
  * the saved currency stays as it is.
  */

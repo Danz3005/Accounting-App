@@ -5,6 +5,7 @@ import {
   ACCOUNT_TYPES,
   CASH_FLOW_CATEGORIES,
   accounts,
+  companies,
   journalLines,
   type Account,
   type AccountType,
@@ -106,13 +107,15 @@ const accountUpdate = z.object({
   description: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
   cashFlowCategory: z.enum(CASH_FLOW_CATEGORIES).optional(),
+  /** Counts as cash in the cash flow statement: postable, non-control asset accounts, never Accounts Receivable. */
+  isCash: z.boolean().optional(),
 });
 
 /**
- * Only descriptive fields, the active flag and the cash flow category can
- * change. Code, type and postability are fixed once created, so history
- * keeps its meaning. (The category only decides where the cash flow
- * statement shows the account; no posted figure changes.)
+ * Only descriptive fields, the active flag, the cash flow category and the
+ * cash flag can change. Code, type and postability are fixed once created,
+ * so history keeps its meaning. (The category and the cash flag only decide
+ * how the cash flow statement shows the account; no posted figure changes.)
  */
 export async function updateAccount(
   db: Executor,
@@ -125,17 +128,33 @@ export async function updateAccount(
   if (data.cashFlowCategory && !hasCashFlowCategory(before.type)) {
     throw new LedgerError("VALIDATION", "Only asset, liability and equity accounts have a cash flow category.");
   }
-  await db
-    .update(accounts)
-    .set({ ...data, description: data.description === undefined ? undefined : data.description || null })
-    .where(and(eq(accounts.companyId, companyId), eq(accounts.id, id)));
+  if (data.isCash && !before.isCash) {
+    if (before.type !== "asset" || !before.isPostable || before.isControl) {
+      throw new LedgerError("VALIDATION", "Only a postable asset account that is not a control account can count as cash.");
+    }
+    const [company] = await db
+      .select({ receivableAccountId: companies.receivableAccountId })
+      .from(companies)
+      .where(eq(companies.id, companyId));
+    if (company?.receivableAccountId === id) {
+      throw new LedgerError("VALIDATION", "Accounts Receivable can't count as cash.");
+    }
+  }
+  try {
+    await db
+      .update(accounts)
+      .set({ ...data, description: data.description === undefined ? undefined : data.description || null })
+      .where(and(eq(accounts.companyId, companyId), eq(accounts.id, id)));
+  } catch (err) {
+    translateDbError(err);
+  }
   await writeAudit(db, {
     companyId,
     entityType: "account",
     entityId: id,
     action: data.isActive === false && before.isActive ? "deactivate" : "update",
     details: {
-      before: { name: before.name, isActive: before.isActive, cashFlowCategory: before.cashFlowCategory },
+      before: { name: before.name, isActive: before.isActive, cashFlowCategory: before.cashFlowCategory, isCash: before.isCash },
       after: data,
     },
   });

@@ -320,7 +320,6 @@ describe("roles and permissions", () => {
       "books.write",
       "periods.manage",
       "accounting.settings",
-      "reconciliation.reopen",
       "audit.view",
     ]);
     // Bookkeepers enter transactions and nothing else.
