@@ -7,6 +7,7 @@ import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEnt
 import { clearedLines } from "@/lib/banking";
 import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { findOpeningBalanceForEntry } from "@/lib/opening";
+import { findDepreciationRunForEntry } from "@/lib/assets";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
@@ -18,7 +19,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
   const { db, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, cleared] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, depreciation, cleared] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
@@ -29,6 +30,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
     findSupplierCreditForEntry(db, companyId, id),
     findSupplierRefundForEntry(db, companyId, id),
     findOpeningBalanceForEntry(db, companyId, id),
+    findDepreciationRunForEntry(db, companyId, id),
     clearedLines(
       db,
       companyId,
@@ -85,6 +87,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             opening balances of {formatDate(opening.openingDate)}
           </Link>
           .{!e.reversalOf && opening.status === "posted" && " To cancel it, void them there."}
+        </div>
+      )}
+      {depreciation && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by depreciation run{" "}
+          <Link href={`/assets/depreciation/${depreciation.id}`} className="font-medium underline">
+            {depreciation.label}
+          </Link>
+          .{!e.reversalOf && depreciation.status === "posted" && " To cancel it, void the run."}
         </div>
       )}
       {invoice && (
@@ -284,7 +295,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && canWrite && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && !depreciation && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

@@ -33,7 +33,7 @@ const WRITE_LINK = new RegExp(`href=\\{?[\`"][^\`"]*/(${[...WRITE_SEGMENTS, ...W
 const ACTION = /<(?!PrintButton\b)([A-Z]\w*(Form|Forms|Actions|Button)|StatementTable|Workspace)\b|@\/app\/actions\//;
 /** The page looked at the role: `canWrite` from the context, or a narrower `can(role, ...)`. */
 const ROLE_CHECK = /\bcanWrite\b|\bcan\(role\b/;
-const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|bankingWriteContext)\(/;
+const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|bankingWriteContext|multiCurrencyWriteContext)\(/;
 
 describe("view-only access", () => {
   const all = routes().filter((r) => !EXEMPT.includes(r));
@@ -46,7 +46,7 @@ describe("view-only access", () => {
 
   it("sends viewers away from every page that only enters or changes something", () => {
     const open = all.filter(isWriteRoute).filter((r) => !WRITE_CONTEXT.test(source(r)));
-    expect(open, "these pages must use writeContext(), inventoryWriteContext() or bankingWriteContext()").toEqual([]);
+    expect(open, "these pages must use writeContext(), inventoryWriteContext(), bankingWriteContext() or multiCurrencyWriteContext()").toEqual([]);
   });
 
   it("keeps the view-only redirect off pages that are for reading", () => {
@@ -70,5 +70,25 @@ describe("view-only access", () => {
     expect(banking.length).toBeGreaterThan(5);
     const open = banking.filter((r) => !/\b(bankingContext|bankingWriteContext)\(/.test(source(r)));
     expect(open, "these pages must use bankingContext() or bankingWriteContext()").toEqual([]);
+  });
+
+  // So is inventory (src/lib/inventory/enabled.ts): `inventoryContext()` answers 404 while it is off.
+  it("keeps every inventory page behind the inventory switch", () => {
+    const inventory = all.filter(
+      (r) => r === "inventory" || r.startsWith("inventory/") || r === "reports/inventory-valuation",
+    );
+    expect(inventory.length).toBeGreaterThan(10);
+    const open = inventory.filter((r) => !/\b(inventoryContext|inventoryWriteContext)\(/.test(source(r)));
+    expect(open, "these pages must use inventoryContext() or inventoryWriteContext()").toEqual([]);
+  });
+
+  // And multiple currencies (src/lib/currency/enabled.ts).
+  it("keeps every currency page behind the currency switch", () => {
+    const currency = all.filter(
+      (r) => r === "settings/currencies" || r === "revaluation" || r.startsWith("revaluation/"),
+    );
+    expect(currency.length).toBe(4);
+    const open = currency.filter((r) => !/\b(multiCurrencyContext|multiCurrencyWriteContext)\(/.test(source(r)));
+    expect(open, "these pages must use multiCurrencyContext() or multiCurrencyWriteContext()").toEqual([]);
   });
 });

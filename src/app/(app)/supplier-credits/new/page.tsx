@@ -7,6 +7,7 @@ import { BillForm } from "@/components/bill-form";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { billFormData } from "../../bills/form-data";
 import { returnFormData } from "../form-data";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 
 export const metadata = { title: "New supplier credit note" };
 
@@ -47,7 +48,7 @@ export default async function NewSupplierCreditPage({ searchParams }: PageProps<
         back={
           bill
             ? { href: `/bills/${bill.id}`, label: `Bill ${bill.label}` }
-            : from?.receipt
+            : from?.receipt && INVENTORY_ENABLED
               ? { href: `/inventory/receipts/${from.receipt.id}`, label: `Receipt ${from.receipt.label}` }
               : { href: "/supplier-credits", label: "Supplier credit notes" }
         }

@@ -1,4 +1,6 @@
 import { BANKING_ENABLED } from "@/lib/banking/enabled";
+import { MULTI_CURRENCY_ENABLED } from "@/lib/currency/enabled";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Executor } from "@/db";
 import { and, desc, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
@@ -56,6 +58,10 @@ export const AUDIT_ENTITY_TYPES = [
   "fx_revaluation",
   "tax_code",
   "opening_balance",
+  "asset_class",
+  "fixed_asset",
+  "depreciation_run",
+  "tax_estimate",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -87,6 +93,10 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   fx_revaluation: "Revaluation",
   tax_code: "Tax code",
   opening_balance: "Opening balances",
+  asset_class: "Asset class",
+  fixed_asset: "Fixed asset",
+  depreciation_run: "Depreciation run",
+  tax_estimate: "Tax & zakat estimate",
 };
 
 export async function writeAudit(
@@ -145,25 +155,33 @@ export function auditEntityHref(entityType: string, entityId: number): string | 
     case "item":
       return `/items/${entityId}`;
     case "location":
-      return "/inventory/locations";
+      return INVENTORY_ENABLED ? "/inventory/locations" : null;
     case "supplier":
       return `/suppliers/${entityId}`;
     case "stock_receipt":
-      return `/inventory/receipts/${entityId}`;
+      return INVENTORY_ENABLED ? `/inventory/receipts/${entityId}` : null;
     case "stock_adjustment":
-      return `/inventory/adjustments/${entityId}`;
+      return INVENTORY_ENABLED ? `/inventory/adjustments/${entityId}` : null;
     case "stock_transfer":
-      return `/inventory/transfers/${entityId}`;
+      return INVENTORY_ENABLED ? `/inventory/transfers/${entityId}` : null;
     case "bank_account":
       return BANKING_ENABLED ? `/banking/${entityId}` : null;
     case "exchange_rate":
-      return "/settings/currencies";
+      return MULTI_CURRENCY_ENABLED ? "/settings/currencies" : null;
     case "fx_revaluation":
-      return `/revaluations/${entityId}`;
+      return MULTI_CURRENCY_ENABLED ? `/revaluation/${entityId}` : null;
     case "tax_code":
       return "/settings/tax-codes";
     case "opening_balance":
       return "/settings/opening-balances";
+    case "asset_class":
+      return "/assets/classes";
+    case "fixed_asset":
+      return `/assets/${entityId}`;
+    case "depreciation_run":
+      return `/assets/depreciation/${entityId}`;
+    case "tax_estimate":
+      return "/reports/tax-zakat";
     default:
       return null;
   }

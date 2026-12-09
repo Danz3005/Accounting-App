@@ -11,13 +11,21 @@ import {
   updateFxAccounts,
   voidRevaluation,
 } from "@/lib/currency";
-import { asMember } from "./member";
+import { MULTI_CURRENCY_ENABLED, MULTI_CURRENCY_OFF_MESSAGE } from "@/lib/currency/enabled";
+import { LedgerError } from "@/lib/ledger/errors";
+import { asMember as asAnyMember } from "./member";
 import { toState, type ActionState } from "./state";
 
 // Currencies, the rate table and revaluation. Every action re-checks the
 // session and membership through asMember. Which currencies the company uses
 // and where exchange differences post is for owners and accountants; rates and revaluation
-// are day-to-day bookkeeping.
+// are day-to-day bookkeeping. Every action is refused while multiple
+// currencies are switched off (src/lib/currency/enabled.ts).
+
+const asMember: typeof asAnyMember = async (fn, permission) => {
+  if (!MULTI_CURRENCY_ENABLED) throw new LedgerError("FEATURE_DISABLED", MULTI_CURRENCY_OFF_MESSAGE);
+  return asAnyMember(fn, permission);
+};
 
 function revalidateBooks() {
   revalidatePath("/", "layout");

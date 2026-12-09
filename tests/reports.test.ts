@@ -19,6 +19,7 @@ import {
   defaultCashFlowCategory,
   previousPeriod,
   profitAndLoss,
+  profitAndLossByMonth,
   updateAccount,
 } from "@/lib/ledger";
 import { listAuditLog } from "@/lib/ledger/audit";
@@ -97,6 +98,42 @@ describe("profit and loss", () => {
     await expect(profitAndLoss(db, ctx.companyId, { from: "2026-03-01", to: "2026-02-01" })).rejects.toThrow(
       /start date/,
     );
+  });
+
+  it("shows the year month by month, adding up to the year's profit & loss", async () => {
+    const ctx = await freshCompany();
+    const cogs = ctx.acct("5010");
+    await post(ctx, "2026-01-31", ctx.cash, ctx.revenue, "1000");
+    await post(ctx, "2026-02-01", ctx.rent, ctx.cash, "300");
+    await post(ctx, "2026-02-28", ctx.cash, ctx.revenue, "500.55");
+    await post(ctx, "2026-02-28", cogs, ctx.cash, "120");
+    await post(ctx, "2026-12-31", ctx.rent, ctx.cash, "200");
+    await createFiscalYear(db, ctx.companyId, 2027);
+    await post(ctx, "2027-01-01", ctx.cash, ctx.revenue, "999"); // next year: not in it
+
+    const byMonth = await profitAndLossByMonth(db, ctx.companyId, { year: 2026 });
+    expect(byMonth.months).toHaveLength(12);
+    expect(byMonth.months[1]).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    const cents = (values: string[]) => values.map((v) => money(v).toFixed(2));
+    const quiet = Array<string>(9).fill("0.00");
+    expect(cents(byMonth.income.months)).toEqual(["1000.00", "500.55", ...quiet, "0.00"]);
+    expect(cents(byMonth.costOfSales.months)).toEqual(["0.00", "120.00", ...quiet, "0.00"]);
+    expect(cents(byMonth.expenses.months)).toEqual(["0.00", "300.00", ...quiet, "200.00"]);
+    expect(cents(byMonth.grossProfit!.months)).toEqual(["1000.00", "380.55", ...quiet, "0.00"]);
+    expect(cents(byMonth.netProfit.months)).toEqual(["1000.00", "80.55", ...quiet, "-200.00"]);
+    expect(byMonth.income.groups[0].lines[0]).toMatchObject({ code: "4020", total: "1500.5500" });
+
+    // Each month is that month's profit & loss, and the total column is the year's.
+    const february = await profitAndLoss(db, ctx.companyId, { from: "2026-02-01", to: "2026-02-28" });
+    expect(byMonth.netProfit.months[1]).toBe(february.netProfit.amount);
+    const year = await profitAndLoss(db, ctx.companyId, { from: "2026-01-01", to: "2026-12-31" });
+    expect(byMonth.income.total).toBe(year.income.total);
+    expect(byMonth.costOfSales.total).toBe(year.costOfSales.total);
+    expect(byMonth.expenses.total).toBe(year.expenses.total);
+    expect(byMonth.grossProfit!.total).toBe(year.grossProfit!.amount);
+    expect(byMonth.netProfit.total).toBe(year.netProfit.amount);
+
+    await expect(profitAndLossByMonth(db, ctx.companyId, { year: 20.5 })).rejects.toThrow(/valid year/);
   });
 });
 

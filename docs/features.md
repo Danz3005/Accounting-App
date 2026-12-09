@@ -55,11 +55,20 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 
 ## Reports
 - [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
+- [x] Profit & loss by month: a year's twelve months side by side with the year's total.
 - [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
 - [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
 - [x] Aged payables for any date, the same buckets, net of unused supplier credit, reconciled to Accounts Payable.
 - [x] Cash flow statement (indirect method) for any date range, tied to the change in the cash and bank accounts.
+- [x] Fixed asset schedule for a year, per class: opening value, additions, depreciation, disposals, closing value.
+- [x] Tax & zakat estimate for a sole proprietor in Malaysia: zakat on the year's profit, personal reliefs with their limits, tax to pay after the zakat rebate. A calculator; it posts nothing. See [tax-estimate.md](tax-estimate.md).
 - [x] CSV export of every report and list (Export CSV button on each page).
+
+## Fixed assets
+- [x] Asset classes with a yearly depreciation rate and their cost, accumulated depreciation and expense accounts.
+- [x] A register of assets: cost, date bought, depreciation brought over from another system, disposal date.
+- [x] Depreciation runs (DEP-0001…): straight line on cost, up to a month end, catching up missed months; posts Dr depreciation expense / Cr accumulated depreciation; only the latest run can be voided.
+- [x] The register checked against the asset and accumulated depreciation accounts, with the differences listed.
 
 ## Banking
 Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.ts`); the code stays. See [banking.md](banking.md).
@@ -71,6 +80,8 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 - [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
 
 ## Multiple currencies
+Switched off in the app for now (`MULTI_CURRENCY_ENABLED` in `src/lib/currency/enabled.ts`); the code stays. See [currencies.md](currencies.md).
+
 - [x] Foreign currencies switched on per company, with a rate table you type in (Settings → Currencies).
 - [x] One currency per customer and supplier: their invoices, credit notes, bills, supplier credit notes, receipts and payments are in it, booked at the rate on the document.
 - [x] Realised exchange gains and losses posted exactly when a document is settled, credit is applied or refunded.
@@ -84,10 +95,12 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 - [x] The opening balance account shows what is still missing: zero when everything is in.
 
 ## Optional modules
-- [x] Modules switched on per company, at setup or in Settings → Features (owners only).
+- [x] Modules switched on per company, at setup or in Settings → Features (owners only). Inventory is the only module, and it is switched off for now, so there is none to offer.
 - [x] Products & Services catalog for every company, with an item picker on invoice lines.
 
 ## Inventory (when switched on)
+Switched off in the app for now (`INVENTORY_ENABLED` in `src/lib/inventory/enabled.ts`); the code stays. See [inventory.md](inventory.md).
+
 - [x] Multiple locations and a supplier list.
 - [x] Perpetual inventory at weighted-average cost.
 - [x] Stock receipts (draft, post, void), transfers between locations, adjustments, opening stock and stock counts.
@@ -107,3 +120,4 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 ## Not built yet
 - [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
 - [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
+- [ ] Posting the sale of a fixed asset (record it as a journal entry for now); reducing-balance depreciation.

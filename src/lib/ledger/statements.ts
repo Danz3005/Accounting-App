@@ -213,6 +213,154 @@ export async function profitAndLoss(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Profit & loss by month: the twelve months of a year side by side
+// ---------------------------------------------------------------------------
+
+export interface MonthlyLine {
+  accountId: number;
+  code: string;
+  name: string;
+  /** January to December, in the account's normal direction for the section. */
+  months: string[];
+  total: string;
+}
+
+export interface MonthlyGroup {
+  headerId: number | null;
+  code: string | null;
+  name: string | null;
+  lines: MonthlyLine[];
+  months: string[];
+  total: string;
+}
+
+export interface MonthlySection {
+  key: string;
+  title: string;
+  groups: MonthlyGroup[];
+  months: string[];
+  total: string;
+}
+
+export interface MonthlyResult {
+  months: string[];
+  total: string;
+}
+
+export interface ProfitAndLossByMonth {
+  year: number;
+  /** The first and last day of each month, January first. */
+  months: Array<{ from: string; to: string }>;
+  income: MonthlySection;
+  costOfSales: MonthlySection;
+  expenses: MonthlySection;
+  grossProfit: MonthlyResult | null;
+  netProfit: MonthlyResult;
+}
+
+/** Adds up columns: one figure per month over a list of rows. */
+const addColumns = (rows: Array<{ months: string[] }>, count: number) =>
+  Array.from({ length: count }, (_, m) => toDbAmount(sum(rows.map((r) => r.months[m]))));
+
+/** `section` with a column per month. Accounts that are zero in every month are left out. */
+function monthlySection(
+  key: string,
+  title: string,
+  rows: AccountBalance[],
+  headers: Headers,
+  columns: Array<Map<number, Decimal>>,
+): MonthlySection {
+  const groups = new Map<number | null, MonthlyGroup>();
+  for (const r of rows) {
+    const amounts = columns.map((c) => c.get(r.accountId) ?? money(0));
+    if (amounts.every((a) => a.isZero())) continue;
+    const headerId = r.parentId && headers.has(r.parentId) ? r.parentId : null;
+    let g = groups.get(headerId);
+    if (!g) {
+      const h = headerId ? headers.get(headerId)! : null;
+      g = { headerId, code: h?.code ?? null, name: h?.name ?? null, lines: [], months: [], total: "0" };
+      groups.set(headerId, g);
+    }
+    g.lines.push({
+      accountId: r.accountId,
+      code: r.code,
+      name: r.name,
+      months: amounts.map(toDbAmount),
+      total: toDbAmount(sum(amounts)),
+    });
+  }
+  const list = [...groups.values()].sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
+  for (const g of list) {
+    g.months = addColumns(g.lines, columns.length);
+    g.total = toDbAmount(sum(g.months));
+  }
+  const months = addColumns(list, columns.length);
+  return { key, title, groups: list, months, total: toDbAmount(sum(months)) };
+}
+
+/**
+ * The profit & loss of one calendar year with a column per month and a total.
+ * Each month is the same figure `profitAndLoss` gives for that month, so the
+ * total column is the year's profit & loss.
+ */
+export async function profitAndLossByMonth(
+  db: Executor,
+  companyId: number,
+  opts: { year: number },
+): Promise<ProfitAndLossByMonth> {
+  if (!Number.isInteger(opts.year) || opts.year < 1900 || opts.year > 9999) {
+    throw new LedgerError("VALIDATION", "Enter a valid year.");
+  }
+  const months = Array.from({ length: 12 }, (_, m) => ({
+    from: `${opts.year}-${String(m + 1).padStart(2, "0")}-01`,
+    to: lastDayOfMonth(opts.year, m + 1),
+  }));
+  const [perMonth, headers, [company]] = await Promise.all([
+    Promise.all(months.map((m) => accountBalances(db, companyId, { from: m.from, asOf: m.to }))),
+    headerAccounts(db, companyId),
+    db
+      .select({ cogs: companies.cogsAccountId, adjustments: companies.adjustmentAccountId })
+      .from(companies)
+      .where(eq(companies.id, companyId)),
+  ]);
+  // Every month lists the same postable accounts; the first gives their order, type and header.
+  const rows = perMonth[0];
+  const columns = perMonth.map(byAccount);
+
+  const cosIds = new Set([company?.cogs, company?.adjustments].filter((x): x is number => Boolean(x)));
+  const income = monthlySection("income", "Income", rows.filter((r) => r.type === "income"), headers, columns);
+  const costOfSales = monthlySection(
+    "cost-of-sales",
+    "Cost of sales",
+    rows.filter((r) => r.type === "expense" && cosIds.has(r.accountId)),
+    new Map(), // no sub-heading, as on the profit & loss
+    columns,
+  );
+  const expenses = monthlySection(
+    "expenses",
+    "Expenses",
+    rows.filter((r) => r.type === "expense" && !cosIds.has(r.accountId)),
+    headers,
+    columns,
+  );
+  const result = (...less: MonthlySection[]): MonthlyResult => {
+    const perMonthResult = months.map((_, m) =>
+      toDbAmount(less.reduce((left, s) => left.minus(s.months[m]), money(income.months[m]))),
+    );
+    return { months: perMonthResult, total: toDbAmount(sum(perMonthResult)) };
+  };
+  return {
+    year: opts.year,
+    months,
+    income,
+    costOfSales,
+    expenses,
+    grossProfit: costOfSales.groups.length > 0 ? result(costOfSales) : null,
+    netProfit: result(costOfSales, expenses),
+  };
+}
+
 export interface BalanceSheet {
   asOf: string;
   assets: StatementSection;

@@ -190,6 +190,27 @@
       "when": 1796720613012,
       "tag": "0026_supplier_return_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1796784670291,
+      "tag": "0027_fixed_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1796784728667,
+      "tag": "0028_fixed_asset_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796785467359,
+      "tag": "0029_tax_estimates",
+      "breakpoints": true
     }
   ]
 }
