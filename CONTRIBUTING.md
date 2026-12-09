@@ -18,7 +18,7 @@ npm run dev
 
 That is the whole setup: it creates `.env`, installs packages, starts the database in Docker, applies migrations, starts the app and opens the browser. Register an account and set up a company to get an empty set of books. Details and fixes for common problems are in the [README](README.md#quick-start).
 
-Want data to look at? After setting up a company **with inventory switched on**, run `npm run db:seed-demo -- <your email>` for about six months of realistic activity. `npm run db:reset` takes you back to an empty database.
+Want data to look at? After setting up a company **with inventory switched on**, run `npm run db:seed-demo -- <your email>` for about six months of realistic activity. Running it again later adds only the parts your company does not have yet. `npm run db:reset` takes you back to an empty database.
 
 ## 2. Where things live
 
@@ -115,10 +115,11 @@ npm run test:watch                # re-run on save
 - Tests run against the separate `accounting_test` database, which is dropped and rebuilt from the migrations at the start of every run. Your development data is never touched.
 - Each test creates its own company with `freshCompany()` (`tests/helpers.ts`), so tests don't depend on each other.
 - The database must be running: `npm run dev` or `npm run db:up`.
+- `tests/demo-seed.test.ts` builds the whole demo company (`scripts/demo-data.ts`, the code behind `npm run db:seed-demo`) and checks that everything still reconciles. If your change breaks it, the demo data needs the same change. When you add a feature worth showing, add it there as a new part with its own marker, so companies seeded earlier get it too.
 
 ## 7. Before you open a pull request
 
-- [ ] `npm run typecheck`, `npm run lint` and `npm test` all pass.
+- [ ] `npm run typecheck`, `npm run lint` and `npm test` all pass. CI (`.github/workflows/ci.yml`) runs the same three and `npm run build` on every pull request, against the same MariaDB as `npm run db:up`.
 - [ ] A changed rule is changed in **both** the service and the trigger, with a test for each.
 - [ ] No JS numbers for money; every new query filters by `company_id`.
 - [ ] New pages use `ledgerContext()` and new actions use `asMember`.

@@ -1,5 +1,7 @@
 # Ledger: double-entry accounting
 
+[![CI](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml)
+
 Accounting software with a strict double-entry ledger: invoicing, purchases, banking, multiple currencies, reports and optional inventory, all posting to one set of books that always balances.
 
 **Stack:** Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
@@ -60,7 +62,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | Command | What it does |
 |---|---|
 | `npm run db:reset` | **Deletes everything** in your development database and rebuilds it empty. Asks you to type the database name first. |
-| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore, including a reconciled bank statement and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. |
+| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore: sales, purchases and stock, credit notes and refunds on both sides, goods returned to a supplier, opening balances brought over from old books, a reconciled bank statement, and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. Run it again after an update: it adds only what is missing. |
 | `npm run db:generate` | Creates a migration from your changes to `src/db/schema.ts`. |
 | `npm run db:migrate` | Applies new migrations (`npm run dev` already does this). |
 | `npm run db:up` / `npm run db:down` | Start / stop the Docker services. Stopping keeps your data. |
