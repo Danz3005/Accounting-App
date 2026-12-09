@@ -1,32 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Pretend storage: no Garage needed. "stored" plays the role of the bucket.
-const mocks = vi.hoisted(() => ({ stored: new Map<string, number>() }));
+// Pretend storage: no Garage needed. "stored" plays the role of the bucket
+// (key -> bytes); a key in "failDelete" makes deleting it fail, like storage being down.
+const mocks = vi.hoisted(() => ({ stored: new Map<string, Uint8Array>(), failDelete: new Set<string>() }));
 vi.mock("@/lib/files/storage", () => ({
   createUploadUrl: async (key: string) => `http://storage.test/${key}`,
   createDownloadUrl: async (key: string) => `http://storage.test/${key}?download`,
-  getStoredFileSize: async (key: string) => mocks.stored.get(key) ?? null,
+  getStoredFileSize: async (key: string) => mocks.stored.get(key)?.length ?? null,
+  readStoredFileStart: async (key: string, length = 1024) => mocks.stored.get(key)?.slice(0, length) ?? null,
   deleteStoredFile: async (key: string) => {
+    if (mocks.failDelete.has(key)) throw new Error("storage is not reachable");
     mocks.stored.delete(key);
   },
 }));
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { getPool } from "@/db";
-import { auditLog, files } from "@/db/schema";
+import { auditLog, files, journalEntries } from "@/db/schema";
 import { clearAbandonedUploads, confirmUpload, getDownloadUrl, listFiles, removeFile, saveFileRecord } from "@/lib/files";
 import { createCustomer } from "@/lib/invoicing";
-import { createEntry } from "@/lib/ledger";
+import { createEntry, postEntry } from "@/lib/ledger";
 import { proxy } from "@/proxy";
 import { db, freshCompany } from "./helpers";
 
 const pdf = { fileName: "receipt.pdf", fileSize: 2048, mimeType: "application/pdf" };
 
+/** Bytes that really are a PDF (they start with the PDF header), `size` long. */
+function pdfBytes(size = pdf.fileSize): Uint8Array {
+  const bytes = new Uint8Array(size).fill(0x20);
+  bytes.set(new TextEncoder().encode("%PDF-1.7\n"));
+  return bytes;
+}
+
 /** Starts an upload, "puts" the file in storage and confirms it. */
 async function uploadReady(companyId: number, entityType: string, entityId: number) {
   const { id, storageKey } = await saveFileRecord(db, companyId, { entityType, entityId, ...pdf });
-  mocks.stored.set(storageKey, pdf.fileSize);
+  mocks.stored.set(storageKey, pdfBytes());
   await confirmUpload(db, companyId, id);
   return id;
 }
@@ -57,7 +67,7 @@ describe("files", () => {
     await expect(confirmUpload(db, companyId, id)).rejects.toThrow("hasn't been uploaded");
     expect(await listFiles(db, companyId, "customer", customer.id)).toEqual([]);
 
-    mocks.stored.set(storageKey, pdf.fileSize);
+    mocks.stored.set(storageKey, pdfBytes());
     expect((await confirmUpload(db, companyId, id)).status).toBe("ready");
     expect((await listFiles(db, companyId, "customer", customer.id)).map((f) => f.id)).toEqual([id]);
   });
@@ -86,15 +96,15 @@ describe("files", () => {
     const start = () => saveFileRecord(db, companyId, { entityType: "customer", entityId: customer.id, ...pdf });
 
     const abandoned = await start(); // the bytes arrived, but nobody confirmed
-    mocks.stored.set(abandoned.storageKey, pdf.fileSize);
+    mocks.stored.set(abandoned.storageKey, pdfBytes());
     const neverSent = await start(); // nothing arrived at all
     const kept = await uploadReady(companyId, "customer", customer.id);
 
     // Started just now, so not older than an hour: nothing to clear yet.
-    expect(await clearAbandonedUploads(db, companyId, new Date(Date.now() - 60 * 60 * 1000))).toEqual([]);
+    expect((await clearAbandonedUploads(db, companyId, new Date(Date.now() - 60 * 60 * 1000))).cleared).toEqual([]);
 
     const later = new Date(Date.now() + 60 * 1000); // as if the cleanup ran a while later
-    expect(await clearAbandonedUploads(db, companyId, later)).toEqual([abandoned.id, neverSent.id]);
+    expect(await clearAbandonedUploads(db, companyId, later)).toEqual({ cleared: [abandoned.id, neverSent.id], failed: [] });
     expect(mocks.stored.has(abandoned.storageKey)).toBe(false);
 
     const rows = await db.select().from(files).where(eq(files.companyId, companyId));
@@ -112,7 +122,7 @@ describe("files", () => {
 
     // A cleared upload can't be confirmed afterwards, and a second run finds nothing.
     await expect(confirmUpload(db, companyId, abandoned.id)).rejects.toThrow("File not found");
-    expect(await clearAbandonedUploads(db, companyId, later)).toEqual([]);
+    expect((await clearAbandonedUploads(db, companyId, later)).cleared).toEqual([]);
   });
 
   it("is protected by the database too (triggers)", async () => {
@@ -151,6 +161,129 @@ describe("files", () => {
     await fails("UPDATE files SET status = 'deleted' WHERE id = ?", [customerFile], /records when/);
     await pool.query("UPDATE files SET status = 'deleted', deleted_at = NOW(3) WHERE id = ?", [customerFile]);
     await fails("UPDATE files SET status = 'ready', deleted_at = NULL WHERE id = ?", [customerFile], /stays removed/);
+  });
+});
+
+describe("file contents", () => {
+  it("refuses bytes that aren't the announced type", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const start = (mimeType: string, fileSize: number) =>
+      saveFileRecord(db, companyId, { entityType: "customer", entityId: customer.id, fileName: "x", fileSize, mimeType });
+
+    // A program renamed to .pdf: right size, wrong contents.
+    const fake = await start("application/pdf", 64);
+    mocks.stored.set(fake.storageKey, new Uint8Array(64).fill(0x4d));
+    await expect(confirmUpload(db, companyId, fake.id)).rejects.toThrow("contents don't match its type");
+    expect(await listFiles(db, companyId, "customer", customer.id)).toEqual([]);
+
+    // Real PNG and JPEG headers pass, and so does a PDF whose header comes a little later.
+    const png = await start("image/png", 16);
+    mocks.stored.set(png.storageKey, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]));
+    const jpeg = await start("image/jpeg", 8);
+    mocks.stored.set(jpeg.storageKey, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]));
+    const late = await start("application/pdf", 64);
+    const lateBytes = new Uint8Array(64).fill(0x0a);
+    lateBytes.set(new TextEncoder().encode("%PDF-1.4"), 20);
+    mocks.stored.set(late.storageKey, lateBytes);
+    for (const f of [png, jpeg, late]) expect((await confirmUpload(db, companyId, f.id)).status).toBe("ready");
+
+    // A JPEG announced as a PNG is refused too.
+    const swapped = await start("image/png", 8);
+    mocks.stored.set(swapped.storageKey, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]));
+    await expect(confirmUpload(db, companyId, swapped.id)).rejects.toThrow("contents don't match its type");
+  });
+});
+
+describe("files under load and in races", () => {
+  it("keeps 30 uploads started at once apart", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const ids = await Promise.all(Array.from({ length: 30 }, () => uploadReady(companyId, "customer", customer.id)));
+    expect(new Set(ids).size).toBe(30);
+    const rows = await db.select().from(files).where(inArray(files.id, ids));
+    expect(new Set(rows.map((r) => r.storageKey)).size).toBe(30);
+    expect(rows.every((r) => r.status === "ready")).toBe(true);
+    expect((await listFiles(db, companyId, "customer", customer.id)).length).toBe(30);
+  });
+
+  it("removes a file once when two removals race", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const id = await uploadReady(companyId, "customer", customer.id);
+    const results = await Promise.allSettled([removeFile(db, companyId, id), removeFile(db, companyId, id)]);
+    expect(results.filter((r) => r.status === "fulfilled").length).toBe(1);
+    const audit = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.companyId, companyId), eq(auditLog.entityId, id), eq(auditLog.action, "remove")));
+    expect(audit.length).toBe(1);
+  });
+
+  it("never removes a file after its journal entry is posted, however the two race", async () => {
+    const { companyId, cash, rent } = await freshCompany();
+    for (let round = 0; round < 8; round++) {
+      const draft = await createEntry(db, companyId, {
+        date: "2026-02-03",
+        description: `Race ${round}`,
+        lines: [{ accountId: rent, debit: "10" }, { accountId: cash, credit: "10" }],
+      });
+      const fileId = await uploadReady(companyId, "journal_entry", draft.id);
+      // Post the entry and remove its file at the same moment.
+      const [, removal] = await Promise.allSettled([postEntry(db, companyId, draft.id), removeFile(db, companyId, fileId)]);
+      const [file] = await db.select().from(files).where(eq(files.id, fileId));
+      const [entry] = await db.select().from(journalEntries).where(eq(journalEntries.id, draft.id));
+      expect(entry.status).toBe("posted");
+      if (removal.status === "fulfilled") {
+        // The removal won: it finished before the posting started.
+        expect(file.status).toBe("deleted");
+        expect(file.deletedAt!.getTime()).toBeLessThanOrEqual(entry.postedAt!.getTime());
+      } else {
+        // The posting won: the file stays as evidence.
+        expect(String(removal.reason)).toContain("can't be removed");
+        expect(file.status).toBe("ready");
+      }
+    }
+  });
+
+  it("never leaves a cleared file ready when confirming and the cleanup race", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const later = new Date(Date.now() + 60 * 1000);
+    for (let round = 0; round < 8; round++) {
+      const started = await saveFileRecord(db, companyId, { entityType: "customer", entityId: customer.id, ...pdf });
+      mocks.stored.set(started.storageKey, pdfBytes());
+      await Promise.allSettled([confirmUpload(db, companyId, started.id), clearAbandonedUploads(db, companyId, later)]);
+      const [file] = await db.select().from(files).where(eq(files.id, started.id));
+      // Either the confirm won (ready, bytes kept) or the cleanup won (deleted, bytes gone).
+      if (file.status === "ready") expect(mocks.stored.has(started.storageKey)).toBe(true);
+      else {
+        expect(file.status).toBe("deleted");
+        expect(mocks.stored.has(started.storageKey)).toBe(false);
+      }
+    }
+  });
+
+  it("keeps a file pending, and the others cleared, when storage fails during the cleanup", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const start = () => saveFileRecord(db, companyId, { entityType: "customer", entityId: customer.id, ...pdf });
+    const stuck = await start();
+    const fine = await start();
+    mocks.stored.set(stuck.storageKey, pdfBytes());
+    mocks.failDelete.add(stuck.storageKey);
+
+    const later = new Date(Date.now() + 60 * 1000);
+    const first = await clearAbandonedUploads(db, companyId, later);
+    expect(first.cleared).toEqual([fine.id]);
+    expect(first.failed).toEqual([{ id: stuck.id, message: "storage is not reachable" }]);
+    const [row] = await db.select().from(files).where(eq(files.id, stuck.id));
+    expect(row.status).toBe("pending"); // rolled back: no deleted row with bytes left behind
+
+    // Storage is back: the next run clears it.
+    mocks.failDelete.delete(stuck.storageKey);
+    expect(await clearAbandonedUploads(db, companyId, later)).toEqual({ cleared: [stuck.id], failed: [] });
+    expect(mocks.stored.has(stuck.storageKey)).toBe(false);
   });
 });
 

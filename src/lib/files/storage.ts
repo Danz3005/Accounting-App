@@ -44,6 +44,22 @@ export async function getStoredFileSize(storageKey: string): Promise<number | nu
   }
 }
 
+/**
+ * The first bytes of the stored file (up to `length`), or null when nothing
+ * is stored under that key. Used to check that the contents match the type.
+ */
+export async function readStoredFileStart(storageKey: string, length = 1024): Promise<Uint8Array | null> {
+  try {
+    const res = await s3.send(
+      new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: storageKey, Range: `bytes=0-${length - 1}` }),
+    );
+    return res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+  } catch (err) {
+    if ((err as { name?: string }).name === "NoSuchKey") return null;
+    throw err;
+  }
+}
+
 /** A 5-minute link that downloads the file under its original name. */
 export async function createDownloadUrl(storageKey: string, fileName: string) {
   const command = new GetObjectCommand({

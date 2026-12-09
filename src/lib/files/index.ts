@@ -20,18 +20,50 @@ import { currentActor, writeAudit } from "@/lib/ledger/audit";
 import { lockCompany } from "@/lib/ledger/entries";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
-import { createDownloadUrl, createUploadUrl, deleteStoredFile, getStoredFileSize } from "./storage";
+import { createDownloadUrl, createUploadUrl, deleteStoredFile, getStoredFileSize, readStoredFileStart } from "./storage";
 
 const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const fileInput = z.object({
   entityType: z.enum(FILE_ENTITY_TYPES, { error: "Choose what the file is attached to." }),
-  entityId: z.number().int().positive("Choose what the file is attached to."),
-  fileName: z.string().trim().min(1, "The file needs a name.").max(255, "The file name is too long."),
-  fileSize: z.number().int().positive("The file is empty.").max(MAX_SIZE, "Files can be 10MB at most."),
-  mimeType: z.string().refine((t) => ALLOWED_TYPES.includes(t), "Only PDF, PNG or JPEG files can be uploaded."),
+  entityId: z
+    .number({ error: "Choose what the file is attached to." })
+    .int("Choose what the file is attached to.")
+    .positive("Choose what the file is attached to."),
+  fileName: z
+    .string({ error: "The file needs a name." })
+    .trim()
+    .min(1, "The file needs a name.")
+    .max(255, "The file name is too long."),
+  fileSize: z
+    .number({ error: "The file size must be a number of bytes." })
+    .int("The file size must be a number of bytes.")
+    .positive("The file is empty.")
+    .max(MAX_SIZE, "Files can be 10MB at most."),
+  mimeType: z
+    .string({ error: "Only PDF, PNG or JPEG files can be uploaded." })
+    .refine((t) => ALLOWED_TYPES.includes(t), "Only PDF, PNG or JPEG files can be uploaded."),
 });
+
+/**
+ * Whether the stored bytes really are the announced type, judged by how
+ * each format starts: PNG and JPEG by their fixed first bytes, PDF by its
+ * "%PDF-" header (PDF readers accept it anywhere in the first 1024 bytes).
+ */
+function contentMatchesType(start: Uint8Array, mimeType: string): boolean {
+  const begins = (...bytes: number[]) => bytes.every((b, i) => start[i] === b);
+  switch (mimeType) {
+    case "image/png":
+      return begins(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case "image/jpeg":
+      return begins(0xff, 0xd8, 0xff);
+    case "application/pdf":
+      return Buffer.from(start).includes("%PDF-");
+    default:
+      return false;
+  }
+}
 
 /** The record a file is attached to: null if it isn't in this company; locked once posted or issued. */
 async function findRecord(
@@ -147,6 +179,12 @@ export async function confirmUpload(db: Executor, companyId: number, fileId: num
   if (storedSize !== file.fileSize) {
     throw new LedgerError("VALIDATION", "The uploaded file is not the size that was announced.");
   }
+  // The type was announced by the browser; check the bytes really are that type.
+  const start = await readStoredFileStart(file.storageKey);
+  if (start === null) throw new LedgerError("VALIDATION", "The file hasn't been uploaded yet.");
+  if (!contentMatchesType(start, file.mimeType)) {
+    throw new LedgerError("VALIDATION", "The file's contents don't match its type. Only real PDF, PNG or JPEG files can be uploaded.");
+  }
 
   await runTx(db, async (tx) => {
     // Only a pending file becomes ready: if it was removed or cleared meanwhile, nothing changes.
@@ -240,9 +278,19 @@ export async function removeFile(db: Executor, companyId: number, fileId: number
  * Clears uploads that were started but never confirmed before `before`: marks
  * them deleted (with an audit row) and deletes any bytes that did reach
  * storage. Upload links last 5 minutes, so anything older than that is
- * abandoned. Run by `npm run files:cleanup`. Returns the ids it cleared.
+ * abandoned. Run by `npm run files:cleanup`.
+ *
+ * Each file is cleared in its own transaction with its row locked, and the
+ * bytes are deleted before the row is marked: if storage can't be reached,
+ * the transaction rolls back, the file stays pending and the next run tries
+ * again (no bytes are left behind under a deleted row). A file that fails
+ * doesn't stop the others; it is reported in `failed`.
  */
-export async function clearAbandonedUploads(db: Executor, companyId: number, before: Date): Promise<number[]> {
+export async function clearAbandonedUploads(
+  db: Executor,
+  companyId: number,
+  before: Date,
+): Promise<{ cleared: number[]; failed: { id: number; message: string }[] }> {
   const stale = await db
     .select({ id: files.id })
     .from(files)
@@ -250,32 +298,36 @@ export async function clearAbandonedUploads(db: Executor, companyId: number, bef
     .orderBy(asc(files.id));
 
   const cleared: number[] = [];
+  const failed: { id: number; message: string }[] = [];
   for (const { id } of stale) {
-    const storageKey = await runTx(db, async (tx) => {
-      const [file] = await tx
-        .select()
-        .from(files)
-        .where(and(eq(files.id, id), eq(files.companyId, companyId)))
-        .for("update");
-      // Confirmed or removed since the list was read: leave it alone.
-      if (!file || file.status !== "pending") return null;
-      await tx
-        .update(files)
-        .set({ status: "deleted", deletedBy: currentActor()?.userId ?? null, deletedAt: new Date() })
-        .where(eq(files.id, id));
-      await writeAudit(tx, {
-        companyId,
-        entityType: "file",
-        entityId: id,
-        action: "clear_abandoned",
-        details: { fileName: file.fileName, attachedTo: file.entityType, attachedToId: file.entityId },
+    try {
+      const done = await runTx(db, async (tx) => {
+        const [file] = await tx
+          .select()
+          .from(files)
+          .where(and(eq(files.id, id), eq(files.companyId, companyId)))
+          .for("update");
+        // Confirmed or removed since the list was read: leave it alone.
+        if (!file || file.status !== "pending") return false;
+        // While the row is locked, a confirm waits; after this it finds the file deleted.
+        await deleteStoredFile(file.storageKey);
+        await tx
+          .update(files)
+          .set({ status: "deleted", deletedBy: currentActor()?.userId ?? null, deletedAt: new Date() })
+          .where(eq(files.id, id));
+        await writeAudit(tx, {
+          companyId,
+          entityType: "file",
+          entityId: id,
+          action: "clear_abandoned",
+          details: { fileName: file.fileName, attachedTo: file.entityType, attachedToId: file.entityId },
+        });
+        return true;
       });
-      return file.storageKey;
-    });
-    if (storageKey === null) continue;
-    // Outside the transaction, like email: storage is not part of the database.
-    await deleteStoredFile(storageKey);
-    cleared.push(id);
+      if (done) cleared.push(id);
+    } catch (err) {
+      failed.push({ id, message: err instanceof Error ? err.message : String(err) });
+    }
   }
-  return cleared;
+  return { cleared, failed };
 }

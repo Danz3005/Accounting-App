@@ -7,6 +7,9 @@ import { LedgerError } from "@/lib/ledger/errors";
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      throw new LedgerError("VALIDATION", "Send the file's details as a JSON object.");
+    }
     const saved = await asApiMember(({ db, companyId }) =>
       saveFileRecord(db, companyId, {
         entityType: body.entityType,

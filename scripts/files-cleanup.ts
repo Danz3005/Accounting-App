@@ -28,12 +28,16 @@ async function main() {
     .innerJoin(companies, eq(companies.id, files.companyId))
     .where(and(eq(files.status, "pending"), lt(files.createdAt, before)));
   let cleared = 0;
+  let failed = 0;
   for (const c of withStale) {
-    const ids = await clearAbandonedUploads(db, c.id, before);
-    cleared += ids.length;
-    if (ids.length) console.log(`${c.name}: ${ids.length} abandoned upload(s) cleared.`);
+    const result = await clearAbandonedUploads(db, c.id, before);
+    cleared += result.cleared.length;
+    failed += result.failed.length;
+    if (result.cleared.length) console.log(`${c.name}: ${result.cleared.length} abandoned upload(s) cleared.`);
+    for (const f of result.failed) console.error(`${c.name}: file ${f.id} was not cleared (it stays pending): ${f.message}`);
   }
-  console.log(`Abandoned uploads older than ${minutes} minutes: ${cleared} cleared.`);
+  console.log(`Abandoned uploads older than ${minutes} minutes: ${cleared} cleared, ${failed} failed.`);
+  if (failed) process.exitCode = 1;
 }
 
 main()

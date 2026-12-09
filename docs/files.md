@@ -9,7 +9,7 @@ Attachments on records: receipts on journal entries and bills, purchase orders o
 The bytes of each file live in S3-compatible storage: Garage in development, Amazon S3 or another S3-compatible service in production. The `files` table holds what the books need to know: the record the file is attached to, its name, type and size, the storage key, its status and who uploaded or removed it.
 
 - **Attached to one record** of the same company: a journal entry, invoice, credit note, bill, customer or supplier (`FILE_ENTITY_TYPES`).
-- **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB.
+- **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB. The type the browser announces is checked against the file's first bytes when the upload is confirmed, so a program renamed to `.pdf` is refused.
 - **Storage keys** look like `companies/<company id>/<random id>`. They never contain the file name, so two files called `receipt.pdf` never clash.
 - **Uploads and downloads go straight between the browser and storage** with links that work for 5 minutes. File bytes never pass through the Next.js server.
 
@@ -20,7 +20,7 @@ Every request needs a signed-in member of the company. A request without a sessi
 | Request | Body or query | Answer |
 |---|---|---|
 | `POST /api/files` | `{ entityType, entityId, fileName, fileSize, mimeType }` | `201 { id, storageKey, uploadUrl }`: the file is `pending` |
-| `POST /api/files/:id/confirm` | none | `200` the file, now `ready`, once storage has it with the announced size |
+| `POST /api/files/:id/confirm` | none | `200` the file, now `ready`, once storage has it with the announced size and its bytes are really that type |
 | `GET /api/files?entityType=bill&entityId=12` | query string | `200` the `ready` files on that record, oldest first |
 | `GET /api/files/:id/download` | none | `302` redirect to a 5-minute download link; works as a plain `<a href>` |
 | `DELETE /api/files/:id` | none | `200 { removed: id }`, or `409` if the file supports a posted or issued record |
@@ -81,6 +81,8 @@ A refusal reads `LEDGER: ...` and reaches the app as a `DB_RULE` error (409 from
 ## Clearing abandoned uploads
 
 An upload that is started but never confirmed stays `pending`, and its link stops working after 5 minutes. `npm run files:cleanup` (`scripts/files-cleanup.ts`) clears them in every company with `clearAbandonedUploads`: each one is marked `deleted` (with `deleted_at`, no `deleted_by`) and an audit row `clear_abandoned`, and any bytes that did reach storage are deleted. Ready files are never touched.
+
+Each file is cleared in its own transaction with its row locked, and its bytes are deleted before the row is marked. If storage can't be reached, that file's transaction rolls back and it stays `pending` for the next run; the other files are still cleared, and the command lists the ones that failed and exits with code 1. A confirm that races the cleanup waits for the row and then answers "File not found."
 
 By default it clears uploads started more than 24 hours ago; pass another age in minutes (10 at least) to change that:
 
@@ -148,6 +150,16 @@ Garage keeps its files outside the project, in `~/garage`, so its secrets never 
 
    For a real domain, add it to `ORIGINS` in that script and run it against the production bucket. Each origin gets its own rule: Garage answers with every origin of a rule, and browsers refuse an answer that names more than one.
 
+## Load testing
+
+`npm run files:load-test` (`scripts/files-load-test.ts`) uploads many small real PDFs to one customer through the running app and real storage, all at once, then checks every step: each upload is confirmed and listed, a few downloads come back byte for byte, every file is removed, and the database holds each file in the right status with its audit rows. It prints how long each step took and exits with code 1 on any problem.
+
+```bash
+LEDGER_SESSION=<cookie> npm run files:load-test -- --customer 1 --count 100 --parallel 20
+```
+
+`LEDGER_SESSION` is the `ledger_session` cookie from the browser (developer tools, Application, Cookies), for a user who can change the books. Options: `--count` (default 50), `--parallel` (default 10), `--url` (default `http://localhost:3000`), `--keep` to leave the files in place. It only removes what it uploaded. Use development data: removed files stay in the table as `deleted` rows, like any removal. For timings close to production, run it against `npm run build && npm start` rather than `npm run dev`.
+
 ## Tests
 
-`tests/files.test.ts` replaces `storage.ts` with an in-memory stand-in, so `npm test` needs no Garage. It covers the upload rules, removal, clearing abandoned uploads, the triggers (with raw SQL) and the 401 for signed-out API calls.
+`tests/files.test.ts` replaces `storage.ts` with an in-memory stand-in, so `npm test` needs no Garage. It covers the upload rules, the content check, removal, clearing abandoned uploads (including storage failing midway), races (30 uploads at once, two removals at once, removal against posting, confirm against the cleanup), the triggers (with raw SQL) and the 401 for signed-out API calls.
