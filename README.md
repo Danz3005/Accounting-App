@@ -36,21 +36,18 @@ Each step is skipped when it is already done, so this is also the command to use
 | 3. Packages | Runs `npm install` when packages are missing or `package-lock.json` changed. |
 | 4. Services | Starts MariaDB and Mailpit in Docker and waits until they are ready. |
 | 5. Database | Applies new migrations: tables and integrity triggers. |
-| 6. App | Starts the Next.js dev server and opens the browser. |
+| 6. Storage | Sets up Garage, the storage for file attachments: its container, bucket and key, and the `S3_` lines in `.env`. A problem here only warns: the app still starts, without attachments. |
+| 7. App | Starts the Next.js dev server and opens the browser. |
 
 **The database starts empty.** No sample company or user is created; you make your own by registering. Whatever you enter is kept between runs, and nothing is ever deleted by `npm run dev`.
 
-Options: `npm run dev -- --no-open` leaves the browser alone, and `PORT=4000 npm run dev` uses another port. If port 3000 is busy, the next free one is used and printed.
+Options: `npm run dev -- --no-open` leaves the browser alone, `npm run dev -- --no-storage` skips the storage step, and `PORT=4000 npm run dev` uses another port. If port 3000 is busy, the next free one is used and printed.
 
 ### File attachments (Garage)
 
-Attaching files (receipts, contracts) to records needs S3-compatible storage. In development that is **Garage**, in its own Docker container. `npm run dev` doesn't set it up yet, so do it once by hand (about 10 minutes) by following [Setting up storage (Garage)](docs/files.md#setting-up-storage-garage):
+Attaching files (receipts, contracts) to records needs S3-compatible storage. In development that is **Garage**, in its own Docker container, and `npm run dev` sets it up for you (step 6): the first run writes Garage's config in `~/garage` (outside the project, so its secret never reaches git), downloads and starts the container, creates the bucket and the app's key, and fills in the `S3_` lines in `.env`. After that the step only checks, in a second.
 
-1. Write Garage's config in `~/garage`, outside the project, so its secret never reaches git.
-2. Start the `garage` container. It restarts with Docker from then on.
-3. Create the bucket `accounting-files` and a key for the app.
-4. Fill in the `S3_` lines in `.env` with that key, then restart `npm run dev`.
-5. Let browsers upload to the bucket: `npx tsx --env-file=.env scripts/garage-cors.ts`.
+If the step prints a warning, fix what it says and run `npm run storage:setup`, which does the same on its own and shows every step. A Garage set up by hand with [the manual steps](docs/files.md#setting-up-storage-garage) is found and reused.
 
 Everything else in the app works without Garage; only uploads and downloads fail. Open the app at `http://localhost:3000` (or `3001`), not `127.0.0.1`: the bucket only accepts uploads from those two addresses.
 
@@ -84,6 +81,7 @@ Everything else in the app works without Garage; only uploads and downloads fail
 | `npm run build` / `npm start` | Production build, and serving it. |
 | `npm run user:reset-password -- <email>` | Set a user's password from the terminal. |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company. Meant for a daily cron job; an optional date argument replaces today. |
+| `npm run storage:setup` | The storage step of `npm run dev` on its own, showing every step: checks and repairs Garage (container, bucket, key, the `S3_` lines in `.env`, CORS). Safe to run again. |
 | `npx tsx --env-file=.env scripts/garage-cors.ts` | Let browsers on `localhost:3000` and `localhost:3001` upload to the storage bucket (CORS). Once per bucket, and again after changing its list of addresses. |
 | `npm run files:cleanup` | Clear uploads that were started but never confirmed (older than 24 hours, or pass minutes: `-- 60`), for every company. Meant for a nightly cron job. |
 | `npm run files:load-test -- --customer <id>` | Load-test file uploads through the running app and storage (`LEDGER_SESSION=<cookie>`; see `docs/files.md`). Development data only. |
@@ -102,7 +100,7 @@ Everything else in the app works without Garage; only uploads and downloads fail
 | Tests fail to connect | The database isn't running: `npm run db:up`. |
 | `npm start` says "address already in use :::3000" | Another program uses port 3000. Stop it, or serve on another port: `npm start -- -p 3001`. |
 | An upload fails with "blocked by CORS policy" | Open the app at `http://localhost:3000` or `:3001` (not `127.0.0.1`), and run `npx tsx --env-file=.env scripts/garage-cors.ts` again. |
-| An upload fails with "Failed to fetch" or "The upload to storage failed" | Garage isn't running, or the `S3_` lines in `.env` are wrong. `docker ps` should list `garage`; if not, `docker start garage`. |
+| An upload fails with "Failed to fetch" or "The upload to storage failed" | Garage isn't running, or the `S3_` lines in `.env` are wrong. Run `npm run storage:setup`: it starts Garage and corrects `.env`. |
 | `npm run files:cleanup` says a file "was not cleared (it stays pending)" | Storage couldn't be reached. Start Garage; the next run clears it. |
 
 ## Guides

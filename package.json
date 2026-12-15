@@ -24,6 +24,7 @@
     "db:seed-e2e": "tsx --env-file=.env scripts/seed-e2e.ts",
     "user:reset-password": "tsx --env-file=.env scripts/reset-password.ts",
     "recurring": "tsx --env-file=.env scripts/recurring.ts",
+    "storage:setup": "node scripts/setup-storage.mjs",
     "files:cleanup": "tsx --env-file=.env scripts/files-cleanup.ts",
     "files:load-test": "tsx --env-file=.env scripts/files-load-test.ts"
   },
