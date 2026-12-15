@@ -232,6 +232,20 @@
       "when": 1796793177168,
       "tag": "0032_cash_account_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1797300457822,
+      "tag": "0033_file_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1797300458882,
+      "tag": "0034_file_triggers",
+      "breakpoints": true
     }
   ]
 }

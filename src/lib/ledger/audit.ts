@@ -63,6 +63,7 @@ export const AUDIT_ENTITY_TYPES = [
   "fixed_asset",
   "depreciation_run",
   "tax_estimate",
+  "file",
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -98,6 +99,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntityType, string> = {
   fixed_asset: "Fixed asset",
   depreciation_run: "Depreciation run",
   tax_estimate: "Tax & zakat estimate",
+  file: "File",
 };
 
 export async function writeAudit(

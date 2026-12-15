@@ -133,6 +133,15 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Profit - reliefs (each up to its limit; `RELIEF_POOLS` share one; item 2 takes the larger of its two options) = chargeable income; the tax is typed by the user (no rate table); tax to pay = tax - zakat paid, never below zero.
 - The reliefs and limits are the workbook's and their year of assessment is unknown: keep saying so on the page. Relief keys are saved, so never reuse one. `docs/tax-estimate.md` explains the area.
 
+## File storage (`src/lib/files`, `src/app/api/files`)
+- File bytes live in S3-compatible storage (Garage in development, `storage.ts`); the browser uploads and downloads with 5-minute presigned links, never through Next.js.
+- Every file is attached to one record of the same company (`FILE_ENTITY_TYPES`). Upload = `saveFileRecord` (pending row + link), then `confirmUpload` (checks the object's size in storage and that its first bytes match the type, then ready).
+- Rows are never deleted. `removeFile` locks the company row, refuses ready files on posted or issued records, and marks the row deleted. Every step writes an audit row (`file`) inside `runTx`.
+- Abandoned uploads (pending past the 5-minute link) are cleared by `npm run files:cleanup` (`clearAbandonedUploads`): one transaction per file with the row locked, bytes deleted before the row is marked deleted (with an audit row), so a storage failure rolls back and the file stays pending for the next run. Ready files are never touched.
+- Triggers in `drizzle/0034_file_triggers.sql` duplicate these rules (same-company record, details fixed, status only forward, no removal on posted or issued records, no DELETE).
+- `src/proxy.ts` answers `/api/...` requests without a session cookie with a JSON 401, not a redirect.
+- API routes use `asApiMember`, `apiError` and `parseId` from `src/lib/api.ts`. `asApiMember` requires `books.write` unless a route passes `null` (reads: listing and downloading). `docs/files.md` explains the module.
+
 ## Auth rules
 - Every page reads ledger data through `ledgerContext()` (session + membership). Every server action re-checks the session and membership (`asMember` in `src/app/actions/member.ts`) and runs inside `runAs(actor)`, so audit rows and journal entries record the user.
 - Roles (`company_members.role`: owner, accountant, member = "Bookkeeper", viewer) map to a fixed permission table in `src/lib/auth/permissions.ts`. `asMember(fn, permission)` enforces it; the default is `books.write`, which viewers lack. Pass the narrower permission (`periods.manage`, `accounting.settings` (tax codes, asset classes, currencies), `features.manage`) where the table has one, and use `can(role, ...)` in pages only to hide things. Members are managed by owners (`members.manage`); a company keeps at least one owner. `docs/users-and-access.md` has the table; update it when permissions change.
