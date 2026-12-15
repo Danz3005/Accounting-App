@@ -58,13 +58,13 @@ One row per line. Rows with the same number are one document. The number is need
 
 | Import | Columns (bold = needed) |
 |---|---|
-| Invoices | **Invoice number**, **Customer**, **Issue date**, Due date, Item, Description, Quantity, Unit price, Tax code, Tax %, Revenue account, Notes, Exchange rate |
+| Invoices | **Invoice number**, **Customer**, **Issue date**, Due date, Item, Description, Quantity, Unit price, Tax code, Tax %, Revenue account, Reference, Notes, Exchange rate |
 | Bills | **Supplier invoice**, **Supplier**, **Bill date**, Due date, **Description**, Quantity, **Unit price**, **Account**, Tax code, Tax %, Notes, Exchange rate |
 | Journal entries | **Entry**, **Date**, **Description**, Reference, **Account code**, Debit, Credit, Memo, Amount in currency |
 
 - **Drafts only.** The import never issues or posts: no journal entry is written and no invoice or bill number is taken. Open each draft, check it, and issue or post it as usual. A draft that is wrong is deleted.
-- **The number in the file is kept as the reference** (the supplier's invoice number on a bill; for a journal entry, its *Reference* when the file has one). The app gives the document its own number when it is issued or posted.
-- **Already there = skipped**, so a file can be imported twice: an invoice of that customer with the same reference, a bill of that supplier with the same supplier invoice number (void ones don't count), a journal entry with the same reference on the same date (only entries that were here before the import: two entries of one file may share a reference).
+- **The number in the file is kept as the reference** (the supplier's invoice number on a bill; for an invoice or a journal entry, its *Reference* when the file has one). The app gives the document its own number when it is issued or posted.
+- **Already there = skipped**, so a file can be imported twice: an invoice of that customer with the same reference (as for journal entries, only invoices that were here before the import), a bill of that supplier with the same supplier invoice number (void ones don't count), a journal entry with the same reference on the same date (only entries that were here before the import: two entries of one file may share a reference).
 - **Invoices.** *Item* fills in what the row leaves blank: description, price, tax and revenue account. A row that says anything about tax (a code or a %) keeps its own. Without an item the row needs a description, a price and a revenue account code. Quantity blank is 1; due date blank is the issue date. For a customer in a foreign currency the price must be in the file (the item's price is in the company's currency). A draft with stocked items has no ship-from location yet: choose it before issuing.
 - **Bills.** Quantity blank is 1. Due date blank is the bill date plus the supplier's payment terms. Two suppliers may use the same invoice number: rows are one bill when the supplier and the number are the same.
 - **Journal entries.** Each entry must balance (a typed draft may be out of balance; a file that is not is a mistake in the file). A zero in the other column is read as blank. The same account rules as a typed entry apply. The journal's *Export CSV* has the columns the import reads, so entries can be copied to another company; each entry keeps its reference, and one without a reference gets its entry number. A draft has no number yet, so the export labels it `Draft 12` (its id) to keep its lines together, and that label becomes its reference. *Amount in currency* is for a line on a bank account kept in a foreign currency.
@@ -80,6 +80,18 @@ One row per document, for moving in: *Import CSV* under **What customers owe** a
 - **Posted at once**, against the opening balance account and without tax, exactly as when typed. A mistake found later is fixed by voiding that document.
 - **Already there = skipped:** an opening document of the same kind (invoice, credit, bill, supplier credit) for the same customer or supplier with the same number, void ones aside. That is why the number is needed.
 
+### Copying invoices and bills from this app
+
+*Export CSV* on the Invoices and Bills pages has one row per document without its lines, so it can't be imported back. **Export lines** next to it writes one row per line in exactly the columns the import reads, for the invoices or bills the page shows (its filter and search apply):
+
+- Void ones and opening documents are left out: a void one would come back as a live draft, and opening documents are brought over with the opening import below.
+- A draft has no number yet, so it is labelled `Draft 12` (its id) to keep its lines together. An invoice keeps its own *Reference*; one without gets its number (or that label). A bill's number is the supplier's invoice number, or this app's number when the bill has none.
+- Everything comes in as drafts in the other company, to check and issue or post there.
+
+### Opening documents from aged lists
+
+The opening imports read the app's own *Aged receivables* and *Aged payables* exports as they are: the amount is the *Balance* column (never *Days past due*), and the *Unused credit* row of a customer or supplier comes in as credit. The number of an opening bill is this app's bill number (the *Bill* column); choose *Supplier invoice* instead on the screen if you prefer.
+
 ## Not imported
 
-Payments, credit notes, refunds and stock receipts have no CSV import. The Export CSV of invoices and bills has one row per document without its lines, so it can't be imported back; the import page offers an empty template with the right columns.
+Payments, credit notes, refunds and stock receipts have no CSV import.

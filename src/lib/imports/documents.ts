@@ -141,7 +141,12 @@ class RowIssues extends Error {
 
 type Saver = (doc: ImportDocument) => Promise<boolean>;
 
-/** Invoices: saved as drafts by createInvoice. Already there = a non-void invoice of that customer with the same reference. */
+/**
+ * Invoices: saved as drafts by createInvoice. The reference is the file's
+ * Reference, or the invoice number when that is blank. Already there = a
+ * non-void invoice of that customer with the same reference that was here
+ * before the import (two invoices of one file may share a reference).
+ */
 async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Promise<Saver> {
   const [customer, itemRows, existing] = await Promise.all([
     partiesByName(tx, companyId, customers),
@@ -179,8 +184,8 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
 
   return async (doc) => {
     const who = customer(doc.header.customer, "customer");
-    const key = `${who.id}\n${lower(doc.number)}`;
-    if (seen.has(key)) return false;
+    const reference = doc.header.reference || doc.number;
+    if (seen.has(`${who.id}\n${lower(reference)}`)) return false;
     const issueDate = read.date(doc.header.issueDate, "The issue date");
     const dueDate = doc.header.dueDate ? read.date(doc.header.dueDate, "The due date") : issueDate;
     const { lines, issues } = readLines(doc.lines, ({ values: v }) => {
@@ -212,7 +217,7 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
         customerId: who.id,
         issueDate,
         dueDate,
-        reference: doc.number,
+        reference,
         notes: doc.header.notes,
         exchangeRate: read.rate(doc.header.exchangeRate ?? ""),
         lines: lines.map((l) => l.line),
@@ -221,7 +226,6 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
       if (err instanceof LedgerError) throw new RowIssues(issuesOf(err, doc.row, lines));
       throw err;
     }
-    seen.add(key);
     return true;
   };
 }

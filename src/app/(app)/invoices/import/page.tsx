@@ -12,7 +12,7 @@ export default async function ImportInvoicesPage() {
       <PageHeader
         back={{ href: "/invoices", label: "Invoices" }}
         title="Import invoices"
-        subtitle={`A CSV file with one invoice line per row. Every invoice is saved as a draft for you to check and issue; ${CATALOG_ENABLED ? "customers and items" : "customers"} must be here already.`}
+        subtitle={`A CSV file with one invoice line per row. Every invoice is saved as a draft for you to check and issue; ${CATALOG_ENABLED ? "customers and items" : "customers"} must be here already. Export lines on the Invoices page writes this format.`}
       />
       <RecordImportForm kind="invoices" has={{ multiCurrency, inventory }} />
     </>

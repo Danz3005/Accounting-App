@@ -103,7 +103,8 @@ const openingFields = (party: "Customer" | "Supplier", partyHint: RegExp, number
     key: "amount",
     label: "Amount",
     required: true,
-    hint: /balance|outstanding|amount|^open|\bdue$/i,
+    // "Due" alone means the amount due; aged lists also have "Due date" and "Days past due".
+    hint: /balance|outstanding|amount|^open|^(total\s+)?due$/i,
     help: "What is still open, tax included. A negative amount is unused credit.",
   },
   { key: "dueDate", label: "Due date", hint: /due/i, date: true, help: "The original due date. Blank means the opening date." },
@@ -196,6 +197,13 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: "unitPrice", label: "Unit price", hint: /price|unit\s*(amount|cost)|^amount$/i },
     ...taxFields,
     { key: "revenueAccount", label: "Revenue account", hint: /account/i, help: "The code of an income account, for example 4000." },
+    {
+      key: "reference",
+      label: "Reference",
+      hint: /^(reference|ref\.?)$/i,
+      once: true,
+      help: "Kept as the invoice's reference. Blank takes the invoice number.",
+    },
     ...documentEnd,
   ],
   bills: [

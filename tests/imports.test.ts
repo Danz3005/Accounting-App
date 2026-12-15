@@ -17,11 +17,23 @@ import {
   type ImportKind,
   type ImportMapping,
 } from "@/lib/imports";
-import { agedReceivables, createCustomer, getInvoice, issueInvoice, listCustomers, listInvoices, receivablesCheck, updateCustomer } from "@/lib/invoicing";
+import {
+  agedReceivables,
+  createCustomer,
+  createInvoice,
+  getInvoice,
+  issueInvoice,
+  listCustomers,
+  listInvoices,
+  receivablesCheck,
+  recordPayment,
+  updateCustomer,
+  voidInvoice,
+} from "@/lib/invoicing";
 import { createAccount, createEntry, getEntry, LedgerError, listAccounts, listEntries, postEntry } from "@/lib/ledger";
 import { listOpeningDocuments } from "@/lib/opening";
-import { createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill, updateSupplier } from "@/lib/purchasing";
-import { createTaxCode } from "@/lib/tax/codes";
+import { createBill, createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill, updateSupplier } from "@/lib/purchasing";
+import { createTaxCode, listTaxCodes } from "@/lib/tax/codes";
 import { parseCsv } from "@/lib/csv";
 import { readTrialBalance } from "@/lib/opening/trial-balance";
 import { db, freshCompany } from "./helpers";
@@ -459,7 +471,7 @@ describe("importing documents from CSV", () => {
       dateFormat: "dmy",
       columns: {
         number: 0, customer: 1, issueDate: 2, dueDate: 3, item: null, description: 4, quantity: 5,
-        unitPrice: 6, taxCode: null, taxRate: 7, revenueAccount: 8, notes: 9,
+        unitPrice: 6, taxCode: null, taxRate: 7, revenueAccount: 8, reference: null, notes: 9,
       },
     });
     // Month first is only chosen when the dates say so; a file that can't tell is read day first.
@@ -876,6 +888,92 @@ describe("importing documents from CSV", () => {
       [capital, "0.0000", "110.0000", null, null],
     ]);
     expect((await postEntry(db, companyId, entry.id)).status).toBe("posted");
+  });
+
+  it("brings invoices, bills and what is owed over from its own exports", async () => {
+    const from = await freshCompany();
+    const to = await freshCompany();
+    const exported = async (kind: string, params = "") => {
+      const file = await buildExport(kind, { db, companyId: from.companyId, companyName: "Test Co", canViewAudit: false, inventory: false, params: new URLSearchParams(params) });
+      return decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+    };
+    for (const companyId of [from.companyId, to.companyId]) {
+      await createTaxCode(db, companyId, { code: "SST8", name: "SST 8%", rate: "8" });
+      await createCustomer(db, companyId, { name: "Ali Sdn Bhd" });
+      await createSupplier(db, companyId, { name: "Tenaga" });
+    }
+    const [ali] = await listCustomers(db, from.companyId);
+    const [tenaga] = await listSuppliers(db, from.companyId);
+    const sst = (await listTaxCodes(db, from.companyId))[0].id;
+    const invoice = (over: Record<string, unknown> = {}) =>
+      createInvoice(db, from.companyId, {
+        customerId: ali.id,
+        issueDate: "2026-02-06",
+        dueDate: "2026-03-08",
+        reference: "PO-7",
+        notes: "Thank you",
+        lines: [
+          { description: "Design", quantity: "2", unitPrice: "100", taxCodeId: sst, revenueAccountId: from.revenue },
+          { description: "-Discount", quantity: "1", unitPrice: "12.50", revenueAccountId: from.revenue },
+        ],
+        ...over,
+      });
+    const issued = await issueInvoice(db, from.companyId, (await invoice()).id);
+    await invoice({ issueDate: "2026-02-07", dueDate: "2026-02-07", reference: null, notes: null });
+    const voided = await issueInvoice(db, from.companyId, (await invoice({ reference: "PO-8" })).id);
+    await voidInvoice(db, from.companyId, voided.id, { date: "2026-02-08" });
+    await recordPayment(db, from.companyId, { customerId: ali.id, paymentDate: "2026-02-10", amount: "250", depositAccountId: from.cash, allocations: [{ invoiceId: issued.id, amount: "200" }] });
+    await createBill(
+      db,
+      from.companyId,
+      { supplierId: tenaga.id, billDate: "2026-02-03", dueDate: "2026-03-03", supplierReference: "T-991", notes: "February", lines: [{ description: "Power", quantity: "1", unitPrice: "80", accountId: from.rent, taxCodeId: sst }] },
+      { post: true },
+    );
+    await createBill(db, from.companyId, { supplierId: tenaga.id, billDate: "2026-02-04", lines: [{ description: "Water", quantity: "3", unitPrice: "1.25", accountId: from.rent }] });
+
+    // Export lines: one row per line in the import's own columns. A draft has a label of its own; void invoices are left out.
+    const invoiceFile = await exported("invoice-lines");
+    expect(invoiceFile.split("\r\n").slice(0, 3)).toEqual([
+      "Invoice number,Customer,Issue date,Due date,Reference,Description,Quantity,Unit price,Tax code,Tax %,Revenue account,Notes",
+      "INV-0001,Ali Sdn Bhd,2026-02-06,2026-03-08,PO-7,Design,2,100.00,SST8,8,4020,Thank you",
+      "INV-0001,Ali Sdn Bhd,2026-02-06,2026-03-08,PO-7,'-Discount,1,12.50,,0,4020,Thank you",
+    ]);
+    expect(invoiceFile).not.toContain("PO-8");
+    expect(await run(to.companyId, "invoices", invoiceFile)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect(await run(to.companyId, "invoices", invoiceFile)).toMatchObject({ imported: 0, skipped: 2 });
+    const line = (l: { description: string; quantity: string; unitPrice: string; taxRate: string; amount: string; taxAmount: string }) => [l.description, l.quantity, l.unitPrice, l.taxRate, l.amount, l.taxAmount];
+    const copied = await Promise.all((await listInvoices(db, to.companyId, { today: "2026-12-31" })).map((i) => getInvoice(db, to.companyId, i.id)));
+    expect(copied.map((i) => [i.status, i.reference, i.issueDate, i.dueDate, i.notes, i.total, i.lines.map(line)]).sort()).toEqual([
+      ["draft", expect.stringMatching(/^Draft \d+$/), "2026-02-07", "2026-02-07", null, "228.5000", (await getInvoice(db, from.companyId, issued.id)).lines.map(line)],
+      ["draft", "PO-7", "2026-02-06", "2026-03-08", "Thank you", "228.5000", (await getInvoice(db, from.companyId, issued.id)).lines.map(line)],
+    ]);
+
+    const billFile = await exported("bill-lines");
+    expect(billFile).toContain("T-991,Tenaga,2026-02-03,2026-03-03,Power,1,80.00,5100,SST8,8,February");
+    expect(await run(to.companyId, "bills", billFile)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    const bills = await Promise.all((await listBills(db, to.companyId, { today: "2026-12-31" })).map((b) => getBill(db, to.companyId, b.id)));
+    expect(bills.map((b) => [b.status, b.supplierReference, b.billDate, b.dueDate, b.notes, b.total]).sort()).toEqual([
+      ["draft", expect.stringMatching(/^Draft \d+$/), "2026-02-04", "2026-03-06", null, "3.7500"],
+      ["draft", "T-991", "2026-02-03", "2026-03-03", "February", "86.4000"],
+    ]);
+
+    // Aged receivables and payables go in as what is owed: the balance (not the days past due), and credit as credit.
+    const opening = await freshCompany();
+    await createCustomer(db, opening.companyId, { name: "Ali Sdn Bhd" });
+    await createSupplier(db, opening.companyId, { name: "Tenaga" });
+    for (const [kind, report] of [["opening-customers", "aged-receivables"], ["opening-suppliers", "aged-payables"]] as const) {
+      const file = await exported(report, "asOf=2026-12-31");
+      expect(file).toContain("Days past due");
+      expect(await run(opening.companyId, kind, file, { openingDate: "2026-12-31" })).toEqual({ imported: kind === "opening-customers" ? 2 : 1, skipped: 0, errors: [], notes: [] });
+    }
+    expect((await listOpeningDocuments(db, opening.companyId)).map((d) => [d.kind, d.party, d.reference, d.total]).sort()).toEqual([
+      ["bill", "Tenaga", "BILL-0001", "86.4000"],
+      ["credit-note", "Ali Sdn Bhd", "Unused credit", "50.0000"],
+      ["invoice", "Ali Sdn Bhd", "INV-0001", "28.5000"],
+    ]);
+    const ar = await agedReceivables(db, from.companyId, { asOf: "2026-12-31" });
+    expect(await receivablesCheck(db, opening.companyId)).toMatchObject({ ledgerBalance: ar.total, matches: true });
+    expect(await payablesCheck(db, opening.companyId)).toMatchObject({ ledgerBalance: "86.4000", matches: true });
   });
 
   it("says what a document import did and where it ends", () => {

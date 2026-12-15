@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { parseAmount } from "@/lib/imports/values";
-import { parseCsv } from "@/lib/csv";
+import { parseCsv, unguardCell } from "@/lib/csv";
 
 // Reading the old system's trial balance from a CSV file, to fill in the
 // opening balances form. Pure (it runs in the browser): nothing is posted
@@ -53,7 +53,7 @@ export function readTrialBalance(
   const left = new Set(excludedCodes.map((c) => c.toLowerCase()));
   const net = new Map<number, Decimal>();
   for (const [index, r] of cells.slice(1).entries()) {
-    const raw = (r[code] ?? "").trim();
+    const raw = unguardCell((r[code] ?? "").trim());
     if (!raw) continue;
     let amount: Decimal;
     try {
