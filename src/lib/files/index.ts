@@ -116,6 +116,9 @@ async function findRecord(
         .where(and(eq(suppliers.id, id), eq(suppliers.companyId, companyId)));
       return r ? { locked: false } : null;
     }
+    case "company":
+      // The company's own documents: only its own id, and never locked.
+      return id === companyId ? { locked: false } : null;
   }
 }
 

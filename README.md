@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml)
 
-Accounting software with a strict double-entry ledger: invoicing, purchases, fixed assets, multiple currencies, reports, file attachments and optional inventory, all posting to one set of books that always balances.
+Accounting software with a strict double-entry ledger: invoicing, purchases, fixed assets, multiple currencies, reports, company documents and optional inventory, all posting to one set of books that always balances.
 
 **Stack:** Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
@@ -122,7 +122,7 @@ How each part of the app works, for users and developers.
 | [Tax & zakat estimate](docs/tax-estimate.md) | A calculator on the year's profit for a sole proprietor in Malaysia. |
 | [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. Switched off in the app for now. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |
-| [File storage](docs/files.md) | Attachments on records: the JSON API, upload flow, rules, and setting up Garage. |
+| [File storage](docs/files.md) | The Documents page for past invoices and receipts, the JSON API, upload flow, rules, and setting up Garage. |
 
 ## Contributing
 

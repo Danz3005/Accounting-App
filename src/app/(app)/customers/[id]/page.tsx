@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import {
   AGING_BUCKET_LABELS,
@@ -255,7 +254,6 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
             </table>
           </Card>
         )}
-          <Attachments db={db} companyId={companyId} entityType="customer" entityId={c.id} canWrite={canWrite} />
         </div>
       </div>
     </>

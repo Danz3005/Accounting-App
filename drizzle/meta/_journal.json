@@ -246,6 +246,20 @@
       "when": 1797300458882,
       "tag": "0034_file_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1797313406013,
+      "tag": "0035_company_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1797313406904,
+      "tag": "0036_company_document_triggers",
+      "breakpoints": true
     }
   ]
 }

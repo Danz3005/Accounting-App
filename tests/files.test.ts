@@ -176,6 +176,40 @@ describe("files", () => {
   });
 });
 
+describe("company documents", () => {
+  it("are uploaded to the company itself, listed, downloaded and removed", async () => {
+    const { companyId } = await freshCompany();
+    const fileId = await uploadReady(companyId, "company", companyId);
+
+    const shown = await attachmentsFor(db, companyId, "company", companyId);
+    expect(shown?.locked).toBe(false);
+    expect(shown?.files.map((f) => f.id)).toEqual([fileId]);
+    expect(await getDownloadUrl(db, companyId, fileId)).toContain("?download");
+
+    await removeFile(db, companyId, fileId);
+    expect((await attachmentsFor(db, companyId, "company", companyId))?.files).toEqual([]);
+  });
+
+  it("belong to one company only", async () => {
+    const mine = await freshCompany();
+    const other = await freshCompany();
+    await expect(saveFileRecord(db, mine.companyId, { entityType: "company", entityId: other.companyId, ...pdf })).rejects.toThrow(
+      "doesn't exist in these books",
+    );
+    expect(await attachmentsFor(db, mine.companyId, "company", other.companyId)).toBeNull();
+    await uploadReady(other.companyId, "company", other.companyId);
+    expect((await attachmentsFor(db, mine.companyId, "company", mine.companyId))?.files).toEqual([]);
+
+    // The trigger refuses it too, for raw SQL.
+    await expect(
+      getPool().query(
+        "INSERT INTO files (company_id, file_name, file_size, mime_type, storage_key, entity_type, entity_id) VALUES (?, 'x.pdf', 1, 'application/pdf', ?, 'company', ?)",
+        [mine.companyId, `companies/${mine.companyId}/raw-company`, other.companyId],
+      ),
+    ).rejects.toThrow(/same company/);
+  });
+});
+
 describe("the Attachments panel", () => {
   it("lists a record's files with who uploaded them, and says when they are locked", async () => {
     const { companyId, cash, rent } = await freshCompany();
