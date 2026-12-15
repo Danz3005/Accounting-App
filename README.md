@@ -42,10 +42,6 @@ Each step is skipped when it is already done, so this is also the command to use
 
 Options: `npm run dev -- --no-open` leaves the browser alone, and `PORT=4000 npm run dev` uses another port. If port 3000 is busy, the next free one is used and printed.
 
-### Email in development
-
-Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit** catches it; read it at http://127.0.0.1:8025. To use a real mail server, see [Email and PDF](docs/invoicing.md#email-and-pdf).
-
 ## Commands
 
 ### Every day
