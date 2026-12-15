@@ -2,7 +2,7 @@
 // these functions; storage.ts talks to Garage / S3.
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "@/db";
 import {
@@ -14,6 +14,7 @@ import {
   invoices,
   journalEntries,
   suppliers,
+  users,
   type FileEntityType,
 } from "@/db/schema";
 import { currentActor, writeAudit } from "@/lib/ledger/audit";
@@ -225,6 +226,23 @@ export async function listFiles(db: Executor, companyId: number, entityType: Fil
       ),
     )
     .orderBy(asc(files.createdAt), asc(files.id));
+}
+
+/**
+ * What a record's Attachments panel shows: its files with who uploaded them,
+ * and whether they are locked (the record is posted or issued, so removal is
+ * refused). Null when the record isn't in this company.
+ */
+export async function attachmentsFor(db: Executor, companyId: number, entityType: FileEntityType, entityId: number) {
+  const record = await findRecord(db, companyId, entityType, entityId);
+  if (!record) return null;
+  const rows = await listFiles(db, companyId, entityType, entityId);
+  const ids = [...new Set(rows.map((r) => r.uploadedBy).filter((v): v is number => v !== null))];
+  const people = ids.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids)) : [];
+  return {
+    locked: record.locked,
+    files: rows.map((r) => ({ ...r, uploadedByName: people.find((p) => p.id === r.uploadedBy)?.name ?? null })),
+  };
 }
 
 export async function getDownloadUrl(db: Executor, companyId: number, fileId: number) {
