@@ -274,7 +274,13 @@ async function billSaver(tx: Executor, companyId: number, read: Readers): Promis
   };
 }
 
-/** Journal entries: saved as drafts by createEntry, and only when they balance. Already there = the same reference on the same date. */
+/**
+ * Journal entries: saved as drafts by createEntry, and only when they
+ * balance. The reference is the file's Reference, or the entry number when
+ * that is blank. Already there = an entry that was here before the import
+ * with the same reference on the same date (two entries of one file may
+ * share a reference: they have different numbers).
+ */
 async function entrySaver(tx: Executor, companyId: number, read: Readers): Promise<Saver> {
   const existing = await tx
     .select({ reference: journalEntries.reference, date: journalEntries.entryDate })
@@ -291,8 +297,8 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
 
   return async (doc) => {
     const date = read.date(doc.header.date, "The date");
-    const key = `${date}\n${lower(doc.number)}`;
-    if (seen.has(key)) return false;
+    const reference = doc.header.reference || doc.number;
+    if (seen.has(`${date}\n${lower(reference)}`)) return false;
     const { lines, issues } = readLines(doc.lines, ({ values: v }) => ({
       accountId: read.account(v.accountCode)!,
       debit: side(v.debit, "debit"),
@@ -301,7 +307,7 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
       foreignAmount: read.number(v.foreignAmount ?? "", "The amount in currency"),
     }));
     if (issues.length > 0) throw new RowIssues(issues);
-    const input = { date, description: doc.header.description, reference: doc.number, lines: lines.map((l) => l.line) };
+    const input = { date, description: doc.header.description, reference, lines: lines.map((l) => l.line) };
     try {
       // A draft may be out of balance when typed; a file that doesn't balance is a mistake in the file.
       normalizeEntry(input, { requireBalanced: true });
@@ -312,7 +318,6 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
       if (err.code === "UNBALANCED") issues[0].message = `Entry ${doc.number} does not balance. ${err.message}`;
       throw new RowIssues(issues);
     }
-    seen.add(key);
     return true;
   };
 }

@@ -3,16 +3,16 @@ import { z } from "zod";
 import type { Executor } from "@/db";
 import { accounts, CASH_FLOW_CATEGORIES, customers, items, suppliers, type AccountType, type CashFlowCategory } from "@/db/schema";
 import { parseAmount } from "@/lib/imports/values";
-import { createItem } from "@/lib/catalog/items";
+import { createItem, updateItem } from "@/lib/catalog/items";
 import { parseCsv } from "@/lib/csv";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
 import { hasFeature } from "@/lib/features";
-import { createCustomer } from "@/lib/invoicing/customers";
+import { createCustomer, updateCustomer } from "@/lib/invoicing/customers";
 import { ACCOUNT_TYPE_LABELS, createAccount } from "@/lib/ledger/accounts";
 import { writeAudit } from "@/lib/ledger/audit";
 import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
-import { createSupplier } from "@/lib/purchasing/suppliers";
+import { createSupplier, updateSupplier } from "@/lib/purchasing/suppliers";
 import { codeMaps, importDocuments } from "./documents";
 import {
   IMPORT_LABELS,
@@ -78,6 +78,14 @@ function readFile(kind: ImportKind, text: string, mappingInput: unknown, has: { 
 const YES = /^(y|yes|true|1|x)$/i;
 const NO = /^(n|no|false|0)$/i;
 
+/** A yes / no column; blank is the fallback. */
+function readYesNo(text: string | undefined, label: string, blank: boolean): boolean {
+  if (!text) return blank;
+  if (YES.test(text)) return true;
+  if (NO.test(text)) return false;
+  throw new LedgerError("VALIDATION", `${label} "${text}" must be yes or no.`);
+}
+
 /** Turns the item rows' text (tax code, account code, yes / no, prices) into what createItem takes. */
 async function itemReader(db: Executor, companyId: number, decimal: "." | ",") {
   const { taxCodes, accountIds } = await codeMaps(db, companyId);
@@ -101,11 +109,7 @@ async function itemReader(db: Executor, companyId: number, decimal: "." | ",") {
       revenueAccountId = accountIds.get(v.revenueAccount.toLowerCase()) ?? null;
       if (!revenueAccountId) throw new LedgerError("VALIDATION", `There is no account with the code "${v.revenueAccount}".`);
     }
-    let trackStock = false;
-    if (v.trackStock) {
-      if (YES.test(v.trackStock)) trackStock = true;
-      else if (!NO.test(v.trackStock)) throw new LedgerError("VALIDATION", `Track stock "${v.trackStock}" must be yes or no.`);
-    }
+    const trackStock = readYesNo(v.trackStock, "Track stock", false);
     return {
       sku: v.sku,
       name: v.name,
@@ -146,11 +150,7 @@ function readAccountRow(v: Record<string, string>) {
   if (!type) {
     throw new LedgerError("VALIDATION", `The type "${v.type}" is not one of Asset, Liability, Equity, Income or Expense.`);
   }
-  let isPostable = true;
-  if (v.header) {
-    if (YES.test(v.header)) isPostable = false;
-    else if (!NO.test(v.header)) throw new LedgerError("VALIDATION", `Header "${v.header}" must be yes or no.`);
-  }
+  const isPostable = !readYesNo(v.header, "Header", false);
   let cashFlowCategory: CashFlowCategory | undefined;
   if (v.cashFlow) {
     cashFlowCategory = CASH_FLOW_CATEGORIES.find((c) => v.cashFlow.toLowerCase().startsWith(c));
@@ -302,11 +302,23 @@ export async function importRecords(
     }
   };
 
+  /**
+   * One list row, created by its form's function. An inactive row is then
+   * made inactive by its edit form's function, as a person would.
+   */
   const save = async (tx: Executor, list: ListKind, row: ImportRow, toItem: Awaited<ReturnType<typeof itemReader>>) => {
     const v = row.values;
-    if (list === "customers") await createCustomer(tx, companyId, v as { name: string });
-    else if (list === "suppliers") await createSupplier(tx, companyId, v as { name: string });
-    else await createItem(tx, companyId, toItem(v));
+    const active = readYesNo(v.active, "Active", true);
+    if (list === "customers") {
+      const c = await createCustomer(tx, companyId, v as { name: string });
+      if (!active) await updateCustomer(tx, companyId, c.id, { ...(v as { name: string }), isActive: false });
+    } else if (list === "suppliers") {
+      const s = await createSupplier(tx, companyId, v as { name: string });
+      if (!active) await updateSupplier(tx, companyId, s.id, { ...(v as { name: string }), isActive: false });
+    } else {
+      const item = await createItem(tx, companyId, toItem(v));
+      if (!active) await updateItem(tx, companyId, item.id, { ...toItem(v), isActive: false });
+    }
   };
 
   try {

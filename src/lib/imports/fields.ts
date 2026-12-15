@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { unguardCell } from "@/lib/csv";
 import { DATE_FORMATS, parseDate, type DateFormat } from "@/lib/imports/values";
 
 // CSV imports of lists (customers, suppliers, products & services, the chart
@@ -69,6 +70,8 @@ const contact: ImportField[] = [
   { key: "address", label: "Address", hint: /address/i, multiline: true },
   { key: "taxId", label: "Tax ID", hint: /tax\s*(id|no|num)|vat\s*(id|no|num)|^(tin|ein|abn|gstin)$/i },
 ];
+/** The export's Active column: an inactive record comes back inactive. */
+const active: ImportField = { key: "active", label: "Active", hint: /^(is\s*)?active$/i, help: "yes or no. Blank means yes." };
 const currency: ImportField = {
   key: "currency",
   label: "Currency",
@@ -118,12 +121,14 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
   customers: [
     { key: "name", label: "Name", required: true, hint: /^(customer|client|company)?\s*name$|^customer$|^client$|^company$/i },
     ...contact,
+    active,
     currency,
   ],
   suppliers: [
     { key: "name", label: "Name", required: true, hint: /^(supplier|vendor|company)?\s*name$|^supplier$|^vendor$|^company$/i },
     ...contact,
     { key: "paymentTermsDays", label: "Payment terms (days)", hint: /terms|days/i, help: "Days until a bill is due. Blank means 30." },
+    active,
     currency,
   ],
   items: [
@@ -142,6 +147,7 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     },
     { key: "trackStock", label: "Track stock", hint: /track|stocked|inventory/i, help: "yes or no.", needs: "inventory" },
     { key: "reorderLevel", label: "Reorder level", hint: /reorder/i, needs: "inventory" },
+    active,
   ],
   accounts: [
     { key: "code", label: "Code", required: true, hint: /^(account|acct|accnt|a\/c|gl)?\.?\s*(code|number|no\.?|num\.?|#)$/i },
@@ -220,6 +226,13 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     },
     { key: "date", label: "Date", required: true, hint: /^(entry|journal|posting)?\s*date$/i, once: true, date: true },
     { key: "description", label: "Description", required: true, hint: /^desc|narration|^details$/i, once: true },
+    {
+      key: "reference",
+      label: "Reference",
+      hint: /^(reference|ref\.?)$/i,
+      once: true,
+      help: "Kept as the entry's reference. Blank takes the entry number.",
+    },
     {
       key: "accountCode",
       label: "Account code",
@@ -385,7 +398,8 @@ export function mapImportRows(fields: ImportField[], cells: string[][], mapping:
     const values: Record<string, string> = {};
     for (const f of fields) {
       const i = mapping.columns[f.key];
-      const text = i === null || i === undefined ? "" : (r[i] ?? "");
+      // The app's own export guards text that starts like a formula ('+60...): it comes back as written.
+      const text = i === null || i === undefined ? "" : unguardCell((r[i] ?? "").trim());
       values[f.key] = f.multiline ? text.replace(/\r\n?/g, "\n").trim() : text.replace(/\s+/g, " ").trim();
     }
     // A document's own fields may be blank after its first row: the grouping checks those.

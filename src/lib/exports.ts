@@ -521,7 +521,8 @@ const EXPORTS: Record<string, Exporter> = {
         ...(fx ? ["Currency", "Amount in currency"] : []),
       ],
       rows: rows.map((r) => [
-        r.entryNumber ?? "",
+        // A draft has no number yet; the import puts rows with one Entry into one entry, so it gets a label of its own.
+        r.entryNumber ?? `Draft ${r.entryId}`,
         r.entryDate,
         r.status,
         r.description,
@@ -842,31 +843,38 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  // Products & services, with the columns their import reads: a file can go straight into another company.
   items: async ({ db, companyId, params, inventory }) => {
-    const [list, codes] = await Promise.all([
+    const [list, codes, accountList] = await Promise.all([
       listItems(db, companyId, { search: params.get("q") ?? undefined }),
       listTaxCodes(db, companyId),
+      listAccounts(db, companyId),
     ]);
     const codeOf = new Map(codes.map((c) => [c.id, c.code]));
+    const accountCodeOf = new Map(accountList.map((a) => [a.id, a.code]));
     return {
       name: "products-and-services",
       headers: [
         "SKU",
         "Name",
+        "Description",
         "Unit",
         "Sale price",
         "Tax code",
         "Tax %",
+        "Revenue account",
         ...(inventory ? ["Track stock", "On hand", "Stock value", "Reorder level"] : []),
         "Active",
       ],
       rows: list.map((i) => [
         i.sku,
         i.name,
+        i.description,
         i.unit,
         csvMoney(i.salePrice),
         i.taxCodeId ? (codeOf.get(i.taxCodeId) ?? "") : "",
         csvQty(i.taxRate),
+        i.revenueAccountId ? (accountCodeOf.get(i.revenueAccountId) ?? "") : "",
         ...(inventory
           ? [i.trackStock ? "yes" : "no", i.trackStock ? csvQty(i.quantityOnHand) : "", i.trackStock ? csvMoney(i.inventoryValue) : "", csvQty(i.reorderLevel)]
           : []),

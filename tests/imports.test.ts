@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { auditLog, companies, journalEntries } from "@/db/schema";
 import { decodeTextFile } from "@/lib/imports/values";
-import { createItem, listItems } from "@/lib/catalog/items";
+import { createItem, listItems, updateItem } from "@/lib/catalog/items";
 import { addCurrency, setAccountCurrency, setRate } from "@/lib/currency";
 import { buildExport } from "@/lib/exports";
 import {
@@ -17,10 +17,10 @@ import {
   type ImportKind,
   type ImportMapping,
 } from "@/lib/imports";
-import { agedReceivables, createCustomer, getInvoice, issueInvoice, listCustomers, listInvoices, receivablesCheck } from "@/lib/invoicing";
+import { agedReceivables, createCustomer, getInvoice, issueInvoice, listCustomers, listInvoices, receivablesCheck, updateCustomer } from "@/lib/invoicing";
 import { createAccount, createEntry, getEntry, LedgerError, listAccounts, listEntries, postEntry } from "@/lib/ledger";
 import { listOpeningDocuments } from "@/lib/opening";
-import { createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill } from "@/lib/purchasing";
+import { createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill, updateSupplier } from "@/lib/purchasing";
 import { createTaxCode } from "@/lib/tax/codes";
 import { parseCsv } from "@/lib/csv";
 import { readTrialBalance } from "@/lib/opening/trial-balance";
@@ -56,13 +56,13 @@ describe("importing lists from CSV", () => {
       hasHeader: true,
       decimal: ".",
       dateFormat: "ymd",
-      columns: { name: 0, email: 1, phone: 2, address: 3, taxId: 4 },
+      columns: { name: 0, email: 1, phone: 2, address: 3, taxId: 4, active: 5 },
     });
     const mapped = mapImportRows(fields, parseCsv(text), mapping);
     expect(mapped.rows).toEqual([
       {
         row: 2,
-        values: { name: "Acme, Inc.", email: "AP@Acme.test", phone: "555-0100", address: "1 Main St\nSpringfield", taxId: "TX-1" },
+        values: { name: "Acme, Inc.", email: "AP@Acme.test", phone: "555-0100", address: "1 Main St\nSpringfield", taxId: "TX-1", active: "yes" },
       },
     ]);
     // A blank row is left out; a row without a name is an error.
@@ -70,19 +70,20 @@ describe("importing lists from CSV", () => {
 
     // The export's own headers map themselves, and "Unit" is not mistaken for the price.
     const items = guessImportMapping(importFields("items", { multiCurrency: false, inventory: true }), [
-      ["SKU", "Name", "Unit", "Sale price", "Tax code", "Tax %", "Track stock", "On hand", "Stock value", "Reorder level", "Active"],
+      ["SKU", "Name", "Description", "Unit", "Sale price", "Tax code", "Tax %", "Revenue account", "Track stock", "On hand", "Stock value", "Reorder level", "Active"],
     ]);
     expect(items.columns).toEqual({
       sku: 0,
       name: 1,
-      description: null,
-      salePrice: 3,
-      unit: 2,
-      taxCode: 4,
-      taxRate: 5,
-      revenueAccount: null,
-      trackStock: 6,
-      reorderLevel: 9,
+      description: 2,
+      salePrice: 4,
+      unit: 3,
+      taxCode: 5,
+      taxRate: 6,
+      revenueAccount: 7,
+      trackStock: 8,
+      reorderLevel: 11,
+      active: 12,
     });
     // Currency and stock columns are only offered to companies that use them.
     expect(importFields("customers", has).map((f) => f.key)).not.toContain("currency");
@@ -120,6 +121,45 @@ describe("importing lists from CSV", () => {
     // The same file again adds nothing.
     expect(await importRecords(db, companyId, "customers", { text, mapping })).toEqual({ imported: 0, skipped: 4, errors: [], notes: [] });
     expect(await listCustomers(db, companyId)).toHaveLength(3);
+  });
+
+  it("imports its own export of customers, suppliers and items back as they were", async () => {
+    const from = await freshCompany();
+    const ali = await createCustomer(db, from.companyId, { name: "Ali Sdn Bhd", phone: "+60 12-345 6789", address: "1 Jalan Ampang\nKuala Lumpur", taxId: "-" });
+    await createCustomer(db, from.companyId, { name: "=Formula Co", email: "ap@formula.test" });
+    await updateCustomer(db, from.companyId, ali.id, { name: "Ali Sdn Bhd", phone: "+60 12-345 6789", address: "1 Jalan Ampang\nKuala Lumpur", taxId: "-", isActive: false });
+    await createSupplier(db, from.companyId, { name: "Tenaga", phone: "+60 3-1111 2222", paymentTermsDays: 14 });
+    const old = await createSupplier(db, from.companyId, { name: "Old Supplier" });
+    await updateSupplier(db, from.companyId, old.id, { name: "Old Supplier", isActive: false });
+    const item = { sku: "-C1", name: "Consulting", description: "Hourly work", unit: "hour", salePrice: "150", revenueAccountId: from.revenue };
+    const consulting = await createItem(db, from.companyId, item);
+    await updateItem(db, from.companyId, consulting.id, { ...item, isActive: false });
+
+    const to = await freshCompany();
+    for (const kind of ["customers", "suppliers", "items"] as const) {
+      const file = await buildExport(kind, { db, companyId: from.companyId, companyName: "Test Co", canViewAudit: false, inventory: false, params: new URLSearchParams() });
+      const exported = decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
+      // The export guards text that starts like a formula; the import takes the guard off again.
+      if (kind === "customers") expect(exported).toContain("'+60 12-345 6789");
+      const mapping = mappingFor(kind, exported);
+      expect(await importRecords(db, to.companyId, kind, { text: exported, mapping })).toMatchObject({ imported: kind === "items" ? 1 : 2, errors: [] });
+      expect(await importRecords(db, to.companyId, kind, { text: exported, mapping })).toMatchObject({ imported: 0 });
+    }
+    const customer = (c: Awaited<ReturnType<typeof listCustomers>>[number]) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive];
+    expect((await listCustomers(db, to.companyId)).map(customer)).toEqual((await listCustomers(db, from.companyId)).map(customer));
+    expect((await listCustomers(db, to.companyId)).map(customer)).toContainEqual(["Ali Sdn Bhd", null, "+60 12-345 6789", "1 Jalan Ampang\nKuala Lumpur", "-", false]);
+    const supplier = (s: Awaited<ReturnType<typeof listSuppliers>>[number]) => [s.name, s.phone, s.paymentTermsDays, s.isActive];
+    expect((await listSuppliers(db, to.companyId)).map(supplier)).toEqual([
+      ["Old Supplier", null, 30, false],
+      ["Tenaga", "+60 3-1111 2222", 14, true],
+    ]);
+    expect((await listItems(db, to.companyId)).map((i) => [i.sku, i.name, i.description, i.unit, i.salePrice, i.revenueAccountId, i.isActive])).toEqual([
+      ["-C1", "Consulting", "Hourly work", "hour", "150.0000", to.revenue, false],
+    ]);
+
+    // Active is yes or no; blank means yes.
+    const bad = await importRecords(db, to.companyId, "customers", { text: "Name,Active\nNew Co,maybe\nOther Co,\n", mapping: mappingFor("customers", "Name,Active\n") }, { dryRun: true });
+    expect(bad).toMatchObject({ imported: 1, errors: [{ row: 2, message: 'Active "maybe" must be yes or no.' }] });
   });
 
   it("imports nothing when a row breaks a rule, and names every such row", async () => {
@@ -691,16 +731,32 @@ describe("importing documents from CSV", () => {
       { date: "2026-02-02", description: "Rent, \"February\"", lines: [{ accountId: from.rent, debit: "75.50" }, { accountId: from.cash, credit: "75.50" }] },
       { post: true },
     );
+    // A draft has no number yet: the export labels it so its lines stay one entry.
+    const draft = await createEntry(db, from.companyId, {
+      date: "2026-02-03",
+      description: "Accrual",
+      lines: [{ accountId: from.rent, debit: "10" }, { accountId: from.cash, credit: "10", memo: "-reversed in March" }],
+    });
     const file = await buildExport("journal", { db, companyId: from.companyId, companyName: "Test Co", canViewAudit: false, inventory: false, params: new URLSearchParams() });
     const exported = decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
     const to = await freshCompany();
-    expect(mappingFor("journal", exported).columns).toMatchObject({ number: 0, date: 1, description: 3, accountCode: 6, debit: 8, credit: 9, memo: 10 });
-    expect(await run(to.companyId, "journal", exported)).toEqual({ imported: 2, skipped: 0, errors: [], notes: [] });
+    expect(exported).toContain(`Draft ${draft.id},2026-02-03,draft,Accrual`);
+    expect(mappingFor("journal", exported).columns).toMatchObject({ number: 0, date: 1, description: 3, reference: 4, accountCode: 6, debit: 8, credit: 9, memo: 10 });
+    expect(await run(to.companyId, "journal", exported)).toEqual({ imported: 3, skipped: 0, errors: [], notes: [] });
     const copied = await Promise.all((await listEntries(db, to.companyId)).map((e) => getEntry(db, to.companyId, e.id)));
-    expect(copied.map((e) => [e.entryDate, e.description, e.status, e.lines.map((l) => [l.accountCode, l.debit, l.credit, l.memo])]).sort()).toEqual([
-      ["2026-02-01", "Owner investment", "draft", [["1020", "500.0000", "0.0000", null], ["3010", "0.0000", "500.0000", "Shares"]]],
-      ["2026-02-02", 'Rent, "February"', "draft", [["5100", "75.5000", "0.0000", null], ["1020", "0.0000", "75.5000", null]]],
+    // The entry's own reference comes over; without one the entry number (or the draft's label) is the reference.
+    expect(copied.map((e) => [e.entryDate, e.description, e.reference, e.status, e.lines.map((l) => [l.accountCode, l.debit, l.credit, l.memo])]).sort()).toEqual([
+      ["2026-02-01", "Owner investment", "DEP-1", "draft", [["1020", "500.0000", "0.0000", null], ["3010", "0.0000", "500.0000", "Shares"]]],
+      ["2026-02-02", 'Rent, "February"', "2", "draft", [["5100", "75.5000", "0.0000", null], ["1020", "0.0000", "75.5000", null]]],
+      ["2026-02-03", "Accrual", `Draft ${draft.id}`, "draft", [["5100", "10.0000", "0.0000", null], ["1020", "0.0000", "10.0000", "-reversed in March"]]],
     ]);
+    // The same file again adds nothing.
+    expect(await run(to.companyId, "journal", exported)).toMatchObject({ imported: 0, skipped: 3 });
+
+    // Two entries of one file may share a reference on the same date: both come in.
+    const shared = "Entry,Date,Description,Reference,Account code,Debit,Credit\nA,2026-03-01,One,CHQ-9,5100,5,\nA,,,,1020,,5\nB,2026-03-01,Two,CHQ-9,5100,7,\nB,,,,1020,,7\n";
+    expect(await run(to.companyId, "journal", shared)).toMatchObject({ imported: 2, skipped: 0 });
+    expect(await run(to.companyId, "journal", shared)).toMatchObject({ imported: 0, skipped: 2 });
   });
 
   it("imports what customers owe and what suppliers are owed as posted opening documents", async () => {
