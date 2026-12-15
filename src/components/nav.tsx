@@ -51,6 +51,7 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/journal", label: "Journal" },
       { href: "/accounts", label: "Chart of Accounts" },
       { href: "/assets", label: "Fixed Assets" },
+      { href: "/documents", label: "Documents" },
       { href: "/periods", label: "Fiscal Periods" },
       { href: "/revaluation", label: "Revaluation", multiCurrency: true },
     ],

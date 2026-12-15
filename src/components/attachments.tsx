@@ -5,10 +5,11 @@ import { fileStorageAvailable } from "@/lib/files/config";
 import { AttachmentsPanel } from "./attachments-panel";
 
 /**
- * The Attachments card on a record's page: its files, and for roles that can
- * change the books an upload button and (until the record is posted or
- * issued) a remove button. Uploads go through /api/files, which re-checks
- * everything; this only decides what to show.
+ * A card of uploaded files: the company's documents on /documents
+ * (entityType "company"). For roles that can change the books it has an
+ * upload button and (until the record is posted or issued) a remove
+ * button. Uploads go through /api/files, which re-checks everything; this
+ * only decides what to show.
  */
 export async function Attachments({
   db,
@@ -16,6 +17,9 @@ export async function Attachments({
   entityType,
   entityId,
   canWrite,
+  title,
+  emptyText,
+  searchable,
   className = "",
 }: {
   db: Executor;
@@ -23,6 +27,9 @@ export async function Attachments({
   entityType: FileEntityType;
   entityId: number;
   canWrite: boolean;
+  title?: string;
+  emptyText?: string;
+  searchable?: boolean;
   className?: string;
 }) {
   const data = await attachmentsFor(db, companyId, entityType, entityId);
@@ -42,6 +49,9 @@ export async function Attachments({
       locked={data.locked}
       readOnly={!canWrite}
       available={fileStorageAvailable()}
+      title={title}
+      emptyText={emptyText}
+      searchable={searchable}
       className={className}
     />
   );
