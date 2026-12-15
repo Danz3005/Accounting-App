@@ -11,7 +11,7 @@ export default async function ImportBillsPage() {
       <PageHeader
         back={{ href: "/bills", label: "Bills" }}
         title="Import bills"
-        subtitle="A CSV file with one bill line per row. Every bill is saved as a draft for you to check and post; suppliers must be here already."
+        subtitle="A CSV file with one bill line per row. Every bill is saved as a draft for you to check and post; suppliers must be here already. Export lines on the Bills page writes this format."
       />
       <RecordImportForm kind="bills" has={{ multiCurrency, inventory }} />
     </>

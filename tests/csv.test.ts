@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectDelimiter, parseCsv, toCsv } from "@/lib/csv";
+import { detectDelimiter, parseCsv, toCsv, unguardCell } from "@/lib/csv";
 import { parseAmount, parseDate } from "@/lib/imports/values";
 
 describe("reading CSV", () => {
@@ -56,6 +56,13 @@ describe("reading CSV", () => {
       ["2026-01-07", "", "0.10"],
     ];
     expect(parseCsv(toCsv(["Date", "Description", "Amount"], rows))).toEqual([["Date", "Description", "Amount"], ...rows]);
+  });
+
+  it("takes off the formula guard toCsv puts on text, and nothing else", () => {
+    const text = ["+60 12-345 6789", "=SUM(A1)", "-", "@home", "-120.00", "'quoted'", "plain"];
+    const [, written] = parseCsv(toCsv(["A", "B", "C", "D", "E", "F", "G"], [text]));
+    expect(written).toEqual(["'+60 12-345 6789", "'=SUM(A1)", "'-", "'@home", "-120.00", "'quoted'", "plain"]);
+    expect(written.map(unguardCell)).toEqual(text);
   });
 });
 

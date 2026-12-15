@@ -44,6 +44,11 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
         actions={
           <>
             <ExportLink href={`/export/bills${href(filter, q).replace(/^\/bills/, "")}`} />
+            <ExportLink
+              href={`/export/bill-lines${href(filter, q).replace(/^\/bills/, "")}`}
+              label="Export lines"
+              title="One row per line, in the columns Import CSV reads. Void bills are left out."
+            />
             <Link href="/bills/settings" className={btn.secondary}>
               Settings
             </Link>

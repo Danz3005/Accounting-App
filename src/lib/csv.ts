@@ -19,6 +19,17 @@ export function csvCell(value: CsvValue): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+const GUARDED = /^'(?=[=+\-@\t\r])/;
+
+/**
+ * Undoes csvCell's formula guard when a file comes back in: "'+60 12-345"
+ * is "+60 12-345" again. Spreadsheets drop a typed apostrophe when they save
+ * a CSV, so one in front of = + - @ is always the guard.
+ */
+export function unguardCell(text: string): string {
+  return text.replace(GUARDED, "");
+}
+
 export function toCsv(headers: string[], rows: CsvValue[][]): string {
   const lines = [headers, ...rows].map((r) => r.map(csvCell).join(","));
   return `﻿${lines.join("\r\n")}\r\n`;

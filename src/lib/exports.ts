@@ -1,6 +1,7 @@
 import type { Executor } from "@/db";
 import { assetSchedule, listAssets } from "@/lib/assets";
 import { listCustomers } from "@/lib/invoicing/customers";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { listItems } from "@/lib/catalog/items";
 import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
 import { currencyContext } from "@/lib/currency/currencies";
@@ -12,7 +13,7 @@ import { AGING_BUCKET_LABELS, agedReceivables } from "@/lib/invoicing/aging";
 import { listCreditNotes, type CreditNoteFilter } from "@/lib/invoicing/credit-notes";
 import { customerStatement, statementPeriod } from "@/lib/invoicing/customer-statement";
 import { listRefunds } from "@/lib/invoicing/credits";
-import { listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
+import { invoiceLinesForExport, listInvoices, type InvoiceFilter } from "@/lib/invoicing/invoices";
 import { listRecurring } from "@/lib/invoicing/recurring";
 import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import {
@@ -31,7 +32,7 @@ import {
 import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
-import { listBills, type BillFilter } from "@/lib/purchasing/bills";
+import { billLinesForExport, listBills, type BillFilter } from "@/lib/purchasing/bills";
 import { listSupplierRefunds } from "@/lib/purchasing/credits";
 import { listSupplierCredits, type SupplierCreditFilter } from "@/lib/purchasing/supplier-credits";
 import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
@@ -521,7 +522,8 @@ const EXPORTS: Record<string, Exporter> = {
         ...(fx ? ["Currency", "Amount in currency"] : []),
       ],
       rows: rows.map((r) => [
-        r.entryNumber ?? "",
+        // A draft has no number yet; the import puts rows with one Entry into one entry, so it gets a label of its own.
+        r.entryNumber ?? `Draft ${r.entryId}`,
         r.entryDate,
         r.status,
         r.description,
@@ -575,6 +577,60 @@ const EXPORTS: Record<string, Exporter> = {
         i.overdue ? "yes" : "",
         ...fxCells(ctx, { ...i, baseAmount: i.baseTotal }),
       ]),
+    };
+  },
+
+  // One row per invoice line, with the columns the invoice import reads: invoices can be copied to another company as drafts.
+  "invoice-lines": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const status = (params.get("status") ?? "all") as InvoiceFilter;
+    const allowed = ["all", "draft", "issued", "void", "overdue", "unpaid", "paid"];
+    const list = await listInvoices(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      today: todayIso(),
+      limit: 100_000,
+    });
+    list.reverse(); // oldest first, as they were entered
+    const lines = await invoiceLinesForExport(db, companyId, list.map((i) => i.id));
+    const fx = ctx.multiCurrency;
+    return {
+      name: "invoice-lines",
+      headers: [
+        "Invoice number",
+        "Customer",
+        "Issue date",
+        "Due date",
+        "Reference",
+        ...(CATALOG_ENABLED ? ["Item"] : []),
+        "Description",
+        "Quantity",
+        "Unit price",
+        "Tax code",
+        "Tax %",
+        "Revenue account",
+        "Notes",
+        ...(fx ? ["Exchange rate"] : []),
+      ],
+      rows: list.flatMap((i) =>
+        (lines.get(i.id) ?? []).map((l) => [
+          // A draft has no number yet; the import puts rows with one number into one invoice.
+          i.invoiceNumber === null ? `Draft ${i.id}` : i.label,
+          i.customerName,
+          i.issueDate,
+          i.dueDate,
+          i.reference,
+          ...(CATALOG_ENABLED ? [l.item] : []),
+          l.description,
+          csvQty(l.quantity),
+          csvMoney(l.unitPrice),
+          l.taxCode,
+          csvQty(l.taxRate),
+          l.revenueAccount,
+          l.notes,
+          ...(fx ? [i.currency ? (i.exchangeRate ?? "") : ""] : []),
+        ]),
+      ),
     };
   },
 
@@ -717,6 +773,56 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  // One row per bill line, with the columns the bill import reads: bills can be copied to another company as drafts.
+  "bill-lines": async (ctx) => {
+    const { db, companyId, params } = ctx;
+    const status = (params.get("status") ?? "all") as BillFilter;
+    const allowed = ["all", "draft", "posted", "void", "overdue", "unpaid", "paid"];
+    const list = await listBills(db, companyId, {
+      filter: allowed.includes(status) ? status : "all",
+      search: params.get("q") ?? undefined,
+      today: todayIso(),
+      limit: 100_000,
+    });
+    list.reverse(); // oldest first, as they were entered
+    const lines = await billLinesForExport(db, companyId, list.map((b) => b.id));
+    const fx = ctx.multiCurrency;
+    return {
+      name: "bill-lines",
+      headers: [
+        "Supplier invoice",
+        "Supplier",
+        "Bill date",
+        "Due date",
+        "Description",
+        "Quantity",
+        "Unit price",
+        "Account",
+        "Tax code",
+        "Tax %",
+        "Notes",
+        ...(fx ? ["Exchange rate"] : []),
+      ],
+      rows: list.flatMap((b) =>
+        (lines.get(b.id) ?? []).map((l) => [
+          // The import needs a number to put rows into one bill: without the supplier's, this app's.
+          b.supplierReference || (b.billNumber === null ? `Draft ${b.id}` : b.label),
+          b.supplierName,
+          b.billDate,
+          b.dueDate,
+          l.description,
+          csvQty(l.quantity),
+          csvMoney(l.unitPrice),
+          l.account,
+          l.taxCode,
+          csvQty(l.taxRate),
+          l.notes,
+          ...(fx ? [b.currency ? (b.exchangeRate ?? "") : ""] : []),
+        ]),
+      ),
+    };
+  },
+
   "supplier-payments": async (ctx) => {
     const { db, companyId, params } = ctx;
     const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
@@ -842,31 +948,38 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
+  // Products & services, with the columns their import reads: a file can go straight into another company.
   items: async ({ db, companyId, params, inventory }) => {
-    const [list, codes] = await Promise.all([
+    const [list, codes, accountList] = await Promise.all([
       listItems(db, companyId, { search: params.get("q") ?? undefined }),
       listTaxCodes(db, companyId),
+      listAccounts(db, companyId),
     ]);
     const codeOf = new Map(codes.map((c) => [c.id, c.code]));
+    const accountCodeOf = new Map(accountList.map((a) => [a.id, a.code]));
     return {
       name: "products-and-services",
       headers: [
         "SKU",
         "Name",
+        "Description",
         "Unit",
         "Sale price",
         "Tax code",
         "Tax %",
+        "Revenue account",
         ...(inventory ? ["Track stock", "On hand", "Stock value", "Reorder level"] : []),
         "Active",
       ],
       rows: list.map((i) => [
         i.sku,
         i.name,
+        i.description,
         i.unit,
         csvMoney(i.salePrice),
         i.taxCodeId ? (codeOf.get(i.taxCodeId) ?? "") : "",
         csvQty(i.taxRate),
+        i.revenueAccountId ? (accountCodeOf.get(i.revenueAccountId) ?? "") : "",
         ...(inventory
           ? [i.trackStock ? "yes" : "no", i.trackStock ? csvQty(i.quantityOnHand) : "", i.trackStock ? csvMoney(i.inventoryValue) : "", csvQty(i.reorderLevel)]
           : []),

@@ -205,10 +205,10 @@ export const td = "px-4 py-2.5 text-sm text-slate-700";
 export const tdRight = "px-4 py-2.5 text-right text-sm text-slate-900";
 
 /** Downloads the current view as CSV. href is an /export/... URL carrying the page's filters. */
-export function ExportLink({ href }: { href: string }) {
+export function ExportLink({ href, label = "Export CSV", title }: { href: string; label?: string; title?: string }) {
   return (
-    <a href={href} className={btn.secondary} download>
-      Export CSV
+    <a href={href} className={btn.secondary} title={title} download>
+      {label}
     </a>
   );
 }

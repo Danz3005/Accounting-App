@@ -45,6 +45,11 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         actions={
           <>
             <ExportLink href={`/export/invoices${href(filter, q).replace(/^\/invoices/, "")}`} />
+            <ExportLink
+              href={`/export/invoice-lines${href(filter, q).replace(/^\/invoices/, "")}`}
+              label="Export lines"
+              title="One row per line, in the columns Import CSV reads. Void invoices are left out."
+            />
             <Link href="/invoices/settings" className={btn.secondary}>
               Settings
             </Link>
