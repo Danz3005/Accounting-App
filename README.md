@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml)
 
-Accounting software with a strict double-entry ledger: invoicing, purchases, fixed assets, multiple currencies, reports and optional inventory, all posting to one set of books that always balances.
+Accounting software with a strict double-entry ledger: invoicing, purchases, fixed assets, multiple currencies, reports, file attachments and optional inventory, all posting to one set of books that always balances.
 
 **Stack:** Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
@@ -42,6 +42,18 @@ Each step is skipped when it is already done, so this is also the command to use
 
 Options: `npm run dev -- --no-open` leaves the browser alone, and `PORT=4000 npm run dev` uses another port. If port 3000 is busy, the next free one is used and printed.
 
+### File attachments (Garage)
+
+Attaching files (receipts, contracts) to records needs S3-compatible storage. In development that is **Garage**, in its own Docker container. `npm run dev` doesn't set it up yet, so do it once by hand (about 10 minutes) by following [Setting up storage (Garage)](docs/files.md#setting-up-storage-garage):
+
+1. Write Garage's config in `~/garage`, outside the project, so its secret never reaches git.
+2. Start the `garage` container. It restarts with Docker from then on.
+3. Create the bucket `accounting-files` and a key for the app.
+4. Fill in the `S3_` lines in `.env` with that key, then restart `npm run dev`.
+5. Let browsers upload to the bucket: `npx tsx --env-file=.env scripts/garage-cors.ts`.
+
+Everything else in the app works without Garage; only uploads and downloads fail. Open the app at `http://localhost:3000` (or `3001`), not `127.0.0.1`: the bucket only accepts uploads from those two addresses.
+
 ## Commands
 
 ### Every day
@@ -72,6 +84,7 @@ Options: `npm run dev -- --no-open` leaves the browser alone, and `PORT=4000 npm
 | `npm run build` / `npm start` | Production build, and serving it. |
 | `npm run user:reset-password -- <email>` | Set a user's password from the terminal. |
 | `npm run recurring` | Create the draft invoices that recurring schedules owe, for every company. Meant for a daily cron job; an optional date argument replaces today. |
+| `npx tsx --env-file=.env scripts/garage-cors.ts` | Let browsers on `localhost:3000` and `localhost:3001` upload to the storage bucket (CORS). Once per bucket, and again after changing its list of addresses. |
 | `npm run files:cleanup` | Clear uploads that were started but never confirmed (older than 24 hours, or pass minutes: `-- 60`), for every company. Meant for a nightly cron job. |
 | `npm run files:load-test -- --customer <id>` | Load-test file uploads through the running app and storage (`LEDGER_SESSION=<cookie>`; see `docs/files.md`). Development data only. |
 | `npm run db:seed-e2e` | Demo user (owner), a second user with view-only access and their company in the **test** database, for the `web-e2e` server on port 3001 (sign-in details in `scripts/seed-e2e.ts`). |
@@ -87,6 +100,10 @@ Options: `npm run dev -- --no-open` leaves the browser alone, and `PORT=4000 npm
 | The page shows an old error after pulling changes | Stop the app, delete the `.next` folder, run `npm run dev`. |
 | You want a clean slate | `npm run db:reset` empties the database but keeps Docker and `.env`. `docker compose down -v` removes the database volume entirely. |
 | Tests fail to connect | The database isn't running: `npm run db:up`. |
+| `npm start` says "address already in use :::3000" | Another program uses port 3000. Stop it, or serve on another port: `npm start -- -p 3001`. |
+| An upload fails with "blocked by CORS policy" | Open the app at `http://localhost:3000` or `:3001` (not `127.0.0.1`), and run `npx tsx --env-file=.env scripts/garage-cors.ts` again. |
+| An upload fails with "Failed to fetch" or "The upload to storage failed" | Garage isn't running, or the `S3_` lines in `.env` are wrong. `docker ps` should list `garage`; if not, `docker start garage`. |
+| `npm run files:cleanup` says a file "was not cleared (it stays pending)" | Storage couldn't be reached. Start Garage; the next run clears it. |
 
 ## Guides
 
