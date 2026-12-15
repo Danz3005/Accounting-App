@@ -36,16 +36,16 @@ Each step is skipped when it is already done, so this is also the command to use
 | 3. Packages | Runs `npm install` when packages are missing or `package-lock.json` changed. |
 | 4. Services | Starts MariaDB and Mailpit in Docker and waits until they are ready. |
 | 5. Database | Applies new migrations: tables and integrity triggers. |
-| 6. Storage | Sets up Garage, the storage for file attachments: its container, bucket and key, and the `S3_` lines in `.env`. A problem here only warns: the app still starts, without attachments. |
+| 6. Storage | Sets up Garage, the storage for uploaded files (the Documents page): its container, bucket and key, and the `S3_` lines in `.env`. A problem here only warns: the app still starts, without uploads. |
 | 7. App | Starts the Next.js dev server and opens the browser. |
 
 **The database starts empty.** No sample company or user is created; you make your own by registering. Whatever you enter is kept between runs, and nothing is ever deleted by `npm run dev`.
 
 Options: `npm run dev -- --no-open` leaves the browser alone, `npm run dev -- --no-storage` skips the storage step, and `PORT=4000 npm run dev` uses another port. If port 3000 is busy, the next free one is used and printed.
 
-### File attachments (Garage)
+### File storage (Garage)
 
-Attaching files (receipts, contracts) to records needs S3-compatible storage. In development that is **Garage**, in its own Docker container, and `npm run dev` sets it up for you (step 6): the first run writes Garage's config in `~/garage` (outside the project, so its secret never reaches git), downloads and starts the container, creates the bucket and the app's key, and fills in the `S3_` lines in `.env`. After that the step only checks, in a second.
+Uploading files (past invoices, receipts and other papers on the **Documents** page) needs S3-compatible storage. In development that is **Garage**, in its own Docker container, and `npm run dev` sets it up for you (step 6): the first run writes Garage's config in `~/garage` (outside the project, so its secret never reaches git), downloads and starts the container, creates the bucket and the app's key, and fills in the `S3_` lines in `.env`. After that the step only checks, in a second.
 
 If the step prints a warning, fix what it says and run `npm run storage:setup`, which does the same on its own and shows every step. A Garage set up by hand with [the manual steps](docs/files.md#setting-up-storage-garage) is found and reused.
 

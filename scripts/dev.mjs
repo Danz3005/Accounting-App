@@ -8,8 +8,8 @@
  *   3. installs npm packages when they are missing or out of date
  *   4. starts MariaDB and Mailpit in Docker and waits until they are healthy
  *   5. applies pending migrations (tables and triggers only, no sample data)
- *   6. sets up Garage, the storage for file attachments (scripts/setup-storage.mjs);
- *      a problem here only warns, because everything but attachments works without it
+ *   6. sets up Garage, the storage for uploaded files (scripts/setup-storage.mjs);
+ *      a problem here only warns, because everything but uploads works without it
  *   7. starts the Next.js dev server and opens the browser
  *
  * Every step is skipped when it is already done, so it is also the command
@@ -158,7 +158,7 @@ function migrate() {
   }
 }
 
-/** Garage for file attachments. The app starts either way; only uploads need it. */
+/** Garage for uploaded files (the Documents page). The app starts either way; only uploads need it. */
 async function storage() {
   if (!withStorage) return;
   step("Setting up file storage (Garage)");
@@ -167,7 +167,7 @@ async function storage() {
   } catch (err) {
     console.log(`  \x1b[33m⚠ ${err.message}\x1b[0m`);
     for (const hint of err.hints ?? []) console.log(`    ${hint}`);
-    note("The app still starts; only file attachments won't work. Fix the above, then run `npm run storage:setup`.");
+    note("The app still starts; only file uploads (the Documents page) won't work. Fix the above, then run `npm run storage:setup`.");
   }
 }
 
