@@ -1,0 +1,1 @@
+ALTER TABLE `files` MODIFY COLUMN `entity_type` enum('journal_entry','invoice','credit_note','bill','customer','supplier','company') NOT NULL;

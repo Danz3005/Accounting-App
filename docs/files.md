@@ -1,29 +1,29 @@
 # File storage
 
-Attachments on records: receipts on journal entries and bills, purchase orders on invoices, contracts on customers and suppliers.
+The company's documents: past invoices, receipts, statements and other papers uploaded on the **Documents** page and kept with the books. The same storage can also attach a file to one record (journal entry, invoice, credit note, bill, customer or supplier) through the API; no screen does that for now.
 
-**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers), `src/components/attachments.tsx` and `attachments-panel.tsx` (the Attachments card)
+**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers), `src/app/(app)/documents` (the Documents page), `src/components/attachments.tsx` and `attachments-panel.tsx` (its list of files)
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
 The bytes of each file live in S3-compatible storage: Garage in development, Amazon S3 or another S3-compatible service in production. The `files` table holds what the books need to know: the record the file is attached to, its name, type and size, the storage key, its status and who uploaded or removed it.
 
-- **Attached to one record** of the same company: a journal entry, invoice, credit note, bill, customer or supplier (`FILE_ENTITY_TYPES`).
+- **Owned by the company or attached to one of its records** (`FILE_ENTITY_TYPES`): `company` (the Documents page; `entity_id` is the company's id), or a journal entry, invoice, credit note, bill, customer or supplier.
 - **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB. The type the browser announces is checked against the file's first bytes when the upload is confirmed, so a program renamed to `.pdf` is refused.
 - **Storage keys** look like `companies/<company id>/<random id>`. They never contain the file name, so two files called `receipt.pdf` never clash.
 - **Uploads and downloads go straight between the browser and storage** with links that work for 5 minutes. File bytes never pass through the Next.js server.
 
 ## In the app
 
-Every journal entry, invoice, credit note, bill, customer and supplier page has an **Attachments** card at the bottom (on customers and suppliers, under their documents).
+**Accounting → Documents** (`/documents`) holds the company's own documents. Uploading one posts nothing and changes no report.
 
 - **Attach files** picks one or more PDF, PNG or JPEG files (10 MB each) and uploads them one after another through the API below. A wrong type or size is refused before anything is sent; the server checks again.
-- **The file name** downloads the file. Each row shows its size, the day it was uploaded and who uploaded it.
-- **Remove** shows while the record is a draft (and always on customers and suppliers). On a posted or issued record the files stay; more can still be attached.
-- **Viewers** see the list and can download, nothing else. The card is left out when printing.
-- **Without storage** (the `S3_` lines in `.env` empty, `fileStorageAvailable()` in `src/lib/files/config.ts`) the card says so instead of offering the upload button.
+- **The file name** downloads the file. Each row shows its size, the day it was uploaded and who uploaded it. The search box filters the list by file name.
+- **Remove** is always offered: company documents are never locked (only files on a posted or issued record are).
+- **Viewers** see the list and can download, nothing else. The list is left out when printing.
+- **Without storage** (the `S3_` lines in `.env` empty, `fileStorageAvailable()` in `src/lib/files/config.ts`) the page says so instead of offering the upload button.
 
-The card is a server component (`Attachments`) that reads `attachmentsFor`: the record's ready files with the uploader's name, and whether the record is locked. After an upload or a removal it refreshes the page.
+The page renders `Attachments` (`entityType="company"`, `entityId` = the company's id), a server component that reads `attachmentsFor`: the ready files with the uploader's name, and whether they are locked. After an upload or a removal it refreshes the page. Record pages have no file card: files attached to records earlier stay in the table, untouched, and the API still lists and downloads them.
 
 ## The API
 
@@ -80,7 +80,7 @@ Every upload start, confirmed upload and removal is written to the audit log (re
 
 ## The database checks too
 
-`drizzle/0034_file_triggers.sql` repeats these rules in MariaDB triggers, so raw SQL or a bug can't break them:
+`drizzle/0034_file_triggers.sql` (with `files_bi` recreated in `0036_company_document_triggers.sql` to accept `company`) repeats these rules in MariaDB triggers, so raw SQL or a bug can't break them:
 
 - A new file must point at an existing record of its own company, and starts `pending`.
 - A file's details (company, record, name, size, type, storage key, who uploaded it, when) never change.

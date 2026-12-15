@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FileEntityType } from "@/db/schema";
 import { formatDate } from "@/lib/dates";
-import { btn, Card } from "./ui";
+import { btn, Card, input as inputClass } from "./ui";
 
 export interface AttachmentRow {
   id: number;
@@ -65,8 +65,15 @@ export function AttachmentsPanel({
   locked,
   readOnly,
   available,
+  title = "Attachments",
+  emptyText = "No files attached.",
+  searchable = false,
   className = "",
 }: {
+  title?: string;
+  emptyText?: string;
+  /** Show a box that filters the list by file name. */
+  searchable?: boolean;
   entityType: FileEntityType;
   entityId: number;
   files: AttachmentRow[];
@@ -82,6 +89,9 @@ export function AttachmentsPanel({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? files.filter((f) => f.fileName.toLowerCase().includes(needle)) : files;
 
   async function upload(list: FileList | null) {
     const chosen = [...(list ?? [])];
@@ -135,7 +145,7 @@ export function AttachmentsPanel({
   return (
     <Card className={`print:hidden ${className}`}>
       <h2 className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm font-semibold">
-        Attachments
+        {title}
         {canUpload && (
           <>
             <input
@@ -158,14 +168,28 @@ export function AttachmentsPanel({
           {error}
         </div>
       )}
+      {searchable && files.length > 0 && (
+        <div className="border-b border-slate-200 px-4 py-2">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search file names"
+            aria-label="Search file names"
+            className={inputClass}
+          />
+        </div>
+      )}
       {files.length === 0 ? (
         <p className="px-4 py-3 text-sm text-slate-500">
-          No files attached.
+          {emptyText}
           {canUpload && " PDF, PNG or JPEG, up to 10 MB each."}
         </p>
+      ) : shown.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-slate-500">No file names match &ldquo;{query.trim()}&rdquo;.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
-          {files.map((f) => (
+          {shown.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
               <a href={`/api/files/${f.id}/download`} className="min-w-0 break-all font-medium text-slate-900 hover:underline">
                 {f.fileName}

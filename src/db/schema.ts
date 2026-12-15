@@ -2107,8 +2107,10 @@ export type TaxEstimate = typeof taxEstimates.$inferSelect;
 // File storage: attachments such as receipts and contracts. The bytes live in
 // S3-compatible storage (Garage in development); this table holds the details.
 // Rows are never deleted: removing a file sets status "deleted".
+// "company" is the company's own documents (the Documents page): entity_id
+// is the company's id.
 // ---------------------------------------------------------------------------
-export const FILE_ENTITY_TYPES = ["journal_entry", "invoice", "credit_note", "bill", "customer", "supplier"] as const;
+export const FILE_ENTITY_TYPES = ["journal_entry", "invoice", "credit_note", "bill", "customer", "supplier", "company"] as const;
 export type FileEntityType = (typeof FILE_ENTITY_TYPES)[number];
 
 export const files = mysqlTable(
