@@ -2,7 +2,7 @@
 
 Attachments on records: receipts on journal entries and bills, purchase orders on invoices, contracts on customers and suppliers.
 
-**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers)
+**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers), `src/components/attachments.tsx` and `attachments-panel.tsx` (the Attachments card)
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
@@ -12,6 +12,18 @@ The bytes of each file live in S3-compatible storage: Garage in development, Ama
 - **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB. The type the browser announces is checked against the file's first bytes when the upload is confirmed, so a program renamed to `.pdf` is refused.
 - **Storage keys** look like `companies/<company id>/<random id>`. They never contain the file name, so two files called `receipt.pdf` never clash.
 - **Uploads and downloads go straight between the browser and storage** with links that work for 5 minutes. File bytes never pass through the Next.js server.
+
+## In the app
+
+Every journal entry, invoice, credit note, bill, customer and supplier page has an **Attachments** card at the bottom (on customers and suppliers, under their documents).
+
+- **Attach files** picks one or more PDF, PNG or JPEG files (10 MB each) and uploads them one after another through the API below. A wrong type or size is refused before anything is sent; the server checks again.
+- **The file name** downloads the file. Each row shows its size, the day it was uploaded and who uploaded it.
+- **Remove** shows while the record is a draft (and always on customers and suppliers). On a posted or issued record the files stay; more can still be attached.
+- **Viewers** see the list and can download, nothing else. The card is left out when printing.
+- **Without storage** (the `S3_` lines in `.env` empty, `fileStorageAvailable()` in `src/lib/files/config.ts`) the card says so instead of offering the upload button.
+
+The card is a server component (`Attachments`) that reads `attachmentsFor`: the record's ready files with the uploader's name, and whether the record is locked. After an upload or a removal it refreshes the page.
 
 ## The API
 

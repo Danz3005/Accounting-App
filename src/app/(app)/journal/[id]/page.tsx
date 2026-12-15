@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import { getEntry } from "@/lib/ledger";
 import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findRefundForEntry } from "@/lib/invoicing";
@@ -284,6 +285,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
           <ReverseForm entryId={e.id} defaultDate={todayIso()} />
         </Card>
       )}
+      <Attachments db={db} companyId={companyId} entityType="journal_entry" entityId={e.id} canWrite={canWrite} className="mt-6" />
     </>
   );
 }

@@ -141,6 +141,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Triggers in `drizzle/0034_file_triggers.sql` duplicate these rules (same-company record, details fixed, status only forward, no removal on posted or issued records, no DELETE).
 - `src/proxy.ts` answers `/api/...` requests without a session cookie with a JSON 401, not a redirect.
 - API routes use `asApiMember`, `apiError` and `parseId` from `src/lib/api.ts`. `asApiMember` requires `books.write` unless a route passes `null` (reads: listing and downloading). `docs/files.md` explains the module.
+- The Attachments card (`src/components/attachments.tsx`, on the six record pages) reads `attachmentsFor` and uploads through the API; it hides upload for viewers, hides Remove once the record is locked, and shows a note when `fileStorageAvailable()` (`src/lib/files/config.ts`) is false.
 
 ## Auth rules
 - Every page reads ledger data through `ledgerContext()` (session + membership). Every server action re-checks the session and membership (`asMember` in `src/app/actions/member.ts`) and runs inside `runAs(actor)`, so audit rows and journal entries record the user.

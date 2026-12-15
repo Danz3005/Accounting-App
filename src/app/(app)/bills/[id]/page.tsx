@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
@@ -426,6 +427,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
           )}
         </Card>
       )}
+      <Attachments db={db} companyId={companyId} entityType="bill" entityId={bill.id} canWrite={canWrite} className="mt-6" />
     </>
   );
 }
