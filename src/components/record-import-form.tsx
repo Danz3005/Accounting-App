@@ -2,12 +2,17 @@
 
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { checkRecordImportAction, importRecordsAction } from "@/app/actions/imports";
-import { decodeStatementFile } from "@/lib/banking/formats";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
+import { DATE_FORMAT_LABELS, DATE_FORMATS, decodeTextFile, type DateFormat } from "@/lib/imports/values";
 import { parseCsv, toCsv } from "@/lib/csv";
 import {
+  groupImportRows,
   guessImportMapping,
   IMPORT_LABELS,
   importFields,
+  isDocumentKind,
+  isLineKind,
+  isOpeningKind,
   mapImportRows,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
@@ -17,11 +22,69 @@ import {
 import { FormError, submitWithoutReset } from "./action-form";
 import { btn, Card, input, label, td, th } from "./ui";
 
-type Check = { imported: number; skipped: number; errors: Array<{ row: number; message: string }> };
+type Check = {
+  imported: number;
+  skipped: number;
+  errors: Array<{ row: number; message: string }>;
+  notes: Array<{ row: number; message: string }>;
+};
 
-/** Choose a CSV file of customers, suppliers or items, say which column is which, check it, import. */
-export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multiCurrency: boolean; inventory: boolean } }) {
+/** How each import tells that a record is already there. */
+const SAME: Record<ImportKind, string> = {
+  customers: "name",
+  suppliers: "name",
+  items: "SKU or name",
+  accounts: "code",
+  invoices: "customer and invoice number",
+  bills: "supplier and supplier invoice number",
+  journal: "entry number and date",
+  "opening-customers": "customer and number",
+  "opening-suppliers": "supplier and number",
+};
+
+/** What importing does, under the form. */
+function WhatItDoes({ kind }: { kind: ImportKind }) {
+  const names = IMPORT_LABELS[kind];
+  const skipped = `${/^[aeiou]/.test(names.one) ? "An" : "A"} ${names.one} that is already there (same ${SAME[kind]}) is skipped, never changed, so importing a file twice adds nothing twice.`;
+  if (names.draft) {
+    return (
+      <>
+        Each {names.one} is saved as a draft, as if you had typed it in. Nothing is posted until you open the draft and{" "}
+        {kind === "invoices" ? "issue" : "post"} it. {skipped}
+      </>
+    );
+  }
+  if (isOpeningKind(kind)) {
+    return (
+      <>
+        Each row is posted at once against the opening balance account, with no tax, as if you had typed it in. A negative
+        amount becomes unused credit. {skipped} A mistake found later is fixed by voiding that document.
+      </>
+    );
+  }
+  return (
+    <>
+      Each row becomes a new {names.one}, as if you had typed it in. {skipped}
+    </>
+  );
+}
+
+/**
+ * Choose a CSV file of a list (customers, suppliers, items, accounts) or of documents (invoices, bills,
+ * journal entries, opening documents), say which column is which, check it, import.
+ */
+export function RecordImportForm({
+  kind,
+  has,
+  openingDate: proposedDate,
+}: {
+  kind: ImportKind;
+  has: { multiCurrency: boolean; inventory: boolean };
+  /** The two opening imports: the date to propose for everything in the file. */
+  openingDate?: string;
+}) {
   const [state, action, pending] = useActionState(importRecordsAction.bind(null, kind), null);
+  const [openingDate, setOpeningDate] = useState(proposedDate ?? "");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [mapping, setMapping] = useState<ImportMapping | null>(null);
@@ -30,10 +93,16 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
   const [checking, startCheck] = useTransition();
 
   const names = IMPORT_LABELS[kind];
-  const fields = useMemo(() => importFields(kind, has), [kind, has]);
+  // An invoice file names no items while the product & service catalog is switched off (the server drops the column too).
+  const fields = useMemo(
+    () => importFields(kind, has).filter((f) => CATALOG_ENABLED || kind !== "invoices" || f.key !== "item"),
+    [kind, has],
+  );
   const cells = useMemo(() => (file ? parseCsv(file.text) : []), [file]);
   const width = useMemo(() => cells.slice(0, 50).reduce((n, r) => Math.max(n, r.length), 0), [cells]);
   const mapped = useMemo(() => (mapping ? mapImportRows(fields, cells, mapping) : null), [fields, cells, mapping]);
+  // One row per line: rows with the same number are one document.
+  const grouped = useMemo(() => (mapped && isLineKind(kind) ? groupImportRows(kind, fields, mapped.rows) : null), [kind, fields, mapped]);
   // A file with these column names maps itself.
   const template = useMemo(
     () => `data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(fields.map((f) => f.label), []))}`,
@@ -48,7 +117,7 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
     setMapping(null);
     if (!f) return;
     if (f.size > MAX_IMPORT_BYTES) return setFileError("The file is larger than 1 MB. Split it into smaller files.");
-    const text = decodeStatementFile(await f.arrayBuffer());
+    const text = decodeTextFile(await f.arrayBuffer());
     const rows = parseCsv(text);
     if (rows.length === 0) return setFileError("The file is empty.");
     if (rows.length > MAX_IMPORT_ROWS + 1) {
@@ -67,7 +136,7 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
   function runCheck() {
     if (!file || !mapping) return;
     startCheck(async () => {
-      const result = await checkRecordImportAction(kind, { text: file.text, mapping });
+      const result = await checkRecordImportAction(kind, { text: file.text, mapping, openingDate });
       if ("error" in result) {
         setCheck(null);
         setCheckError(result.error);
@@ -86,9 +155,16 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
   };
   const columns = Array.from({ length: width }, (_, i) => i);
   const shown = fields.filter((f) => mapping && (mapping.columns[f.key] ?? null) !== null);
-  const errors = check?.errors.length ? check.errors : (mapped?.errors ?? []);
-  const nameChosen = mapping !== null && fields.every((f) => !f.required || (mapping.columns[f.key] ?? null) !== null);
-  const ready = mapped !== null && nameChosen && mapped.errors.length === 0 && mapped.rows.length > 0 && !check?.errors.length;
+  const needed = fields.filter((f) => f.required);
+  const neededText = new Intl.ListFormat("en", { type: "conjunction" }).format(needed.map((f) => f.label.toLowerCase()));
+  const nameChosen = mapping !== null && needed.every((f) => (mapping.columns[f.key] ?? null) !== null);
+  // What the browser can tell without the server: missing cells, and rows of one document that disagree.
+  const local = [...(mapped?.errors ?? []), ...(nameChosen ? (grouped?.errors ?? []) : [])].sort((a, b) => a.row - b.row);
+  const errors = check?.errors.length ? check.errors : local;
+  const dated = fields.some((f) => f.date);
+  const opening = isOpeningKind(kind);
+  const ready =
+    mapped !== null && nameChosen && local.length === 0 && mapped.rows.length > 0 && !check?.errors.length && (!opening || openingDate !== "");
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
@@ -103,8 +179,11 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
           className="block text-sm text-slate-700 file:mr-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
         />
         <p className="mt-2 text-xs text-slate-500">
-          One {names.one} per row, up to {MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Columns it can hold:{" "}
-          {fields.map((f) => f.label).join(", ")}. Only the name is needed.{" "}
+          {isLineKind(kind)
+            ? `One line per row; rows with the same ${fields[0].label.toLowerCase()} are one ${names.one}.`
+            : `One ${names.one} per row.`}{" "}
+          Up to {MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Columns it can hold:{" "}
+          {fields.map((f) => f.label).join(", ")}. Only the {neededText} {needed.length === 1 ? "is" : "are"} needed.{" "}
           <a href={template} download={`${kind}-template.csv`} className="font-medium text-slate-700 underline">
             Download an empty template
           </a>
@@ -117,6 +196,29 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
           <input type="hidden" name="fileName" value={file.name} />
           <input type="hidden" name="text" value={file.text} />
           <input type="hidden" name="mapping" value={JSON.stringify(mapping)} />
+
+          {opening && (
+            <Card className="p-4">
+              <label className={label} htmlFor="import-opening-date">Opening date</label>
+              <input
+                id="import-opening-date"
+                name="openingDate"
+                type="date"
+                required
+                value={openingDate}
+                onChange={(e) => {
+                  setCheck(null);
+                  setCheckError(null);
+                  setOpeningDate(e.target.value);
+                }}
+                className={`${input} max-w-xs`}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                The day the books start here (or the day before). Everything in the file is posted on this date; it must be
+                in an open period.
+              </p>
+            </Card>
+          )}
 
           <Card className="space-y-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -151,7 +253,24 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
                   </div>
                 );
               })}
-              {kind === "items" && (
+              {dated && (
+                <div>
+                  <label className={label} htmlFor="map-date-format">Date format</label>
+                  <select
+                    id="map-date-format"
+                    value={mapping.dateFormat}
+                    onChange={(e) => change({ dateFormat: e.target.value as DateFormat })}
+                    className={input}
+                  >
+                    {DATE_FORMATS.map((f) => (
+                      <option key={f} value={f}>
+                        {DATE_FORMAT_LABELS[f]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {(kind === "items" || isDocumentKind(kind)) && (
                 <div>
                   <label className={label} htmlFor="map-decimal">Decimal mark</label>
                   <select
@@ -172,6 +291,13 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
               <div className="text-sm text-slate-700">
                 <span className="font-semibold text-slate-900">{mapped.rows.length}</span> row{mapped.rows.length === 1 ? "" : "s"} read
+                {grouped && nameChosen && grouped.documents.length > 0 && (
+                  <>
+                    {" · "}
+                    <span className="font-semibold text-slate-900">{grouped.documents.length}</span>{" "}
+                    {grouped.documents.length === 1 ? names.one : names.many}
+                  </>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 {check && check.errors.length === 0 && (
@@ -195,6 +321,17 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
                 ))}
                 {errors.length > 8 && <li>…and {errors.length - 8} more.</li>}
                 <li className="mt-1 text-red-700">Fix the file or the columns above. Nothing is imported while a row can&apos;t be saved.</li>
+              </ul>
+            )}
+            {check && check.notes.length > 0 && (
+              <ul role="status" className="border-b border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <li className="font-medium">Already here under another name (nothing is changed):</li>
+                {check.notes.slice(0, 8).map((n) => (
+                  <li key={`${n.row}-${n.message}`}>
+                    Row {n.row}: {n.message}
+                  </li>
+                ))}
+                {check.notes.length > 8 && <li>…and {check.notes.length - 8} more.</li>}
               </ul>
             )}
             <table className="w-full">
@@ -226,20 +363,22 @@ export function RecordImportForm({ kind, has }: { kind: ImportKind; has: { multi
                 Showing the first 15 of {mapped.rows.length} rows.
               </p>
             )}
-            {!nameChosen && <p className="px-4 py-6 text-center text-sm text-slate-500">Choose the column that holds the name.</p>}
+            {!nameChosen && (
+              <p className="px-4 py-6 text-center text-sm text-slate-500">
+                Choose the {needed.length === 1 ? "column that holds" : "columns that hold"} the {neededText}.
+              </p>
+            )}
           </Card>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="max-w-2xl text-sm text-slate-500">
-              Each row becomes a new {names.one}, as if you had typed it in. {kind === "items" ? "An item" : `A ${names.one}`} that is
-              already there (same {kind === "items" ? "SKU or name" : "name"}) is skipped, never changed, so importing a file twice
-              adds nothing twice.
+              <WhatItDoes kind={kind} />
             </p>
             <button type="submit" disabled={!ready || pending} className={btn.primary}>
               {pending
                 ? "Importing…"
                 : check && check.errors.length === 0
-                  ? `Import ${check.imported} ${check.imported === 1 ? names.one : names.many}`
+                  ? `Import ${check.imported} ${names.draft ? "draft " : ""}${check.imported === 1 ? names.one : names.many}`
                   : `Import ${names.many}`}
             </button>
           </div>

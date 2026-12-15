@@ -68,7 +68,7 @@ Every upload start, confirmed upload and removal is written to the audit log (re
 
 ## The database checks too
 
-`drizzle/0028_file_triggers.sql` repeats these rules in MariaDB triggers, so raw SQL or a bug can't break them:
+`drizzle/0034_file_triggers.sql` repeats these rules in MariaDB triggers, so raw SQL or a bug can't break them:
 
 - A new file must point at an existing record of its own company, and starts `pending`.
 - A file's details (company, record, name, size, type, storage key, who uploaded it, when) never change.

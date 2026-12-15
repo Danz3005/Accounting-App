@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { can } from "@/lib/auth/permissions";
-import { ledgerContext } from "@/lib/context";
+import { multiCurrencyContext } from "@/lib/context";
 import { CURRENCIES, currencyContext, currencyLabel, currencyUsage, formatRate, listRates } from "@/lib/currency";
 import { formatDate, todayIso } from "@/lib/dates";
 import { listAccounts } from "@/lib/ledger";
@@ -11,7 +11,7 @@ import { AddCurrencyForm, DeleteRateButton, FxAccountsForm, RateForm, RemoveCurr
 export const metadata = { title: "Currencies" };
 
 export default async function CurrenciesPage() {
-  const { db, companyId, role, company, canWrite } = await ledgerContext();
+  const { db, companyId, role, company, canWrite } = await multiCurrencyContext();
   const [ctx, usage, rates, accounts] = await Promise.all([
     currencyContext(db, companyId),
     currencyUsage(db, companyId),
@@ -36,7 +36,7 @@ export default async function CurrenciesPage() {
     const parts = [
       u.customers ? `${u.customers} customer${u.customers === 1 ? "" : "s"}` : "",
       u.suppliers ? `${u.suppliers} supplier${u.suppliers === 1 ? "" : "s"}` : "",
-      u.bankAccounts ? `${u.bankAccounts} bank account${u.bankAccounts === 1 ? "" : "s"}` : "",
+      u.cashAccounts ? `${u.cashAccounts} cash account${u.cashAccounts === 1 ? "" : "s"}` : "",
     ].filter(Boolean);
     return parts.length ? parts.join(", ") : "Not used yet";
   };

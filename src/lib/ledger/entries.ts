@@ -9,6 +9,7 @@ import {
   creditNotes,
   customerPayments,
   customerRefunds,
+  depreciationRuns,
   fxRevaluations,
   supplierCreditAllocations,
   supplierCredits,
@@ -492,6 +493,16 @@ export async function documentOwningEntry(db: Executor, companyId: number, entry
       ),
     );
   if (opening) return `the opening balances of ${opening.date}`;
+  const [depreciation] = await db
+    .select({ n: depreciationRuns.runNumber })
+    .from(depreciationRuns)
+    .where(
+      and(
+        eq(depreciationRuns.companyId, companyId),
+        or(eq(depreciationRuns.journalEntryId, entryId), eq(depreciationRuns.voidEntryId, entryId)),
+      ),
+    );
+  if (depreciation) return `depreciation run DEP-${pad(depreciation.n)}`;
   return null;
 }
 

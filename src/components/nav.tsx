@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import type { Feature } from "@/db/schema";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 
 type NavLink = { href: string; label: string; feature?: Feature; multiCurrency?: boolean };
 
@@ -33,20 +33,24 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
       { href: "/suppliers", label: "Suppliers" },
     ],
   },
-  // Banking is switched off for now (src/lib/banking/enabled.ts).
-  ...(BANKING_ENABLED ? [{ title: "Banking", links: [{ href: "/banking", label: "Bank Accounts" }] }] : []),
-  {
-    title: "Products",
-    links: [
-      { href: "/items", label: "Products & Services" },
-      { href: "/inventory", label: "Inventory", feature: "inventory" },
-    ],
-  },
+  // The product & service catalog is switched off for now (src/lib/catalog/enabled.ts); Inventory needs it.
+  ...(CATALOG_ENABLED
+    ? [
+        {
+          title: "Products",
+          links: [
+            { href: "/items", label: "Products & Services" },
+            { href: "/inventory", label: "Inventory", feature: "inventory" as const },
+          ],
+        },
+      ]
+    : []),
   {
     title: "Accounting",
     links: [
       { href: "/journal", label: "Journal" },
       { href: "/accounts", label: "Chart of Accounts" },
+      { href: "/assets", label: "Fixed Assets" },
       { href: "/periods", label: "Fiscal Periods" },
       { href: "/revaluation", label: "Revaluation", multiCurrency: true },
     ],
@@ -55,11 +59,14 @@ const GROUPS: Array<{ title?: string; links: NavLink[] }> = [
     title: "Reports",
     links: [
       { href: "/reports/profit-and-loss", label: "Profit & Loss" },
+      { href: "/reports/profit-and-loss-monthly", label: "Profit & Loss by Month" },
       { href: "/reports/balance-sheet", label: "Balance Sheet" },
       { href: "/reports/cash-flow", label: "Cash Flow" },
       { href: "/reports/aged-receivables", label: "Aged Receivables" },
       { href: "/reports/aged-payables", label: "Aged Payables" },
+      { href: "/reports/fixed-assets", label: "Fixed Asset Schedule" },
       { href: "/reports/tax", label: "Tax Report" },
+      { href: "/reports/tax-zakat", label: "Tax & Zakat Estimate" },
       { href: "/reports/trial-balance", label: "Trial Balance" },
       { href: "/reports/inventory-valuation", label: "Inventory Valuation", feature: "inventory" },
     ],

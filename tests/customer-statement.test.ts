@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBankAccount } from "@/lib/banking";
-import { addCurrency, setRate } from "@/lib/currency";
+import { addCurrency, setAccountCurrency, setRate } from "@/lib/currency";
 import { buildExport, ExportNotFound } from "@/lib/exports";
 import { accountNet } from "@/lib/inventory/module";
 import {
@@ -247,7 +246,7 @@ describe("customer statement", () => {
     await setRate(db, companyId, { currency: "EUR", date: "2026-02-01", rate: "1.20" });
     await setRate(db, companyId, { currency: "EUR", date: "2026-03-01", rate: "1.05" });
     const eurLedger = await createAccount(db, companyId, { code: "1030", name: "Euro Bank", type: "asset" });
-    await createBankAccount(db, companyId, { accountId: eurLedger.id, currency: "EUR" });
+    await setAccountCurrency(db, companyId, eurLedger.id, "EUR");
     const customer = await createCustomer(db, companyId, { name: "Euro GmbH", currency: "EUR" });
     const invoice = (amount: string, issueDate: string) =>
       createInvoice(

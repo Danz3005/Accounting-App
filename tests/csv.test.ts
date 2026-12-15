@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectDelimiter, parseCsv, toCsv } from "@/lib/csv";
-import { guessMapping, mapStatementRows } from "@/lib/banking/mapping";
+import { parseAmount, parseDate } from "@/lib/imports/values";
 
 describe("reading CSV", () => {
   it("splits plain rows and drops only the final line break", () => {
@@ -57,25 +57,36 @@ describe("reading CSV", () => {
     ];
     expect(parseCsv(toCsv(["Date", "Description", "Amount"], rows))).toEqual([["Date", "Description", "Amount"], ...rows]);
   });
+});
 
-  it("guesses a mapping from the header and the dates", () => {
-    const single = parseCsv("Date,Reference,Description,Amount\n31/01/2026,R1,Rent,-200.00\n15/02/2026,,Sale,50.00\n");
-    const guess = guessMapping(single);
-    expect(guess).toMatchObject({
-      hasHeader: true,
-      dateColumn: 0,
-      dateFormat: "dmy",
-      descriptionColumn: 2,
-      referenceColumn: 1,
-      amountMode: "single",
-      amountColumn: 3,
-    });
-    expect(mapStatementRows(single, guess).rows.map((r) => r.amount)).toEqual(["-200.0000", "50.0000"]);
+describe("reading values from a file", () => {
+  it("reads amounts as files write them, without floating point", () => {
+    expect(parseAmount("1,234.56", ".")).toBe("1234.5600");
+    expect(parseAmount("-1234.5", ".")).toBe("-1234.5000");
+    expect(parseAmount("(200.00)", ".")).toBe("-200.0000");
+    expect(parseAmount("$ 50.00", ".")).toBe("50.0000");
+    expect(parseAmount("-$50.00", ".")).toBe("-50.0000");
+    expect(parseAmount("€ 1.300,50", ",")).toBe("1300.5000");
+    expect(parseAmount("12,50-", ",")).toBe("-12.5000");
+    expect(parseAmount("75.00 DR", ".")).toBe("-75.0000");
+    expect(parseAmount("75.00CR", ".")).toBe("75.0000");
+    expect(parseAmount("0.10", ".")).toBe("0.1000");
+    expect(parseAmount("  ", ".")).toBeNull();
+    expect(() => parseAmount("abc", ".")).toThrow();
+    expect(() => parseAmount("1.2.3", ".")).toThrow();
+  });
 
-    const split = guessMapping(parseCsv("Posting Date,Details,Money Out,Money In\n2026-01-31,Rent,200.00,\n"));
-    expect(split).toMatchObject({ dateFormat: "ymd", amountMode: "split", outColumn: 2, inColumn: 3, descriptionColumn: 1 });
-
-    const bare = guessMapping(parseCsv("01/31/2026,Rent,-200.00\n02/15/2026,Sale,50.00\n"));
-    expect(bare).toMatchObject({ hasHeader: false, dateFormat: "mdy", amountColumn: 2 });
+  it("reads dates in the chosen format only", () => {
+    expect(parseDate("31/01/2026", "dmy")).toBe("2026-01-31");
+    expect(parseDate("01/31/2026", "mdy")).toBe("2026-01-31");
+    expect(parseDate("2026-01-31", "ymd")).toBe("2026-01-31");
+    expect(parseDate("2026-01-31 14:05:00", "ymd")).toBe("2026-01-31");
+    expect(parseDate("5.1.26", "dmy")).toBe("2026-01-05");
+    expect(parseDate("31 Jan 2026", "dmony")).toBe("2026-01-31");
+    expect(parseDate("5-January-26", "dmony")).toBe("2026-01-05");
+    expect(parseDate("31/01/2026", "mdy")).toBeNull(); // month 31
+    expect(parseDate("30/02/2026", "dmy")).toBeNull();
+    expect(parseDate("31/01/2026", "ymd")).toBeNull();
+    expect(parseDate("soon", "dmy")).toBeNull();
   });
 });

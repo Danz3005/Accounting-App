@@ -1,6 +1,8 @@
 # Ledger: double-entry accounting
 
-Accounting software with a strict double-entry ledger: invoicing, purchases, banking, multiple currencies, reports and optional inventory, all posting to one set of books that always balances.
+[![CI](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml/badge.svg)](https://github.com/Danz3005/Accounting-App/actions/workflows/ci.yml)
+
+Accounting software with a strict double-entry ledger: invoicing, purchases, fixed assets, multiple currencies, reports and optional inventory, all posting to one set of books that always balances.
 
 **Stack:** Next.js 16 (App Router, TypeScript), MariaDB 11.8, Drizzle ORM.
 
@@ -60,7 +62,7 @@ Mail the app sends (invoices, credit notes) never leaves your machine. **Mailpit
 | Command | What it does |
 |---|---|
 | `npm run db:reset` | **Deletes everything** in your development database and rebuilds it empty. Asks you to type the database name first. |
-| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore, including a reconciled bank statement and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. |
+| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore: sales, purchases and stock, credit notes and refunds on both sides, goods returned to a supplier, opening balances brought over from old books, and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. Run it again after an update: it adds only what is missing. |
 | `npm run db:generate` | Creates a migration from your changes to `src/db/schema.ts`. |
 | `npm run db:migrate` | Applies new migrations (`npm run dev` already does this). |
 | `npm run db:studio` | Opens Drizzle Studio to browse the development database in your browser (https://local.drizzle.studio). Look, don't edit: changes there skip the app's rules (the triggers still apply). |
@@ -100,13 +102,14 @@ How each part of the app works, for users and developers.
 | [The ledger](docs/ledger.md) | The rules every journal entry obeys and how they are enforced. Read this first. |
 | [Invoicing and getting paid](docs/invoicing.md) | Customers, invoices, payments, customer credit, credit notes, recurring invoices, email and PDF. |
 | [Purchases](docs/purchasing.md) | Suppliers, bills, supplier payments, supplier credit notes and supplier credit. |
-| [Banking](docs/banking.md) | Bank accounts, statement import, matching and reconciliation. Switched off in the app for now. |
-| [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and bank accounts, exchange gains and losses, revaluation. |
+| [Multiple currencies](docs/currencies.md) | Foreign customers, suppliers and cash accounts, exchange gains and losses, revaluation. Switched off in the app for now. |
 | [Sales tax](docs/tax.md) | Tax codes, tax on documents and the tax report. |
-| [Importing lists](docs/imports.md) | Customers, suppliers and products & services from a CSV file. |
+| [Importing lists and documents](docs/imports.md) | Customers, suppliers, products & services, the chart of accounts, invoices, bills, journal entries and opening documents from a CSV file. |
 | [Opening balances](docs/opening-balances.md) | Moving from another system: account balances, unpaid invoices and bills, credit and stock. |
-| [Reports](docs/reports.md) | Profit & loss, balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
-| [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. |
+| [Reports](docs/reports.md) | Profit & loss (also by month), balance sheet, aged receivables and payables, cash flow, tax report, audit log, CSV export. |
+| [Fixed assets](docs/fixed-assets.md) | Asset classes, the register, depreciation runs and the fixed asset schedule. |
+| [Tax & zakat estimate](docs/tax-estimate.md) | A calculator on the year's profit for a sole proprietor in Malaysia. |
+| [Inventory](docs/inventory.md) | The optional stock module: documents, costing, reconciliation. Switched off in the app for now. |
 | [Users and access](docs/users-and-access.md) | Sign-in, sessions, companies, roles. |
 | [File storage](docs/files.md) | Attachments on records: the JSON API, upload flow, rules, and setting up Garage. |
 

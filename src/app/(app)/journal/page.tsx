@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { listEntries } from "@/lib/ledger";
 import { formatDate } from "@/lib/dates";
+import { importedMessage } from "@/lib/imports/fields";
 import { Amount, btn, Card, EmptyState, ExportLink, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Journal" };
@@ -16,6 +17,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
   const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
   const status = sp.status === "draft" || sp.status === "posted" ? sp.status : undefined;
+  const imported = importedMessage("journal", sp);
   const entries = await listEntries(db, companyId, { status, limit: 500 });
 
   return (
@@ -27,13 +29,23 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
           <>
             <ExportLink href="/export/journal" />
             {canWrite && (
-              <Link href="/journal/new" className={btn.primary}>
-                New journal entry
-              </Link>
+              <>
+                <Link href="/journal/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/journal/new" className={btn.primary}>
+                  New journal entry
+                </Link>
+              </>
             )}
           </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
       <div className="mb-4 flex gap-1">
         {FILTERS.map((f) => (
           <Link

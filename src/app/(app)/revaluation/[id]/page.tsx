@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ledgerContext } from "@/lib/context";
+import { multiCurrencyContext } from "@/lib/context";
 import { getRevaluation } from "@/lib/currency";
 import { formatDate } from "@/lib/dates";
 import { LedgerError } from "@/lib/ledger";
@@ -13,7 +13,7 @@ export const metadata = { title: "Revaluation" };
 const entryLabel = (n: number | null) => (n === null ? "Draft entry" : `Entry #${n}`);
 
 export default async function RevaluationPage({ params }: PageProps<"/revaluation/[id]">) {
-  const { db, companyId, company, canWrite } = await ledgerContext();
+  const { db, companyId, company, canWrite } = await multiCurrencyContext();
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const rev = await getRevaluation(db, companyId, id).catch((err) => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { multiCurrencyContext } from "@/lib/context";
 import { listRevaluations } from "@/lib/currency";
 import { formatDate } from "@/lib/dates";
 import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
@@ -7,7 +7,7 @@ import { Amount, Badge, btn, Card, EmptyState, PageHeader, td, tdRight, th, thRi
 export const metadata = { title: "Revaluation" };
 
 export default async function RevaluationsPage() {
-  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await multiCurrencyContext();
   const revaluations = await listRevaluations(db, companyId);
   return (
     <>

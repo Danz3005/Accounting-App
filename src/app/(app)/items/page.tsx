@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ledgerContext } from "@/lib/context";
+import { catalogContext } from "@/lib/context";
 import { importedMessage } from "@/lib/imports/fields";
 import { listItems } from "@/lib/catalog/items";
 import { formatQty } from "@/lib/inventory/moves";
@@ -9,7 +9,7 @@ import { Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRigh
 export const metadata = { title: "Products & Services" };
 
 export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
-  const { db, companyId, inventory, canWrite } = await ledgerContext();
+  const { db, companyId, inventory, canWrite } = await catalogContext();
   const sp = await searchParams;
   const imported = importedMessage("items", sp);
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";

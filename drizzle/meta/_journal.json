@@ -194,15 +194,57 @@
     {
       "idx": 27,
       "version": "5",
-      "when": 1796723040755,
-      "tag": "0027_file_storage",
+      "when": 1796784670291,
+      "tag": "0027_fixed_assets",
       "breakpoints": true
     },
     {
       "idx": 28,
       "version": "5",
-      "when": 1796780903481,
-      "tag": "0028_file_triggers",
+      "when": 1796784728667,
+      "tag": "0028_fixed_asset_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796785467359,
+      "tag": "0029_tax_estimates",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1796793141765,
+      "tag": "0030_cash_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1796793153180,
+      "tag": "0031_drop_banking",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796793177168,
+      "tag": "0032_cash_account_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1797300457822,
+      "tag": "0033_file_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1797300458882,
+      "tag": "0034_file_triggers",
       "breakpoints": true
     }
   ]

@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { writeContext } from "@/lib/context";
 import { customerCreditTotal, getInvoiceSettings, listCustomers, openInvoices } from "@/lib/invoicing";
-import { bankPrefill } from "@/lib/banking";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { fxFormData } from "@/lib/currency/form-data";
 import { listAccounts } from "@/lib/ledger";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -15,11 +13,10 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
   const ctx = await writeContext();
   const { db, companyId } = ctx;
   const sp = await searchParams;
-  const [customers, accounts, settings, fromBank, fx] = await Promise.all([
+  const [customers, accounts, settings, fx] = await Promise.all([
     listCustomers(db, companyId),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
-    BANKING_ENABLED ? bankPrefill(db, companyId, sp.statementLine, "in") : Promise.resolve(null),
     fxFormData(db, ctx),
   ]);
   const requested = Number(sp.customer);
@@ -30,14 +27,13 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
   const depositAccounts = accounts.filter(
     (a) => a.type === "asset" && !a.isControl && a.id !== settings.receivableAccountId,
   );
-  // Opened from a bank statement row: the money went into that bank account.
-  const preferred = fromBank?.accountId ?? settings.defaultDepositAccountId;
+  const preferred = settings.defaultDepositAccountId;
   const defaultDeposit = depositAccounts.some((a) => a.id === preferred) ? preferred : null;
 
   return (
     <>
       <PageHeader
-        back={fromBank ? { href: `/banking/${fromBank.bankAccountId}`, label: "Bank statement" } : { href: "/payments", label: "Payments" }}
+        back={{ href: "/payments", label: "Payments" }}
         title="Record payment"
         subtitle="Money received from a customer. Apply it to their invoices; anything left over is kept as credit."
       />
@@ -65,9 +61,8 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
           depositAccounts={depositAccounts.map(({ id, code, name, currency }) => ({ id, code, name, currency }))}
           defaultDepositAccountId={defaultDeposit}
           preselectInvoiceId={Number(sp.invoice) || null}
-          defaultDate={fromBank?.date ?? todayIso()}
+          defaultDate={todayIso()}
           existingCredit={existingCredit}
-          fromBank={fromBank}
           currency={customer?.currency ?? null}
           fx={fx}
         />

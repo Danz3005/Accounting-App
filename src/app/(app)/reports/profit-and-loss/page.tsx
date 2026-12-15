@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { profitAndLoss } from "@/lib/ledger";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
@@ -23,7 +24,14 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
       <PageHeader
         title="Profit & loss"
         subtitle={`${company.name} · ${formatDate(from)} to ${formatDate(to)} · ${company.baseCurrency}`}
-        actions={<ExportLink href={`/export/profit-and-loss?${query}`} />}
+        actions={
+          <>
+            <Link href={`/reports/profit-and-loss-monthly?year=${to.slice(0, 4)}`} className={btn.secondary}>
+              By month
+            </Link>
+            <ExportLink href={`/export/profit-and-loss?${query}`} />
+          </>
+        }
       />
       <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
         <div>

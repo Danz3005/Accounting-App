@@ -18,7 +18,7 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Register and sign in: argon2id hashing, database sessions, lockout after 5 failed logins, no user enumeration.
 - [x] Registration can be closed (`REGISTRATION_OPEN=false`); command-line password reset.
 - [x] Company setup for new users; Members page where owners add and remove people.
-- [x] Four roles (owner, accountant, bookkeeper, viewer) with a fixed permission table: only owners and accountants close periods, change tax codes and currencies, reopen reconciliations and see the audit log; viewers change nothing.
+- [x] Four roles (owner, accountant, bookkeeper, viewer) with a fixed permission table: only owners and accountants close periods, change tax codes and currencies and see the audit log; viewers change nothing.
 - [x] Every page and server action re-checks the session and company membership.
 
 ## Invoicing
@@ -55,27 +55,33 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 
 ## Reports
 - [x] Profit & loss for any date range, with cost of sales, gross profit and an optional comparison period.
+- [x] Profit & loss by month: a year's twelve months side by side with the year's total.
 - [x] Balance sheet for any date, with earlier years' profit as retained earnings (computed year-end close).
 - [x] Aged receivables for any date (current, 1–30, 31–60, 61–90, 90+ days), reconciled to Accounts Receivable.
 - [x] Aged payables for any date, the same buckets, net of unused supplier credit, reconciled to Accounts Payable.
 - [x] Cash flow statement (indirect method) for any date range, tied to the change in the cash and bank accounts.
+- [x] Fixed asset schedule for a year, per class: opening value, additions, depreciation, disposals, closing value.
+- [x] Tax & zakat estimate for a sole proprietor in Malaysia: zakat on the year's profit, personal reliefs with their limits, tax to pay after the zakat rebate. A calculator; it posts nothing. See [tax-estimate.md](tax-estimate.md).
 - [x] CSV export of every report and list (Export CSV button on each page).
 
-## Banking
-Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.ts`); the code stays. See [banking.md](banking.md).
+## Fixed assets
+- [x] Asset classes with a yearly depreciation rate and their cost, accumulated depreciation and expense accounts.
+- [x] A register of assets: cost, date bought, depreciation brought over from another system, disposal date.
+- [x] Depreciation runs (DEP-0001…): straight line on cost, up to a month end, catching up missed months; posts Dr depreciation expense / Cr accumulated depreciation; only the latest run can be voided.
+- [x] The register checked against the asset and accumulated depreciation accounts, with the differences listed.
 
-- [x] Bank and cash accounts, each linked to one ledger account.
-- [x] Spend money and receive money: a plain expense or receipt with no bill, invoice or statement row, split over several accounts if needed (no tax; a purchase with tax to reclaim is a bill).
-- [x] Bank statement import from CSV (column mapping remembered per account), OFX / QFX and QIF: preview, duplicates skipped.
-- [x] Statement rows matched to entries in the books, with suggestions; missing fees and interest posted on the spot; customer and supplier payments recorded from a row.
-- [x] Bank reconciliation by statement: finished only at zero difference, then locked; a report of the items not yet on the statement.
+## Cash accounts
+- [x] Any postable asset account can be ticked *Counts as cash* (1010 Cash and 1020 Bank Account are ticked for new companies): the cash flow statement explains the change in these accounts.
+- Banking (bank account records, statement import and matching, bank reconciliation, spend and receive money) was removed from the app, with its tables. Money in and out goes through payments, bills or journal entries.
 
 ## Multiple currencies
+Switched off in the app for now (`MULTI_CURRENCY_ENABLED` in `src/lib/currency/enabled.ts`); the code stays. See [currencies.md](currencies.md).
+
 - [x] Foreign currencies switched on per company, with a rate table you type in (Settings → Currencies).
 - [x] One currency per customer and supplier: their invoices, credit notes, bills, supplier credit notes, receipts and payments are in it, booked at the rate on the document.
 - [x] Realised exchange gains and losses posted exactly when a document is settled, credit is applied or refunded.
-- [x] Bank accounts kept in a foreign currency, imported and reconciled in that currency.
-- [x] Month-end revaluation of open receivables, payables and foreign bank balances (REV-0001…), with the next-day undo for receivables and payables.
+- [x] Cash accounts kept in a foreign currency, with the foreign amount on every line.
+- [x] Month-end revaluation of open receivables, payables and foreign cash balances (REV-0001…), with the next-day undo for receivables and payables.
 - [x] The ledger and every report stay in the base currency.
 
 ## Opening balances
@@ -84,10 +90,12 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 - [x] The opening balance account shows what is still missing: zero when everything is in.
 
 ## Optional modules
-- [x] Modules switched on per company, at setup or in Settings → Features (owners only).
-- [x] Products & Services catalog for every company, with an item picker on invoice lines.
+- [x] Modules switched on per company, at setup or in Settings → Features (owners only). Inventory is the only module, and it is switched off for now, so there is none to offer.
+- [x] Products & Services catalog for every company, with an item picker on invoice lines. Switched off in the app for now (`CATALOG_ENABLED` in `src/lib/catalog/enabled.ts`); the code stays. Invoice lines are typed in full.
 
 ## Inventory (when switched on)
+Switched off in the app for now (`INVENTORY_ENABLED` in `src/lib/inventory/enabled.ts`); the code stays. See [inventory.md](inventory.md).
+
 - [x] Multiple locations and a supplier list.
 - [x] Perpetual inventory at weighted-average cost.
 - [x] Stock receipts (draft, post, void), transfers between locations, adjustments, opening stock and stock counts.
@@ -96,12 +104,14 @@ Switched off in the app for now (`BANKING_ENABLED` in `src/lib/banking/enabled.t
 - [x] The Inventory account is locked to manual journal entries.
 - [x] Valuation report for any date, reconciled to the Inventory account; dashboard flag if they differ.
 
-## Importing lists
-- [x] Customers, suppliers and products & services from a CSV file: columns guessed from their names, preview, a check that changes nothing, all-or-nothing import.
+## Importing lists and documents
+- [x] Customers, suppliers and products & services from a CSV file: columns guessed from their names, preview, a check that changes nothing, all-or-nothing import. (The products & services import is off while the catalog is.)
+- [x] The chart of accounts from a CSV file (code, name, type, parent, header), with type names from other systems understood, and its export in the same columns.
 - [x] Records already there (same name, or same SKU for an item) are skipped, never changed, so a file can be imported twice.
 - [x] The opening trial balance can be filled in from a CSV file (account code, debit and credit or one balance column).
+- [x] Invoices, bills and journal entries from a CSV file with one row per line: saved as drafts to check and post, never posted by the import. Documents already there are skipped.
+- [x] Unpaid invoices and bills from an old system (an aged receivables or payables list) from a CSV file, posted as opening documents; a negative amount is unused credit.
 
 ## Not built yet
 - [ ] Emailing a customer statement from the app (download the PDF and send it yourself for now).
-- [ ] Bank feeds (a live connection to the bank). Statements come in as files: CSV, OFX / QFX or QIF.
-- [ ] CSV import of documents (invoices, bills, journal entries) and of the chart of accounts. Customers, suppliers, products & services and the opening trial balance can be imported.
+- [ ] Posting the sale of a fixed asset (record it as a journal entry for now); reducing-balance depreciation.

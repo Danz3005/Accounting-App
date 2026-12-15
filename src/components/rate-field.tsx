@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type Decimal from "decimal.js";
 import { formatRate, parseRate, toBase } from "@/lib/currency/convert";
+import { MULTI_CURRENCY_ENABLED } from "@/lib/currency/enabled";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, money } from "@/lib/money";
 import { input, label } from "./ui";
@@ -93,10 +94,16 @@ export function RateField({
           "Enter a positive number with up to 8 decimals."
         ) : !eff.rate ? (
           <>
-            No {currency} rate on or before this date. Type one here or add it under{" "}
-            <Link href="/settings/currencies" className="underline">
-              Settings → Currencies
-            </Link>
+            No {currency} rate on or before this date. Type one here
+            {MULTI_CURRENCY_ENABLED && (
+              <>
+                {" "}
+                or add it under{" "}
+                <Link href="/settings/currencies" className="underline">
+                  Settings → Currencies
+                </Link>
+              </>
+            )}
             .
           </>
         ) : (
@@ -155,7 +162,7 @@ export function BankSideFields({
   id: string;
   fx: FxData | undefined;
   currency: string | null | undefined;
-  /** The chosen bank account's currency: null = base, undefined = none chosen yet. */
+  /** The chosen cash account's currency: null = base, undefined = none chosen yet. */
   accountCurrency: string | null | undefined;
   date: string;
   /** The payment or refund amount, in `currency`. */

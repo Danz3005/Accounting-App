@@ -3,7 +3,7 @@ import type { AccountType, CashFlowCategory } from "@/db/schema";
 // Where an account's movements show on the cash flow statement.
 //
 // Only balance sheet accounts have a category: income and expenses are in net
-// profit already. Accounts registered as bank accounts are the cash itself,
+// profit already. Accounts ticked as cash (`accounts.is_cash`) are the cash itself,
 // so their category is not used.
 
 export const CASH_FLOW_LABELS: Record<CashFlowCategory, string> = {

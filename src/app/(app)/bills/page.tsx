@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
+import { importedMessage } from "@/lib/imports/fields";
 import { billStats, listBills, type BillFilter } from "@/lib/purchasing";
 import { Amount, BillStatusBadge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
@@ -28,6 +29,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
+  const imported = importedMessage("bills", sp);
   const today = todayIso();
   const [rows, stats] = await Promise.all([
     listBills(db, companyId, { filter, search: q, today }),
@@ -46,13 +48,23 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
               Settings
             </Link>
             {canWrite && (
-              <Link href="/bills/new" className={btn.primary}>
-                New bill
-              </Link>
+              <>
+                <Link href="/bills/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/bills/new" className={btn.primary}>
+                  New bill
+                </Link>
+              </>
             )}
           </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4">

@@ -1,6 +1,6 @@
 {
-  "id": "f64b33a1-2714-4bd3-ac42-d2b0c773f410",
-  "prevId": "491b2796-5ef2-497d-b80d-ca3c8a76456e",
+  "id": "7cb9f5c2-8cc9-45ca-97a5-7a5f6de44d82",
+  "prevId": "3d5b21d3-de9b-4124-9371-68661aa97908",
   "version": "5",
   "dialect": "mysql",
   "tables": {
@@ -162,6 +162,159 @@
         "accounts_cash_flow_chk": {
           "name": "accounts_cash_flow_chk",
           "value": "(`accounts`.`type` IN ('income', 'expense')) = (`accounts`.`cash_flow_category` IS NULL)"
+        }
+      }
+    },
+    "asset_classes": {
+      "name": "asset_classes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rate": {
+          "name": "rate",
+          "type": "decimal(7,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asset_account_id": {
+          "name": "asset_account_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accumulated_account_id": {
+          "name": "accumulated_account_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expense_account_id": {
+          "name": "expense_account_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "asset_classes_name_uq": {
+          "name": "asset_classes_name_uq",
+          "columns": [
+            "company_id",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "asset_classes_company_id_companies_id_fk": {
+          "name": "asset_classes_company_id_companies_id_fk",
+          "tableFrom": "asset_classes",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "companies",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "asset_classes_asset_account_id_accounts_id_fk": {
+          "name": "asset_classes_asset_account_id_accounts_id_fk",
+          "tableFrom": "asset_classes",
+          "columnsFrom": [
+            "asset_account_id"
+          ],
+          "tableTo": "accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "asset_classes_accumulated_account_id_accounts_id_fk": {
+          "name": "asset_classes_accumulated_account_id_accounts_id_fk",
+          "tableFrom": "asset_classes",
+          "columnsFrom": [
+            "accumulated_account_id"
+          ],
+          "tableTo": "accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "asset_classes_expense_account_id_accounts_id_fk": {
+          "name": "asset_classes_expense_account_id_accounts_id_fk",
+          "tableFrom": "asset_classes",
+          "columnsFrom": [
+            "expense_account_id"
+          ],
+          "tableTo": "accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "asset_classes_id": {
+          "name": "asset_classes_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "asset_classes_rate_chk": {
+          "name": "asset_classes_rate_chk",
+          "value": "`asset_classes`.`rate` >= 0 AND `asset_classes`.`rate` <= 100"
+        },
+        "asset_classes_accounts_chk": {
+          "name": "asset_classes_accounts_chk",
+          "value": "`asset_classes`.`asset_account_id` <> `asset_classes`.`accumulated_account_id`"
         }
       }
     },
@@ -1709,6 +1862,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "next_depreciation_number": {
+          "name": "next_depreciation_number",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",
@@ -3525,6 +3686,318 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "depreciation_run_lines": {
+      "name": "depreciation_run_lines",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asset_id": {
+          "name": "asset_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "decimal(19,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.0000'"
+        }
+      },
+      "indexes": {
+        "depreciation_run_lines_asset_uq": {
+          "name": "depreciation_run_lines_asset_uq",
+          "columns": [
+            "run_id",
+            "asset_id"
+          ],
+          "isUnique": true
+        },
+        "depreciation_run_lines_asset_idx": {
+          "name": "depreciation_run_lines_asset_idx",
+          "columns": [
+            "asset_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "depreciation_run_lines_company_id_companies_id_fk": {
+          "name": "depreciation_run_lines_company_id_companies_id_fk",
+          "tableFrom": "depreciation_run_lines",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "companies",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_run_lines_run_id_depreciation_runs_id_fk": {
+          "name": "depreciation_run_lines_run_id_depreciation_runs_id_fk",
+          "tableFrom": "depreciation_run_lines",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "depreciation_runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_run_lines_asset_id_fixed_assets_id_fk": {
+          "name": "depreciation_run_lines_asset_id_fixed_assets_id_fk",
+          "tableFrom": "depreciation_run_lines",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "tableTo": "fixed_assets",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "depreciation_run_lines_id": {
+          "name": "depreciation_run_lines_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "depreciation_run_lines_amount_chk": {
+          "name": "depreciation_run_lines_amount_chk",
+          "value": "`depreciation_run_lines`.`amount` > 0"
+        }
+      }
+    },
+    "depreciation_runs": {
+      "name": "depreciation_runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_number": {
+          "name": "run_number",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('posted','void')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'posted'"
+        },
+        "run_date": {
+          "name": "run_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "varchar(1000)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "journal_entry_id": {
+          "name": "journal_entry_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "void_entry_id": {
+          "name": "void_entry_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "depreciation_runs_number_uq": {
+          "name": "depreciation_runs_number_uq",
+          "columns": [
+            "company_id",
+            "run_number"
+          ],
+          "isUnique": true
+        },
+        "depreciation_runs_entry_uq": {
+          "name": "depreciation_runs_entry_uq",
+          "columns": [
+            "journal_entry_id"
+          ],
+          "isUnique": true
+        },
+        "depreciation_runs_date_idx": {
+          "name": "depreciation_runs_date_idx",
+          "columns": [
+            "company_id",
+            "run_date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "depreciation_runs_company_id_companies_id_fk": {
+          "name": "depreciation_runs_company_id_companies_id_fk",
+          "tableFrom": "depreciation_runs",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "companies",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_runs_journal_entry_id_journal_entries_id_fk": {
+          "name": "depreciation_runs_journal_entry_id_journal_entries_id_fk",
+          "tableFrom": "depreciation_runs",
+          "columnsFrom": [
+            "journal_entry_id"
+          ],
+          "tableTo": "journal_entries",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_runs_void_entry_id_journal_entries_id_fk": {
+          "name": "depreciation_runs_void_entry_id_journal_entries_id_fk",
+          "tableFrom": "depreciation_runs",
+          "columnsFrom": [
+            "void_entry_id"
+          ],
+          "tableTo": "journal_entries",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_runs_created_by_users_id_fk": {
+          "name": "depreciation_runs_created_by_users_id_fk",
+          "tableFrom": "depreciation_runs",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "depreciation_runs_voided_by_users_id_fk": {
+          "name": "depreciation_runs_voided_by_users_id_fk",
+          "tableFrom": "depreciation_runs",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "depreciation_runs_id": {
+          "name": "depreciation_runs_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "depreciation_runs_status_chk": {
+          "name": "depreciation_runs_status_chk",
+          "value": "(`depreciation_runs`.`status` = 'posted' AND `depreciation_runs`.`void_entry_id` IS NULL) OR (`depreciation_runs`.`status` = 'void' AND `depreciation_runs`.`void_entry_id` IS NOT NULL)"
+        }
+      }
+    },
     "document_emails": {
       "name": "document_emails",
       "columns": {
@@ -3824,173 +4297,6 @@
         }
       }
     },
-    "files": {
-      "name": "files",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_name": {
-          "name": "file_name",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "file_size": {
-          "name": "file_size",
-          "type": "int unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "mime_type": {
-          "name": "mime_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP(3)"
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "varchar(300)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "enum('pending','ready','deleted')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "entity_type": {
-          "name": "entity_type",
-          "type": "enum('journal_entry','invoice','credit_note','bill','customer','supplier')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "bigint unsigned",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "files_entity_idx": {
-          "name": "files_entity_idx",
-          "columns": [
-            "company_id",
-            "entity_type",
-            "entity_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "files_company_id_companies_id_fk": {
-          "name": "files_company_id_companies_id_fk",
-          "tableFrom": "files",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "tableTo": "companies",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "files_uploaded_by_users_id_fk": {
-          "name": "files_uploaded_by_users_id_fk",
-          "tableFrom": "files",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "files_deleted_by_users_id_fk": {
-          "name": "files_deleted_by_users_id_fk",
-          "tableFrom": "files",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {
-        "files_id": {
-          "name": "files_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "files_storage_key_unique": {
-          "name": "files_storage_key_unique",
-          "columns": [
-            "storage_key"
-          ]
-        }
-      },
-      "checkConstraint": {}
-    },
     "fiscal_periods": {
       "name": "fiscal_periods",
       "columns": {
@@ -4091,6 +4397,183 @@
         "fiscal_periods_dates_chk": {
           "name": "fiscal_periods_dates_chk",
           "value": "`fiscal_periods`.`end_date` >= `fiscal_periods`.`start_date`"
+        }
+      }
+    },
+    "fixed_assets": {
+      "name": "fixed_assets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "acquired_date": {
+          "name": "acquired_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost": {
+          "name": "cost",
+          "type": "decimal(19,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.0000'"
+        },
+        "depreciation_start_date": {
+          "name": "depreciation_start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "opening_accumulated": {
+          "name": "opening_accumulated",
+          "type": "decimal(19,4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.0000'"
+        },
+        "disposed_date": {
+          "name": "disposed_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "varchar(1000)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "fixed_assets_company_idx": {
+          "name": "fixed_assets_company_idx",
+          "columns": [
+            "company_id",
+            "class_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "fixed_assets_company_id_companies_id_fk": {
+          "name": "fixed_assets_company_id_companies_id_fk",
+          "tableFrom": "fixed_assets",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "companies",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fixed_assets_class_id_asset_classes_id_fk": {
+          "name": "fixed_assets_class_id_asset_classes_id_fk",
+          "tableFrom": "fixed_assets",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "tableTo": "asset_classes",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "fixed_assets_created_by_users_id_fk": {
+          "name": "fixed_assets_created_by_users_id_fk",
+          "tableFrom": "fixed_assets",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fixed_assets_id": {
+          "name": "fixed_assets_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "fixed_assets_cost_chk": {
+          "name": "fixed_assets_cost_chk",
+          "value": "`fixed_assets`.`cost` > 0"
+        },
+        "fixed_assets_opening_chk": {
+          "name": "fixed_assets_opening_chk",
+          "value": "`fixed_assets`.`opening_accumulated` >= 0 AND `fixed_assets`.`opening_accumulated` <= `fixed_assets`.`cost`"
+        },
+        "fixed_assets_start_chk": {
+          "name": "fixed_assets_start_chk",
+          "value": "`fixed_assets`.`depreciation_start_date` >= `fixed_assets`.`acquired_date`"
+        },
+        "fixed_assets_disposed_chk": {
+          "name": "fixed_assets_disposed_chk",
+          "value": "`fixed_assets`.`disposed_date` IS NULL OR `fixed_assets`.`disposed_date` >= `fixed_assets`.`acquired_date`"
         }
       }
     },

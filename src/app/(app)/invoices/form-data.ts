@@ -1,6 +1,7 @@
 import "server-only";
 import type { Executor } from "@/db";
 import { fxFormData } from "@/lib/currency/form-data";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { listItems } from "@/lib/catalog/items";
 import { listAccounts } from "@/lib/ledger";
 import { getInvoiceSettings, listCustomers } from "@/lib/invoicing";
@@ -25,7 +26,8 @@ export async function invoiceFormData(ctx: {
     listCustomers(db, companyId, { activeOnly: true }),
     listAccounts(db, companyId, { activeOnly: true, postableOnly: true }),
     getInvoiceSettings(db, companyId),
-    listItems(db, companyId, { activeOnly: true }),
+    // No item picker while the product & service catalog is switched off (src/lib/catalog/enabled.ts).
+    CATALOG_ENABLED ? listItems(db, companyId, { activeOnly: true }) : Promise.resolve([]),
     inventory ? stockItemOptions(db, companyId) : Promise.resolve([]),
     inventory ? activeLocationOptions(db, companyId) : Promise.resolve([]),
     fxFormData(db, ctx),

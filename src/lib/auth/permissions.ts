@@ -6,14 +6,12 @@ import { AuthError } from "./errors";
 // can't do, but the check that counts is in the server actions (`asMember`).
 
 export const PERMISSIONS = [
-  /** Day-to-day bookkeeping: documents, payments, banking, journal entries, stock, and their settings. */
+  /** Day-to-day bookkeeping: documents, payments, journal entries, stock, and their settings. */
   "books.write",
   /** Closing and reopening periods, adding fiscal years. */
   "periods.manage",
   /** Tax codes, currencies and the exchange difference accounts. */
   "accounting.settings",
-  /** Unlocking a finished bank reconciliation. */
-  "reconciliation.reopen",
   /** Reading and exporting the audit log. */
   "audit.view",
   /** Switching optional modules on and off. */
@@ -25,7 +23,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<MemberRole, readonly Permission[]> = {
   owner: PERMISSIONS,
-  accountant: ["books.write", "periods.manage", "accounting.settings", "reconciliation.reopen", "audit.view"],
+  accountant: ["books.write", "periods.manage", "accounting.settings", "audit.view"],
   member: ["books.write"],
   viewer: [],
 };
@@ -43,7 +41,7 @@ export const ROLE_LABELS: Record<MemberRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
   owner: "Everything, including people, roles and modules.",
   accountant: "The books, plus closing periods, tax codes, currencies and the audit log.",
-  member: "Day-to-day bookkeeping: invoices, bills, payments, banking and journal entries.",
+  member: "Day-to-day bookkeeping: invoices, bills, payments and journal entries.",
   viewer: "Can read everything and export it, but change nothing.",
 };
 
@@ -52,7 +50,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "books.write": "Enter and change transactions",
   "periods.manage": "Close and reopen periods",
   "accounting.settings": "Change tax codes and currencies",
-  "reconciliation.reopen": "Reopen a finished bank reconciliation",
   "audit.view": "See the audit log",
   "features.manage": "Switch modules on and off",
   "members.manage": "Manage people and roles",

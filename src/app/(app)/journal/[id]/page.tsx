@@ -4,21 +4,20 @@ import { getEntry } from "@/lib/ledger";
 import { findCreditNoteForEntry, findInvoiceForEntry, findPaymentForEntry, findRefundForEntry } from "@/lib/invoicing";
 import { findStockDocumentForEntry } from "@/lib/inventory";
 import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEntry, findSupplierRefundForEntry } from "@/lib/purchasing";
-import { clearedLines } from "@/lib/banking";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { findOpeningBalanceForEntry } from "@/lib/opening";
+import { findDepreciationRunForEntry } from "@/lib/assets";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
 import { ReverseForm } from "./reverse-form";
 
 export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
   const { db, companyId, canWrite } = await ledgerContext();
   const id = parseId((await params).id);
   const e = await orNotFound(getEntry(db, companyId, id));
-  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, cleared] = await Promise.all([
+  const [invoice, stockDoc, payment, bill, supplierPayment, creditNote, refund, supplierCredit, supplierRefund, opening, depreciation] = await Promise.all([
     findInvoiceForEntry(db, companyId, id),
     findStockDocumentForEntry(db, companyId, id),
     findPaymentForEntry(db, companyId, id),
@@ -29,11 +28,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
     findSupplierCreditForEntry(db, companyId, id),
     findSupplierRefundForEntry(db, companyId, id),
     findOpeningBalanceForEntry(db, companyId, id),
-    clearedLines(
-      db,
-      companyId,
-      e.lines.map((l) => l.id),
-    ),
+    findDepreciationRunForEntry(db, companyId, id),
   ]);
   const balanced = e.totalDebit === e.totalCredit && e.lines.length >= 2;
 
@@ -85,6 +80,15 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
             opening balances of {formatDate(opening.openingDate)}
           </Link>
           .{!e.reversalOf && opening.status === "posted" && " To cancel it, void them there."}
+        </div>
+      )}
+      {depreciation && (
+        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          Posted by depreciation run{" "}
+          <Link href={`/assets/depreciation/${depreciation.id}`} className="font-medium underline">
+            {depreciation.label}
+          </Link>
+          .{!e.reversalOf && depreciation.status === "posted" && " To cancel it, void the run."}
         </div>
       )}
       {invoice && (
@@ -240,19 +244,6 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
                 </td>
                 <td className={`${td} text-slate-500`}>
                   {l.memo}
-                  {cleared.has(l.id) && !BANKING_ENABLED && (
-                    <span className={l.memo ? "ml-2" : ""}>
-                      <Badge tone="green">Reconciled {formatDate(cleared.get(l.id)!.statementDate)}</Badge>
-                    </span>
-                  )}
-                  {cleared.has(l.id) && BANKING_ENABLED && (
-                    <Link
-                      href={`/banking/${cleared.get(l.id)!.bankAccountId}/reconcile/${cleared.get(l.id)!.reconciliationId}`}
-                      className={l.memo ? "ml-2" : ""}
-                    >
-                      <Badge tone="green">Reconciled {formatDate(cleared.get(l.id)!.statementDate)}</Badge>
-                    </Link>
-                  )}
                 </td>
                 {(["debit", "credit"] as const).map((side) => (
                   <td key={side} className={tdRight}>
@@ -284,7 +275,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </table>
       </Card>
 
-      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && canWrite && (
+      {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && !depreciation && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
           <p className="mt-1 text-sm text-slate-500">

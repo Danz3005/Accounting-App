@@ -1,9 +1,7 @@
 import type { Executor } from "@/db";
+import { assetSchedule, listAssets } from "@/lib/assets";
 import { listCustomers } from "@/lib/invoicing/customers";
 import { listItems } from "@/lib/catalog/items";
-import { getBankAccount } from "@/lib/banking/accounts";
-import { reconciliationReport } from "@/lib/banking/reconcile";
-import { listStatementLines } from "@/lib/banking/statement";
 import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
 import { currencyContext } from "@/lib/currency/currencies";
 import { isIsoDate, todayIso } from "@/lib/dates";
@@ -22,11 +20,15 @@ import {
   balanceSheet,
   cashFlow,
   generalLedger,
+  listAccounts,
   listJournalLines,
   profitAndLoss,
+  profitAndLossByMonth,
   trialBalance,
+  type MonthlySection,
   type StatementSection,
 } from "@/lib/ledger";
+import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
 import { listBills, type BillFilter } from "@/lib/purchasing/bills";
@@ -111,6 +113,14 @@ function sectionRows(section: StatementSection, withCompare: boolean): CsvValue[
   return rows;
 }
 
+function monthlySectionRows(section: MonthlySection): CsvValue[][] {
+  const figures = (r: { months: string[]; total: string }) => [...r.months.map((m) => csvMoney(m)), csvMoney(r.total)];
+  return [
+    ...section.groups.flatMap((g) => g.lines.map((l) => [section.title, g.name ?? "", l.code, l.name, ...figures(l)])),
+    [section.title, "", "", `Total ${section.title.toLowerCase()}`, ...figures(section)],
+  ];
+}
+
 type Exporter = (ctx: ExportContext) => Promise<{ name: string; headers: string[]; rows: CsvValue[][] }>;
 
 const EXPORTS: Record<string, Exporter> = {
@@ -156,6 +166,30 @@ const EXPORTS: Record<string, Exporter> = {
         ...sectionRows(pl.income, compare),
         ...(pl.grossProfit ? [...sectionRows(pl.costOfSales, compare), result("Gross profit", pl.grossProfit)] : []),
         ...sectionRows(pl.expenses, compare),
+        result("Net profit", pl.netProfit),
+      ],
+    };
+  },
+
+  "profit-and-loss-monthly": async ({ db, companyId, params }) => {
+    const typed = Number(params.get("year"));
+    const year = Number.isInteger(typed) && typed >= 1900 && typed <= 9999 ? typed : Number(todayIso().slice(0, 4));
+    const pl = await profitAndLossByMonth(db, companyId, { year });
+    const result = (label: string, r: { months: string[]; total: string }): CsvValue[] => [
+      "",
+      "",
+      "",
+      label,
+      ...r.months.map((m) => csvMoney(m)),
+      csvMoney(r.total),
+    ];
+    return {
+      name: `profit-and-loss-by-month-${year}`,
+      headers: ["Section", "Group", "Code", "Account", ...pl.months.map((m) => m.from.slice(0, 7)), "Total"],
+      rows: [
+        ...monthlySectionRows(pl.income),
+        ...(pl.grossProfit ? [...monthlySectionRows(pl.costOfSales), result("Gross profit", pl.grossProfit)] : []),
+        ...monthlySectionRows(pl.expenses),
         result("Net profit", pl.netProfit),
       ],
     };
@@ -219,60 +253,54 @@ const EXPORTS: Record<string, Exporter> = {
     };
   },
 
-  // The reconciliation report of one statement: ?reconciliation=<id>.
-  "bank-reconciliation": async ({ db, companyId, params }) => {
-    const id = Number(params.get("reconciliation"));
-    if (!Number.isSafeInteger(id) || id <= 0) throw new ExportNotFound();
-    const r = await reconciliationReport(db, companyId, id);
-    const rec = r.reconciliation;
-    const line = (section: string, l: (typeof r.outstandingDeposits)[number]): CsvValue[] => [
-      section,
-      l.entryDate,
-      l.entryNumber,
-      l.description,
-      l.reference ?? "",
-      side(l.moneyIn),
-      side(l.moneyOut),
+  // The fixed asset schedule of one calendar year: ?year=<year>.
+  "fixed-assets": async ({ db, companyId, params }) => {
+    const typed = Number(params.get("year"));
+    const year = Number.isInteger(typed) && typed >= 1900 && typed <= 9999 ? typed : Number(todayIso().slice(0, 4));
+    const schedule = await assetSchedule(db, companyId, { year });
+    const figures = (r: { opening: string; additions: string; depreciation: string; disposals: string; closing: string }) => [
+      csvMoney(r.opening),
+      csvMoney(r.additions),
+      csvMoney(r.depreciation),
+      csvMoney(r.disposals),
+      csvMoney(r.closing),
     ];
-    const total = (text: string, value: string): CsvValue[] => ["", "", "", text, "", csvMoney(value), ""];
     return {
-      name: `bank-reconciliation-${rec.accountCode}-${rec.statementDate}`,
-      headers: ["Section", "Date", "Entry", "Description", "Reference", "Money in", "Money out"],
+      name: `fixed-asset-schedule-${year}`,
+      headers: ["Class", "Rate %", "Opening net book value", "Additions", "Depreciation", "Disposals", "Closing net book value"],
       rows: [
-        total(`Balance on the statement of ${rec.accountCode} ${rec.accountName}, ${rec.statementDate}`, r.statementBalance),
-        ...r.outstandingDeposits.map((l) => line("Deposits not yet on the statement", l)),
-        total("Add: deposits not yet on the statement", r.depositsTotal),
-        ...r.outstandingPayments.map((l) => line("Payments not yet on the statement", l)),
-        total("Less: payments not yet on the statement", r.paymentsTotal),
-        total("Balance the books should show", r.adjustedBalance),
-        total(`Balance in the books on ${rec.statementDate}`, r.ledgerBalance),
+        ...schedule.rows.map((r) => [r.className, formatTaxRate(r.rate).slice(0, -1), ...figures(r)]),
+        ["Total", "", ...figures(schedule.totals)],
       ],
     };
   },
 
-  // Imported statement rows of one bank account and what each is matched to: ?account=<bank account id>.
-  "bank-statement": async ({ db, companyId, params }) => {
-    const id = Number(params.get("account"));
-    if (!Number.isSafeInteger(id) || id <= 0) throw new ExportNotFound();
-    const bank = await getBankAccount(db, companyId, id);
-    const lines = await listStatementLines(db, companyId, id, { filter: "all", limit: 100_000 });
+  assets: async ({ db, companyId }) => {
+    const assets = await listAssets(db, companyId);
     return {
-      name: `bank-statement-${bank.code}`,
-      headers: ["Date", "Description", "Reference", "Money in", "Money out", "Status", "Entry", "Entry date", "Entry description"],
-      rows: lines.map((l) => {
-        const amount = money(l.amount);
-        return [
-          l.date,
-          l.description,
-          l.reference ?? "",
-          amount.gt(0) ? csvMoney(l.amount) : "",
-          amount.lt(0) ? csvMoney(amount.neg()) : "",
-          l.match ? (l.match.locked ? "Reconciled" : l.match.voided ? "Matched entry voided" : "Matched") : l.ignored ? "Ignored" : "To review",
-          l.match?.entryNumber ?? "",
-          l.match?.entryDate ?? "",
-          l.match?.description ?? "",
-        ];
-      }),
+      name: "fixed-assets",
+      headers: [
+        "Asset",
+        "Reference",
+        "Class",
+        "Rate %",
+        "Bought",
+        "Cost",
+        "Accumulated depreciation",
+        "Net book value",
+        "Disposed",
+      ],
+      rows: assets.map((a) => [
+        a.name,
+        a.reference ?? "",
+        a.className,
+        formatTaxRate(a.rate).slice(0, -1),
+        a.acquiredDate,
+        csvMoney(a.cost),
+        csvMoney(a.accumulated),
+        csvMoney(a.netBookValue),
+        a.disposedDate ?? "",
+      ]),
     };
   },
 
@@ -791,6 +819,26 @@ const EXPORTS: Record<string, Exporter> = {
       name: "customers",
       headers: ["Name", "Email", "Phone", "Billing address", "Tax ID", "Active", ...currencyHeader(ctx)],
       rows: list.map((c) => [c.name, c.email, c.phone, c.address, c.taxId, c.isActive ? "yes" : "no", ...currencyCell(ctx, c.currency)]),
+    };
+  },
+
+  // The chart of accounts, with the columns its import reads (src/lib/imports): a file can go straight into another company.
+  accounts: async ({ db, companyId }) => {
+    const list = await listAccounts(db, companyId);
+    const codeOf = new Map(list.map((a) => [a.id, a.code]));
+    return {
+      name: "chart-of-accounts",
+      headers: ["Code", "Name", "Type", "Parent code", "Header", "Cash flow", "Description", "Active"],
+      rows: list.map((a) => [
+        a.code,
+        a.name,
+        ACCOUNT_TYPE_LABELS[a.type],
+        a.parentId ? (codeOf.get(a.parentId) ?? "") : "",
+        a.isPostable ? "no" : "yes",
+        a.cashFlowCategory ? CASH_FLOW_LABELS[a.cashFlowCategory] : "",
+        a.description,
+        a.isActive ? "yes" : "no",
+      ]),
     };
   },
 

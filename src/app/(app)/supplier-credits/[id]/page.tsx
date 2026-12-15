@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
@@ -178,9 +179,13 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                       {l.itemId && (
                         <>
                           {" · "}
-                          <Link href={`/items/${l.itemId}`} className="hover:underline">
-                            {l.itemName}
-                          </Link>
+                          {CATALOG_ENABLED ? (
+                            <Link href={`/items/${l.itemId}`} className="hover:underline">
+                              {l.itemName}
+                            </Link>
+                          ) : (
+                            l.itemName
+                          )}
                         </>
                       )}
                     </div>

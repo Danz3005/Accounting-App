@@ -2,13 +2,15 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { ACCOUNT_TYPE_LABELS, accountBalances, listAccounts, normalBalance } from "@/lib/ledger";
 import { ACCOUNT_TYPES, type Account } from "@/db/schema";
+import { importedMessage } from "@/lib/imports/fields";
 import { money, sum } from "@/lib/money";
-import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, ExportLink, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Chart of accounts" };
 
-export default async function AccountsPage() {
+export default async function AccountsPage({ searchParams }: PageProps<"/accounts">) {
   const { db, companyId, canWrite } = await ledgerContext();
+  const imported = importedMessage("accounts", await searchParams);
   const [all, balances] = await Promise.all([listAccounts(db, companyId), accountBalances(db, companyId)]);
   const balanceOf = new Map(balances.map((b) => [b.accountId, b.balance]));
 
@@ -42,13 +44,26 @@ export default async function AccountsPage() {
         title="Chart of accounts"
         subtitle="Balances are shown in each account's normal direction and include posted entries only."
         actions={
-          canWrite && (
-            <Link href="/accounts/new" className={btn.primary}>
-              New account
-            </Link>
-          )
+          <>
+            <ExportLink href="/export/accounts" />
+            {canWrite && (
+              <>
+                <Link href="/accounts/import" className={btn.secondary}>
+                  Import CSV
+                </Link>
+                <Link href="/accounts/new" className={btn.primary}>
+                  New account
+                </Link>
+              </>
+            )}
+          </>
         }
       />
+      {imported && (
+        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {imported}
+        </p>
+      )}
       <div className="space-y-6">
         {ACCOUNT_TYPES.map((type) => {
           const rows = rowsFor(type);

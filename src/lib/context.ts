@@ -1,13 +1,26 @@
 import "server-only";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { getDb } from "@/db";
+import { getDb, type Executor } from "@/db";
 import { getMembership } from "@/lib/auth/members";
 import { can } from "@/lib/auth/permissions";
-import { BANKING_ENABLED } from "@/lib/banking/enabled";
 import { getCurrentUser, requireUser } from "@/lib/auth/session";
 import { listForeignCurrencies } from "@/lib/currency/currencies";
+import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
+import { MULTI_CURRENCY_ENABLED } from "@/lib/currency/enabled";
 import { listFeatures } from "@/lib/features";
+import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
+
+/** The company's modules, without the ones switched off for everyone (src/lib/inventory/enabled.ts). */
+async function enabledFeatures(db: Executor, companyId: number) {
+  const features = await listFeatures(db, companyId);
+  return INVENTORY_ENABLED ? features : features.filter((f) => f !== "inventory");
+}
+
+/** The company's foreign currencies; none while multiple currencies are switched off (src/lib/currency/enabled.ts). */
+async function enabledCurrencies(db: Executor, companyId: number) {
+  return MULTI_CURRENCY_ENABLED ? listForeignCurrencies(db, companyId) : [];
+}
 
 /**
  * Opens the request's ledger context: defers rendering to request time,
@@ -21,8 +34,8 @@ export async function ledgerContext() {
   const membership = await getMembership(db, user.id);
   if (!membership) redirect("/welcome");
   const [features, foreignCurrencies] = await Promise.all([
-    listFeatures(db, membership.company.id),
-    listForeignCurrencies(db, membership.company.id),
+    enabledFeatures(db, membership.company.id),
+    enabledCurrencies(db, membership.company.id),
   ]);
   return {
     db,
@@ -40,7 +53,7 @@ export async function ledgerContext() {
   };
 }
 
-/** For inventory pages: the ledger context, or a 404 when the company has inventory turned off. */
+/** For inventory pages: the ledger context, or a 404 when the company has inventory turned off (always, while the module is switched off). */
 export async function inventoryContext() {
   const ctx = await ledgerContext();
   if (!ctx.inventory) notFound();
@@ -65,16 +78,30 @@ export async function inventoryWriteContext() {
   return ctx;
 }
 
-/** For banking pages: the ledger context, or a 404 while banking is switched off (src/lib/banking/enabled.ts). */
-export async function bankingContext() {
+/** For the product & service pages: the ledger context, or a 404 while the catalog is switched off (src/lib/catalog/enabled.ts). */
+export async function catalogContext() {
   const ctx = await ledgerContext();
-  if (!BANKING_ENABLED) notFound();
+  if (!CATALOG_ENABLED) notFound();
   return ctx;
 }
 
-/** `writeContext()` for banking pages: the 404 comes first, so a viewer is not told about a page that is not there. */
-export async function bankingWriteContext() {
-  const ctx = await bankingContext();
+/** `writeContext()` for catalog pages: the 404 comes first, so a viewer is not told about a page that is not there. */
+export async function catalogWriteContext() {
+  const ctx = await catalogContext();
+  if (!ctx.canWrite) redirect("/view-only");
+  return ctx;
+}
+
+/** For currency and revaluation pages: the ledger context, or a 404 while multiple currencies are switched off (src/lib/currency/enabled.ts). */
+export async function multiCurrencyContext() {
+  const ctx = await ledgerContext();
+  if (!MULTI_CURRENCY_ENABLED) notFound();
+  return ctx;
+}
+
+/** `writeContext()` for currency pages: the 404 comes first, as for the catalog. */
+export async function multiCurrencyWriteContext() {
+  const ctx = await multiCurrencyContext();
   if (!ctx.canWrite) redirect("/view-only");
   return ctx;
 }
@@ -91,8 +118,8 @@ export async function navState() {
   const membership = await getMembership(db, user.id);
   if (!membership) return { features: [], multiCurrency: false };
   const [features, foreign] = await Promise.all([
-    listFeatures(db, membership.company.id),
-    listForeignCurrencies(db, membership.company.id),
+    enabledFeatures(db, membership.company.id),
+    enabledCurrencies(db, membership.company.id),
   ]);
   return { features, multiCurrency: foreign.length > 0 };
 }
