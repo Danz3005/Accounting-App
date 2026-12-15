@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import {
   creditsForInvoice,
@@ -445,6 +446,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           )}
         </Card>
       )}
+      <Attachments db={db} companyId={companyId} entityType="invoice" entityId={inv.id} canWrite={canWrite} className="mt-6" />
     </>
   );
 }

@@ -14,13 +14,25 @@ vi.mock("@/lib/files/storage", () => ({
   },
 }));
 
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { getPool } from "@/db";
 import { auditLog, files, journalEntries } from "@/db/schema";
-import { clearAbandonedUploads, confirmUpload, getDownloadUrl, listFiles, removeFile, saveFileRecord } from "@/lib/files";
+import { registerUser } from "@/lib/auth/users";
+import {
+  attachmentsFor,
+  clearAbandonedUploads,
+  confirmUpload,
+  getDownloadUrl,
+  listFiles,
+  removeFile,
+  saveFileRecord,
+} from "@/lib/files";
+import { fileStorageAvailable } from "@/lib/files/config";
 import { createCustomer } from "@/lib/invoicing";
 import { createEntry, postEntry } from "@/lib/ledger";
+import { runAs } from "@/lib/ledger/audit";
 import { proxy } from "@/proxy";
 import { db, freshCompany } from "./helpers";
 
@@ -161,6 +173,55 @@ describe("files", () => {
     await fails("UPDATE files SET status = 'deleted' WHERE id = ?", [customerFile], /records when/);
     await pool.query("UPDATE files SET status = 'deleted', deleted_at = NOW(3) WHERE id = ?", [customerFile]);
     await fails("UPDATE files SET status = 'ready', deleted_at = NULL WHERE id = ?", [customerFile], /stays removed/);
+  });
+});
+
+describe("the Attachments panel", () => {
+  it("lists a record's files with who uploaded them, and says when they are locked", async () => {
+    const { companyId, cash, rent } = await freshCompany();
+    const user = await registerUser(db, { name: "Bookkeeper Bea", email: `bea-${randomUUID()}@example.test`, password: "a long test password" });
+    const entry = (post: boolean) =>
+      createEntry(
+        db,
+        companyId,
+        { date: "2026-02-03", description: "Office rent", lines: [{ accountId: rent, debit: "500" }, { accountId: cash, credit: "500" }] },
+        { post },
+      );
+
+    const draft = await entry(false);
+    const fileId = await runAs({ userId: user.id, email: user.email }, () => uploadReady(companyId, "journal_entry", draft.id));
+    const shown = await attachmentsFor(db, companyId, "journal_entry", draft.id);
+    expect(shown?.locked).toBe(false);
+    expect(shown?.files.map((f) => [f.id, f.fileName, f.uploadedByName])).toEqual([[fileId, "receipt.pdf", "Bookkeeper Bea"]]);
+
+    const posted = await entry(true);
+    expect((await attachmentsFor(db, companyId, "journal_entry", posted.id))?.locked).toBe(true);
+    expect((await attachmentsFor(db, companyId, "journal_entry", posted.id))?.files).toEqual([]);
+  });
+
+  it("shows nothing for a record of another company", async () => {
+    const mine = await freshCompany();
+    const other = await freshCompany();
+    const theirCustomer = await createCustomer(db, other.companyId, { name: "Not yours" });
+    expect(await attachmentsFor(db, mine.companyId, "customer", theirCustomer.id)).toBeNull();
+  });
+
+  it("knows whether file storage is set up", () => {
+    const names = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"];
+    const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+    try {
+      for (const n of names) process.env[n] = "set";
+      expect(fileStorageAvailable()).toBe(true);
+      process.env.S3_SECRET_ACCESS_KEY = " ";
+      expect(fileStorageAvailable()).toBe(false);
+      delete process.env.S3_BUCKET;
+      expect(fileStorageAvailable()).toBe(false);
+    } finally {
+      for (const n of names) {
+        if (saved[n] === undefined) delete process.env[n];
+        else process.env[n] = saved[n];
+      }
+    }
   });
 });
 

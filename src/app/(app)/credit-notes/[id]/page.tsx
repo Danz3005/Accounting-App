@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import { emailDefaults, emailsForDocument, getCreditNote } from "@/lib/invoicing";
 import { mailConfigured } from "@/lib/mail";
@@ -368,6 +369,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           )}
         </Card>
       )}
+      <Attachments db={db} companyId={companyId} entityType="credit_note" entityId={cn.id} canWrite={canWrite} className="mt-6" />
     </>
   );
 }

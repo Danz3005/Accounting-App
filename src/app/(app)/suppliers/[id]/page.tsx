@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Attachments } from "@/components/attachments";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { AGING_BUCKET_LABELS, AGING_BUCKETS } from "@/lib/invoicing/aging";
@@ -297,6 +298,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
               </table>
             )}
           </Card>
+          <Attachments db={db} companyId={companyId} entityType="supplier" entityId={s.id} canWrite={canWrite} />
         </div>
       </div>
     </>
