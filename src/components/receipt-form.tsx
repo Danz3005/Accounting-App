@@ -259,7 +259,7 @@ export function ReceiptForm({
             <dd className="tabular-nums">{formatMoney(total)}</dd>
           </div>
           {currency && fx && rate.rate && total.gt(0) && (
-            <div className="mt-1 flex justify-between text-xs text-slate-500">
+            <div className="mt-1 flex justify-between text-xs text-neutral-500">
               <dt>
                 Stock value in {fx.base} at {formatRate(rate.rate)}
               </dt>
@@ -270,7 +270,7 @@ export function ReceiptForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           Drafts change nothing. Posting adds the stock and records Dr Inventory / Cr the account above.
         </p>
         <div className="flex gap-2">

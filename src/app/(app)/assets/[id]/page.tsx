@@ -95,7 +95,7 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
             </div>
           ))}
         </dl>
-        {asset.notes && <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600">{asset.notes}</p>}
+        {asset.notes && <p className="mt-4 border-t border-neutral-200 pt-4 text-sm text-neutral-600">{asset.notes}</p>}
       </Card>
 
       <BoxTitle className="mt-6" count={asset.history.length}>

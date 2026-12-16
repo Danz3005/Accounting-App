@@ -179,7 +179,7 @@ export function RefundForm({
         </div>
       </section>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           Recording it posts Dr Accounts Receivable / Cr the account it is paid from. Refunds cannot be edited; void one
           to correct it.
           {currency && " A difference to the rate the credit was booked at is posted as an exchange gain or loss."}

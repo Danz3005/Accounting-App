@@ -67,7 +67,7 @@ function GroupRows({
     <>
       {group.name && (
         <tr>
-          <td className={`${td} pl-8 font-medium text-slate-600`} colSpan={compare ? 3 : 2}>
+          <td className={`${td} pl-8 font-medium text-neutral-600`} colSpan={compare ? 3 : 2}>
             {group.name}
           </td>
         </tr>
@@ -118,7 +118,7 @@ export function StatementResult({
   compare?: string | null;
   double?: boolean;
 }) {
-  const rule = double ? "border-b-4 border-double border-slate-400" : "";
+  const rule = double ? "border-b-4 border-double border-neutral-400" : "";
   return (
     <tbody>
       <tr className={rowTotal}>

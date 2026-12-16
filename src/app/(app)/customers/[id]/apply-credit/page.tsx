@@ -40,7 +40,7 @@ export default async function ApplyCreditPage({ params, searchParams }: PageProp
         <Card>
           <EmptyState title="This customer has no unpaid invoices">
             The credit stays on file for the next invoice, or you can{" "}
-            <Link href={`/refunds/new?source=${initial.key}`} className="font-medium text-slate-900 underline">
+            <Link href={`/refunds/new?source=${initial.key}`} className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               refund it
             </Link>
             .

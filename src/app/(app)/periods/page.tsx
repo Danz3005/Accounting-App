@@ -15,6 +15,7 @@ export default async function PeriodsPage() {
   const canManage = can(role, "periods.manage");
   const periods = await listPeriods(db, companyId);
   const lastYear = periods.length ? Number(periods[periods.length - 1].endDate.slice(0, 4)) : new Date().getFullYear() - 1;
+  const firstYear = periods.length ? Number(periods[0].startDate.slice(0, 4)) : null;
 
   const years = new Map<string, typeof periods>();
   for (const p of periods) {
@@ -27,7 +28,7 @@ export default async function PeriodsPage() {
       <PageHeader
         title="Fiscal periods"
         subtitle="Entries can only be posted into an open period. Close a period once its books are final."
-        actions={canManage ? <AddYearForm nextYear={lastYear + 1} /> : undefined}
+        actions={canManage ? <AddYearForm nextYear={lastYear + 1} firstYear={firstYear} /> : undefined}
       />
       {periods.length === 0 ? (
         <Card>
@@ -36,7 +37,7 @@ export default async function PeriodsPage() {
       ) : (
         <div className="space-y-6">
           {!canManage && (
-            <p className="text-sm text-slate-500">Only owners and accountants can close or reopen periods and add fiscal years.</p>
+            <p className="text-sm text-neutral-500">Only owners and accountants can close or reopen periods and add fiscal years.</p>
           )}
           {[...years.entries()].map(([year, ps]) => (
             <Card key={year}>

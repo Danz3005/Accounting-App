@@ -49,7 +49,7 @@ export default async function NewOpeningDocumentPage({ searchParams }: PageProps
       {!account ? (
         <Card>
           <EmptyState title="Choose the opening balance account first">
-            <Link href="/settings/opening-balances" className="font-medium text-slate-900 underline">
+            <Link href="/settings/opening-balances" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Back to Opening balances
             </Link>
           </EmptyState>
@@ -57,7 +57,7 @@ export default async function NewOpeningDocumentPage({ searchParams }: PageProps
       ) : parties.length === 0 ? (
         <Card>
           <EmptyState title={customerSide ? "Add the customer first" : "Add the supplier first"}>
-            <Link href={customerSide ? "/customers/new" : "/suppliers/new"} className="font-medium text-slate-900 underline">
+            <Link href={customerSide ? "/customers/new" : "/suppliers/new"} className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               {customerSide ? "New customer" : "New supplier"}
             </Link>
           </EmptyState>

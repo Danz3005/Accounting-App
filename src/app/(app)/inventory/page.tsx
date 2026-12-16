@@ -111,7 +111,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
             {canWrite ? (
               <>
                 Create a product in{" "}
-                <Link href="/items/new" className="font-medium text-slate-900 underline">
+                <Link href="/items/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                   Products &amp; Services
                 </Link>{" "}
                 with &ldquo;Track stock&rdquo; ticked, then receive stock or record opening stock.
@@ -137,14 +137,14 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
                 <th className={thRight}>Value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
                 <tr key={r.itemId} className={rowClickable}>
                   <td className={td}>
                     <Link href={`/items/${r.itemId}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
                       {r.name}
                     </Link>
-                    {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}
+                    {r.sku && <span className="ml-2 text-xs text-neutral-500">{r.sku}</span>}
                     {r.low && (
                       <span className="ml-2">
                         <Badge tone="warning">Low</Badge>
@@ -152,12 +152,12 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
                     )}
                   </td>
                   {locations.map((l) => (
-                    <td key={l.id} className={`${tdRight} tabular-nums text-slate-600`}>
+                    <td key={l.id} className={`${tdRight} tabular-nums text-neutral-600`}>
                       {r.byLocation[l.id] && !money(r.byLocation[l.id]).isZero() ? formatQty(r.byLocation[l.id]) : "–"}
                     </td>
                   ))}
                   <td className={`${tdRight} tabular-nums font-medium`}>
-                    {formatQty(r.quantity)} <span className="text-xs font-normal text-slate-500">{r.unit}</span>
+                    {formatQty(r.quantity)} <span className="text-xs font-normal text-neutral-500">{r.unit}</span>
                   </td>
                   <td className={tdRight}>
                     <span className="tabular-nums">{r.averageCost ? formatMoney(r.averageCost) : "—"}</span>

@@ -12,7 +12,7 @@ const LINKS = [
 /** Tabs across the inventory pages. `current` is the active tab's href. Settings is the gear by the Inventory title. */
 export function InventoryTabs({ current }: { current: string }) {
   return (
-    <nav className="-mt-2 mb-6 flex flex-wrap gap-1 border-b border-slate-200 text-sm">
+    <nav className="-mt-2 mb-6 flex flex-wrap gap-1 border-b border-neutral-200 text-sm">
       {LINKS.map((l) => (
         <Link
           key={l.href}

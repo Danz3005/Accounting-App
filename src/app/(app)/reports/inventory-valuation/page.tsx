@@ -58,22 +58,22 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
                 <th className={thRight}>Value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
                 <tr key={r.itemId} className={rowClickable}>
                   <td className={td}>
                     <Link href={`/items/${r.itemId}`} className={`hover:underline ${rowLink}`}>
                       {r.name}
                     </Link>
-                    {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}
+                    {r.sku && <span className="ml-2 text-xs text-neutral-500">{r.sku}</span>}
                   </td>
                   {locations.map((l) => (
-                    <td key={l.id} className={`${tdRight} tabular-nums text-slate-600`}>
+                    <td key={l.id} className={`${tdRight} tabular-nums text-neutral-600`}>
                       {r.byLocation[l.id] && !money(r.byLocation[l.id]).isZero() ? formatQty(r.byLocation[l.id]) : "–"}
                     </td>
                   ))}
                   <td className={`${tdRight} tabular-nums`}>
-                    {formatQty(r.quantity)} <span className="text-xs text-slate-500">{r.unit}</span>
+                    {formatQty(r.quantity)} <span className="text-xs text-neutral-500">{r.unit}</span>
                   </td>
                   <td className={tdRight}>
                     <span className="tabular-nums">{r.averageCost ? formatMoney(r.averageCost) : "—"}</span>
@@ -84,7 +84,7 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
                 </tr>
               ))}
             </tbody>
-            <tfoot className="border-t border-slate-200">
+            <tfoot className="border-t border-neutral-200">
               <tr>
                 <td colSpan={locations.length + 3} className={`${tdRight} font-semibold`}>
                   Total stock value
@@ -102,11 +102,11 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
         <h2 className="mb-3 text-sm font-semibold">Reconciliation</h2>
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between">
-            <dt className="text-slate-500">Stock value (from stock records)</dt>
+            <dt className="text-neutral-500">Stock value (from stock records)</dt>
             <dd className="tabular-nums">{formatMoney(v.totalValue)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-slate-500">
+            <dt className="text-neutral-500">
               {settings.inventoryAccountId ? (
                 <Link href={`/accounts/${settings.inventoryAccountId}?to=${asOf}`} className="underline">
                   Inventory account balance
@@ -117,13 +117,13 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
             </dt>
             <dd className="tabular-nums">{formatMoney(v.glBalance)}</dd>
           </div>
-          <div className="flex justify-between border-t border-slate-200 pt-2 font-semibold">
+          <div className="flex justify-between border-t border-neutral-200 pt-2 font-semibold">
             <dt>Difference</dt>
             <dd className={`tabular-nums ${v.reconciled ? "" : "text-red-700"}`}>{formatMoney(v.difference)}</dd>
           </div>
         </dl>
         {!v.reconciled && (
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-3 text-xs text-neutral-500">
             A difference usually means the inventory account held a balance before inventory was turned on. Record that
             stock with an opening stock adjustment.
           </p>

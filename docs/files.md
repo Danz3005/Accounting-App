@@ -118,6 +118,10 @@ It is safe to run as often as you like. In production, run it from cron, for exa
 
 ## Setting up storage (Garage)
 
+`npm run dev` does this for you: its storage step (`scripts/setup-storage.mjs`) does the five steps below and skips each one that is already done. A problem there only warns, because the rest of the app works without storage. `npm run storage:setup` runs the same step on its own and shows every step, which is the way to check or repair a setup (a stopped container, a wrong key in `.env`, missing CORS). Neither ever deletes anything, and both reuse a Garage set up by hand. `npm run dev -- --no-storage` skips the step.
+
+The steps by hand:
+
 Garage keeps its files outside the project, in `~/garage`, so its secrets never end up in git.
 
 1. Write the config (the `openssl` parts generate a random secret):

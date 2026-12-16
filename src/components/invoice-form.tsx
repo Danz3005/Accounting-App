@@ -979,12 +979,12 @@ export function InvoiceForm({
 /** "8 in stock" under the quantity of a stocked line, red when the line asks for more. */
 function StockHint({ item, quantity, locationId }: { item?: CatalogItemOption; quantity: string; locationId: string }) {
   if (!item?.stock) return null;
-  if (!locationId) return <p className="mt-1 text-right text-xs text-slate-500">Choose ship-from</p>;
+  if (!locationId) return <p className="mt-1 text-right text-xs text-neutral-500">Choose ship-from</p>;
   const available = money(item.stock[Number(locationId)] ?? 0);
   const wanted = parseQuantityLike(quantity);
   const short = wanted !== null && wanted.gt(available);
   return (
-    <p className={`mt-1 text-right text-xs ${short ? "text-red-700" : "text-slate-500"}`}>
+    <p className={`mt-1 text-right text-xs ${short ? "text-red-700" : "text-neutral-500"}`}>
       {editable(available.toFixed(4))} in stock
     </p>
   );

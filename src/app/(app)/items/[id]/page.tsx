@@ -71,12 +71,12 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
         </ViewOnly>
         {showStock && (
           <Card className="self-start">
-            <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Stock</h2>
+            <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Stock</h2>
             <dl className="grid grid-cols-3 gap-4 p-4 text-sm">
               <div>
                 <dt className="text-[13px] text-slate-600">On hand</dt>
                 <dd className="mt-0.5 text-lg font-semibold tabular-nums">
-                  {formatQty(item.quantityOnHand)} <span className="text-sm font-normal text-slate-500">{item.unit}</span>
+                  {formatQty(item.quantityOnHand)} <span className="text-sm font-normal text-neutral-500">{item.unit}</span>
                 </dd>
               </div>
               <div>
@@ -112,11 +112,11 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
 
       {showStock && (
         <Card className="mt-6">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Stock movements</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Stock movements</h2>
           {moves.length === 0 ? (
             <EmptyState title="No movements yet">
               {canWrite && (
-                <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
+                <Link href="/inventory/receipts/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                   Receive stock
                 </Link>
               )}

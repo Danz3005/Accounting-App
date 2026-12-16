@@ -114,7 +114,7 @@ export default async function AssetClassesPage({ searchParams }: PageProps<"/ass
       <p className="mt-3 max-w-3xl text-sm text-slate-500">
         Accumulated depreciation is an asset account with a credit balance. If the chart has none yet, add one in{" "}
         <Link href="/accounts" className="underline">
-          Chart of Accounts
+          Chart of accounts
         </Link>{" "}
         first.
       </p>

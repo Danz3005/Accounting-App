@@ -7,7 +7,7 @@ import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEnt
 import { findOpeningBalanceForEntry } from "@/lib/opening";
 import { findDepreciationRunForEntry } from "@/lib/assets";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
 import { Attachments } from "@/components/attachments";
@@ -75,7 +75,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {opening && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by the{" "}
           <Link href="/settings/opening-balances" className="font-medium underline">
             opening balances of {formatDate(opening.openingDate)}
@@ -84,7 +84,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {depreciation && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by depreciation run{" "}
           <Link href={`/assets/depreciation/${depreciation.id}`} className="font-medium underline">
             {depreciation.label}
@@ -93,7 +93,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {invoice && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/invoices/${invoice.id}`} className="font-medium underline">
             invoice {invoice.label}
@@ -102,7 +102,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {payment && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/payments/${payment.id}`} className="font-medium underline">
             payment {payment.label}
@@ -111,7 +111,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {creditNote && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/credit-notes/${creditNote.id}`} className="font-medium underline">
             credit note {creditNote.label}
@@ -120,7 +120,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {refund && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/refunds/${refund.id}`} className="font-medium underline">
             refund {refund.label}
@@ -129,7 +129,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {bill && !stockDoc && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/bills/${bill.id}`} className="font-medium underline">
             bill {bill.label}
@@ -138,7 +138,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {supplierPayment && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/supplier-payments/${supplierPayment.id}`} className="font-medium underline">
             supplier payment {supplierPayment.label}
@@ -147,7 +147,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {supplierCredit && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/supplier-credits/${supplierCredit.id}`} className="font-medium underline">
             supplier credit note {supplierCredit.label}
@@ -156,7 +156,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {supplierRefund && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={`/supplier-refunds/${supplierRefund.id}`} className="font-medium underline">
             supplier refund {supplierRefund.label}
@@ -165,7 +165,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {stockDoc && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           Posted by{" "}
           <Link href={stockDoc.href} className="font-medium underline">
             {stockDoc.label}
@@ -183,7 +183,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {e.reversalOf && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           This entry reverses{" "}
           <Link href={`/journal/${e.reversalOf.id}`} className="font-medium underline">
             entry #{e.reversalOf.entryNumber}
@@ -192,7 +192,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
       {e.reversedBy && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Reversed by{" "}
           <Link href={`/journal/${e.reversedBy.id}`} className="font-medium underline">
             entry #{e.reversedBy.entryNumber}
@@ -290,7 +290,7 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
       {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && !depreciation && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Correct this entry</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-neutral-500">
             Posted entries cannot be edited or deleted. To undo it, post a reversing entry that swaps every debit and credit.
           </p>
           <ReverseForm entryId={e.id} defaultDate={todayIso()} />

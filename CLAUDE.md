@@ -4,6 +4,7 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 ## Ledger rules (do not weaken)
 - All ledger writes go through `src/lib/ledger` inside `runTx` (deadlock retry, joins an outer tx when nested) and lock the company row first (`lockCompany`). Connections run at READ COMMITTED.
 - Posted journal entries are immutable; corrections are reversing entries. Never add UPDATE/DELETE paths for posted rows.
+- Fiscal periods (`periods.ts`): calendar months, never overlapping, dates fixed, never deleted. A year before the books' first year needs `beforeBooks` (the page asks first). Posting, applied credit (`applied_date`) and stock moves need an open period; `drizzle/0037_period_triggers.sql` checks the rows that post nothing themselves.
 - Money is `DECIMAL(19,4)`, handled as strings + decimal.js (`src/lib/money.ts`). Never use JS numbers for amounts.
 - MariaDB triggers in `drizzle/0001_ledger_triggers.sql` duplicate the core rules; keep them in sync when rules change.
 - Every table row belongs to a `company_id`; queries must filter by it.
@@ -63,7 +64,8 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 
 ## Importing lists and documents (`src/lib/imports`)
 - CSV imports of customers, suppliers, items and the chart of accounts go through `importRecords`: one `runTx`, every row saved by the form's own function (`createCustomer`, `createSupplier`, `createItem`, `createAccount`), all or nothing. Don't insert rows directly. A record already there (same name; same SKU or name for items; same code for accounts) is skipped, never updated.
-- Account rows are saved parents first (`parentsFirst`), so a file may be in any order. A code already there under another name is skipped with a note (`RecordImportResult.notes`); one already there as another type, or as a header against a postable account, is an error that stops the import. The import sets no `companies` setting and never reads balances, the active flag or a currency. `/export/accounts` writes the columns the import reads.
+- Account rows are saved parents first (`parentsFirst`), so a file may be in any order. A code already there under another name is skipped with a note (`RecordImportResult.notes`); one already there as another type, or as a header against a postable account, is an error that stops the import. The import sets no `companies` setting and never reads balances or a currency. The *Active* column applies only to accounts the import creates (made inactive by `updateAccount` after every row is saved); an account already there keeps its flag. `/export/accounts` writes the columns the import reads.
+- Every exported list goes back in unchanged: `mapImportRows` undoes `toCsv`'s `'` formula guard (`unguardCell`), and customers, suppliers, items and accounts read the export's *Active* column (an inactive row is created, then made inactive by its update function). The journal export labels drafts `Draft <id>`; the journal and invoice imports keep the file's *Reference* (else the number). `/export/invoice-lines` and `/export/bill-lines` (*Export lines*) write the invoice and bill imports' columns, one row per line, without void or opening documents (`invoiceLinesForExport`, `billLinesForExport`). The opening imports read the aged receivables / payables exports (amount = *Balance*).
 - `fields.ts` and `values.ts` (dates, amounts and file decoding) are pure and shared with the browser preview; the check is the real import rolled back (`dryRun`). Imports post nothing to the ledger, except the opening documents below. `docs/imports.md` explains the area; update it when it changes.
 - Documents come in through the same `importRecords` (`documents.ts`). Invoices, bills and journal entries have one row per line (rows with the same number are one document, `groupImportRows`) and are saved by `createInvoice`, `createBill` and `createEntry` as **drafts only**: the import never issues or posts them, writes no journal entry and takes no document number. A journal entry in a file must balance.
 - Opening documents (`opening-customers`, `opening-suppliers`) have one row each and go through `createOpeningDocument`, posted on the opening date typed on the screen; a negative amount is unused credit.
@@ -152,11 +154,24 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Don't cache the session (`use cache: private`): revoked sessions must stop working immediately.
 
 ## Commands
-- `npm run dev` (`scripts/dev.mjs`) is the one command for development: creates `.env`, installs packages, starts Docker, migrates, starts Next.js and opens the browser. It is plain Node with no `node_modules` imports (it runs before `npm install`) and never deletes data. `npm run dev:next` is only `next dev`.
+- `npm run dev` (`scripts/dev.mjs`) is the one command for development: creates `.env`, installs packages, starts Docker, migrates, sets up Garage for file storage (`setupStorage` from `scripts/setup-storage.mjs`; a problem only warns, `--no-storage` skips it), starts Next.js and opens the browser. It is plain Node with no `node_modules` imports (it runs before `npm install`) and never deletes data. `npm run dev:next` is only `next dev`.
 - The database starts empty: there is no seed. A developer registers and sets up a company in the app. Don't add automatic seeding to `npm run dev`.
 - `npm test` (Vitest, uses the `accounting_test` DB), `npm run typecheck` (runs `next typegen` first, so route types in `.next` are never stale), `npm run lint`, `npm run build`
 - `npm run db:up | db:down | db:migrate | db:generate | db:reset`. `db:reset` (`scripts/reset-db.ts`, `resetDatabase` in `src/db/reset.ts`) drops and rebuilds the dev DB after a typed confirmation; tests use the same function on the test DB. `npm run db:up` also starts Mailpit (SMTP 127.0.0.1:1025, inbox at http://127.0.0.1:8025) for email in development. `npm run db:seed-demo -- <email>` (`scripts/seed-demo.ts`) adds demo activity to an existing user's company; the data itself is `seedDemo` in `scripts/demo-data.ts`, built in parts (`DEMO_PARTS`) that each check their own marker, so a second run adds only what is missing. A new part looks everything up by name. `tests/demo-seed.test.ts` runs it on a fresh company and checks every reconciliation; `npm run db:seed-e2e` seeds a demo user (owner), a viewer and their company into the test DB for the web-e2e server (port 3001). The DB runs in Docker (`docker-compose.yml`, project name `ledger`).
+- `scripts/setup-storage.mjs` (plain Node like `dev.mjs`) sets up Garage for File Storage in development: config in `~/garage`, the `garage` container, cluster layout, bucket, key, the `S3_` lines in `.env`, then CORS (`scripts/garage-cors.ts`). Every step is skipped when done and it never deletes anything. `npm run dev` runs it quietly (CORS only when something changed); `npm run storage:setup` runs it on its own with every step shown.
 - CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on every pull request and on `main`, on Node 24 with the database from `docker-compose.yml` and `.env.example` as `.env`. Nothing is required before merging (no branch protection).
 - Docs: `README.md` is setup and commands only; each area has a guide in `docs/` (update it when behaviour changes); `CONTRIBUTING.md` is the workflow for contributors.
 - Next.js 16 with Cache Components: pages read the DB via `ledgerContext()` (calls `connection()`), and each route folder has a `loading.tsx` Suspense boundary.
 - Forms with controlled fields submit through `submitWithoutReset(action)` (`src/components/action-form.tsx`), not `<form action>`, so React's post-action reset doesn't blank their selects.
+
+Testing & Safety Rules:
+- Always maintain a fast, reliable test suite covering critical user flows and core business logic.
+- Test user-visible behavior and real outcomes, not internal implementation details or brittle CSS selectors.
+- Never delete, skip, or weaken existing test assertions just to make a failing test pass. If an existing test fails after a change, explain why before modifying the test.
+- Keep tests independent with clean setup/teardown so they pass in any order.
+- After implementing a feature or fix, run the test suite and fix any regressions before finishing.
+
+Inspect this codebase and set up the simplest, fastest testing framework suited for this stack. 
+Create an initial "smoke" test suite covering the 3 to 5 most critical user journeys or core features currently working in the app. 
+Add a single command (e.g., `npm test` or `pytest`) to run the suite quickly, run it now, and confirm everything passes.
+

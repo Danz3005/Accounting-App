@@ -13,7 +13,7 @@ export function SettingsTabs({ current, role }: { current: string; role: MemberR
     ...(can(role, "audit.view") ? [{ href: "/settings/audit-log", label: "Audit log" }] : []),
   ];
   return (
-    <nav className="-mt-2 mb-6 flex flex-wrap gap-1 border-b border-slate-200 text-sm">
+    <nav className="-mt-2 mb-6 flex flex-wrap gap-1 border-b border-neutral-200 text-sm">
       {links.map((l) => (
         <Link
           key={l.href}

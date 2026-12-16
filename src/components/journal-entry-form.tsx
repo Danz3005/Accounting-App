@@ -328,11 +328,11 @@ export function JournalEntryForm({
           {balanced ? (
             <span className="font-medium text-emerald-700">✓ Balanced</span>
           ) : difference.isZero() ? (
-            <span className="text-slate-500">Enter at least two lines.</span>
+            <span className="text-neutral-500">Enter at least two lines.</span>
           ) : (
             <span className="font-medium text-amber-700">
               Out of balance by {formatMoney(difference.abs())} ({difference.gt(0) ? "more debits" : "more credits"}).
-              <span className="ml-1 font-normal text-slate-500">Double-click an amount cell to fill the difference.</span>
+              <span className="ml-1 font-normal text-neutral-500">Double-click an amount cell to fill the difference.</span>
             </span>
           )}
         </div>
@@ -396,7 +396,7 @@ function ForeignAmount({
         aria-invalid={(line.foreign.trim() !== "" && !foreign) || undefined}
         className={`${input} w-36 text-right tabular-nums`}
       />
-      <span className="text-xs text-slate-500">
+      <span className="text-xs text-neutral-500">
         {foreign && foreign.gt(0) && base.gt(0)
           ? `1 ${currency} = ${formatRate(base.div(foreign).toDecimalPlaces(8).toFixed(8))} ${fx?.base ?? ""}`
           : rate

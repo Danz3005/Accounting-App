@@ -159,7 +159,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
           </Card>
 
           <Card>
-            <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Owed by age on {formatDate(to)} ({code})
             </h2>
             <dl className="grid divide-y divide-slate-100 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
@@ -173,7 +173,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
               ))}
             </dl>
             {!money(st.aging.credit).isZero() && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+              <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
                 Less {formatMoney(st.aging.credit)} of unused credit: {formatMoney(st.aging.total)} owed in all.
               </p>
             )}

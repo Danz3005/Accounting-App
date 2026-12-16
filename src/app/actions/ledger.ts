@@ -214,7 +214,12 @@ export async function setPeriodStatusAction(
 
 export async function createFiscalYearAction(_: ActionState, form: FormData): Promise<ActionState> {
   try {
-    await asMember(({ db, companyId }) => createFiscalYear(db, companyId, Number(form.get("year"))), "periods.manage");
+    // The form sets beforeBooks only after asking (see add-year-form.tsx).
+    const beforeBooks = form.get("beforeBooks") === "1";
+    await asMember(
+      ({ db, companyId }) => createFiscalYear(db, companyId, Number(form.get("year")), { beforeBooks }),
+      "periods.manage",
+    );
   } catch (err) {
     return toState(err);
   }

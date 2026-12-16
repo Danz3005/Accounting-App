@@ -25,7 +25,7 @@ export function VoidReceiptForm({ receiptId, defaultDate }: { receiptId: number;
           {pending ? "Voiding…" : "Void receipt"}
         </button>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-neutral-500">
         Only possible while none of this stock has been sold, moved or adjusted. Otherwise, post an adjustment.
       </p>
     </form>

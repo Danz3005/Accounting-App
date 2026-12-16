@@ -39,32 +39,32 @@ export default async function RevaluationPage({ params }: PageProps<"/revaluatio
         actions={rev.canVoid && canWrite && <VoidRevaluationButton revaluationId={rev.id} label={rev.label} />}
       />
       {rev.status === "void" && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-700">
           This revaluation was voided{rev.voidedByName ? ` by ${rev.voidedByName}` : ""}: each of its entries was reversed on
           its own date.
         </div>
       )}
       {rev.status === "posted" && !rev.canVoid && (
-        <p className="mb-4 text-sm text-slate-500">A later revaluation exists, so this one can no longer be voided.</p>
+        <p className="mb-4 text-sm text-neutral-500">A later revaluation exists, so this one can no longer be voided.</p>
       )}
-      {rev.notes && <p className="mb-4 text-sm text-slate-600">{rev.notes}</p>}
+      {rev.notes && <p className="mb-4 text-sm text-neutral-600">{rev.notes}</p>}
 
       <Card>
         <RevaluationRows rows={rev.lines} baseCurrency={company.baseCurrency} netGain={rev.netGain} />
       </Card>
 
       <Card className="mt-6">
-        <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Journal entries</div>
-        <ul className="divide-y divide-slate-100">
+        <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Journal entries</div>
+        <ul className="divide-y divide-neutral-100">
           {entries.map(({ entry, what }) => (
             <li key={entry!.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <span>
-                <Link href={`/journal/${entry!.id}`} className="font-medium text-slate-900 hover:underline">
+                <Link href={`/journal/${entry!.id}`} className="font-medium text-navy-800 hover:underline">
                   {entryLabel(entry!.entryNumber)}
                 </Link>
-                <span className="ml-3 text-slate-600">{what}</span>
+                <span className="ml-3 text-neutral-600">{what}</span>
               </span>
-              <span className="text-slate-500">{formatDate(entry!.entryDate)}</span>
+              <span className="text-neutral-500">{formatDate(entry!.entryDate)}</span>
             </li>
           ))}
         </ul>

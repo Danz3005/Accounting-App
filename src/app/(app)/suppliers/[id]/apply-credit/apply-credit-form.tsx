@@ -150,7 +150,7 @@ export function ApplySupplierCreditForm({
               <th className={`${thRight} w-44`}>Credit to apply</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {rows.map(({ inv, bad, over, early }) => {
               const err =
                 serverErrors[inv.id] ??
@@ -159,14 +159,14 @@ export function ApplySupplierCreditForm({
                 <tr key={inv.id} className="align-top">
                   <td className={td}>
                     {inv.label}
-                    {inv.supplierReference && <span className="ml-1 text-xs text-slate-500">({inv.supplierReference})</span>}
+                    {inv.supplierReference && <span className="ml-1 text-xs text-neutral-500">({inv.supplierReference})</span>}
                   </td>
-                  <td className={`${td} whitespace-nowrap text-slate-500`}>{inv.billLabel}</td>
-                  <td className={`${td} whitespace-nowrap text-slate-500`}>{inv.dueDate}</td>
+                  <td className={`${td} whitespace-nowrap text-neutral-500`}>{inv.billLabel}</td>
+                  <td className={`${td} whitespace-nowrap text-neutral-500`}>{inv.dueDate}</td>
                   <td className={`${tdRight} tabular-nums`}>
                     <button
                       type="button"
-                      className="underline decoration-dotted hover:text-slate-900"
+                      className="underline decoration-dotted hover:text-neutral-900"
                       title="Settle in full"
                       onClick={() => setApplied((a) => ({ ...a, [inv.id]: cents(inv.balance) }))}
                     >
@@ -191,7 +191,7 @@ export function ApplySupplierCreditForm({
               );
             })}
           </tbody>
-          <tfoot className="border-t border-slate-200">
+          <tfoot className="border-t border-neutral-200">
             <tr>
               <td colSpan={4} className={`${tdRight} font-semibold`}>
                 Applied
@@ -201,10 +201,10 @@ export function ApplySupplierCreditForm({
               </td>
             </tr>
             <tr>
-              <td colSpan={4} className={`${tdRight} text-slate-500`}>
+              <td colSpan={4} className={`${tdRight} text-neutral-500`}>
                 Credit left on {source.label}
               </td>
-              <td className={`${tdRight} tabular-nums ${overCredit ? "text-red-700" : "text-slate-500"}`}>
+              <td className={`${tdRight} tabular-nums ${overCredit ? "text-red-700" : "text-neutral-500"}`}>
                 {formatMoney(money(source.unused).minus(total))}
               </td>
             </tr>
@@ -213,7 +213,7 @@ export function ApplySupplierCreditForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           {currency
             ? `The credit and the bills are both in Accounts Payable, in ${currency}. Only a difference between the rate the credit was booked at and the bills' rates is posted, as an exchange gain or loss on the date applied.`
             : "Applying credit posts nothing to the ledger: the credit and the bills are both in Accounts Payable. It only records which bills the credit settled, and from what date."}

@@ -38,9 +38,9 @@ export default async function DepreciationRunPage({ params }: PageProps<"/assets
         </Notice>
       )}
       {run.status === "posted" && !run.canVoid && (
-        <p className="mb-4 text-sm text-slate-500">A later run exists, so this one can no longer be voided.</p>
+        <p className="mb-4 text-sm text-neutral-500">A later run exists, so this one can no longer be voided.</p>
       )}
-      {run.notes && <p className="mb-4 text-sm text-slate-600">{run.notes}</p>}
+      {run.notes && <p className="mb-4 text-sm text-neutral-600">{run.notes}</p>}
 
       <BoxTitle count={run.lines.length}>Assets</BoxTitle>
       <Card>
@@ -93,12 +93,12 @@ export default async function DepreciationRunPage({ params }: PageProps<"/assets
           {entries.map(({ entry, what }) => (
             <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <span>
-                <Link href={`/journal/${entry.id}`} className="font-medium text-slate-900 hover:underline">
+                <Link href={`/journal/${entry.id}`} className="font-medium text-navy-800 hover:underline">
                   {entryLabel(entry.entryNumber)}
                 </Link>
-                <span className="ml-3 text-slate-600">{what}</span>
+                <span className="ml-3 text-neutral-600">{what}</span>
               </span>
-              <span className="text-slate-500">{formatDate(run.runDate)}</span>
+              <span className="text-neutral-500">{formatDate(run.runDate)}</span>
             </li>
           ))}
         </ul>

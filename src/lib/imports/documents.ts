@@ -141,7 +141,12 @@ class RowIssues extends Error {
 
 type Saver = (doc: ImportDocument) => Promise<boolean>;
 
-/** Invoices: saved as drafts by createInvoice. Already there = a non-void invoice of that customer with the same reference. */
+/**
+ * Invoices: saved as drafts by createInvoice. The reference is the file's
+ * Reference, or the invoice number when that is blank. Already there = a
+ * non-void invoice of that customer with the same reference that was here
+ * before the import (two invoices of one file may share a reference).
+ */
 async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Promise<Saver> {
   const [customer, itemRows, existing] = await Promise.all([
     partiesByName(tx, companyId, customers),
@@ -179,8 +184,8 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
 
   return async (doc) => {
     const who = customer(doc.header.customer, "customer");
-    const key = `${who.id}\n${lower(doc.number)}`;
-    if (seen.has(key)) return false;
+    const reference = doc.header.reference || doc.number;
+    if (seen.has(`${who.id}\n${lower(reference)}`)) return false;
     const issueDate = read.date(doc.header.issueDate, "The issue date");
     const dueDate = doc.header.dueDate ? read.date(doc.header.dueDate, "The due date") : issueDate;
     const { lines, issues } = readLines(doc.lines, ({ values: v }) => {
@@ -212,7 +217,7 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
         customerId: who.id,
         issueDate,
         dueDate,
-        reference: doc.number,
+        reference,
         notes: doc.header.notes,
         exchangeRate: read.rate(doc.header.exchangeRate ?? ""),
         lines: lines.map((l) => l.line),
@@ -221,7 +226,6 @@ async function invoiceSaver(tx: Executor, companyId: number, read: Readers): Pro
       if (err instanceof LedgerError) throw new RowIssues(issuesOf(err, doc.row, lines));
       throw err;
     }
-    seen.add(key);
     return true;
   };
 }
@@ -274,7 +278,13 @@ async function billSaver(tx: Executor, companyId: number, read: Readers): Promis
   };
 }
 
-/** Journal entries: saved as drafts by createEntry, and only when they balance. Already there = the same reference on the same date. */
+/**
+ * Journal entries: saved as drafts by createEntry, and only when they
+ * balance. The reference is the file's Reference, or the entry number when
+ * that is blank. Already there = an entry that was here before the import
+ * with the same reference on the same date (two entries of one file may
+ * share a reference: they have different numbers).
+ */
 async function entrySaver(tx: Executor, companyId: number, read: Readers): Promise<Saver> {
   const existing = await tx
     .select({ reference: journalEntries.reference, date: journalEntries.entryDate })
@@ -291,8 +301,8 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
 
   return async (doc) => {
     const date = read.date(doc.header.date, "The date");
-    const key = `${date}\n${lower(doc.number)}`;
-    if (seen.has(key)) return false;
+    const reference = doc.header.reference || doc.number;
+    if (seen.has(`${date}\n${lower(reference)}`)) return false;
     const { lines, issues } = readLines(doc.lines, ({ values: v }) => ({
       accountId: read.account(v.accountCode)!,
       debit: side(v.debit, "debit"),
@@ -301,7 +311,7 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
       foreignAmount: read.number(v.foreignAmount ?? "", "The amount in currency"),
     }));
     if (issues.length > 0) throw new RowIssues(issues);
-    const input = { date, description: doc.header.description, reference: doc.number, lines: lines.map((l) => l.line) };
+    const input = { date, description: doc.header.description, reference, lines: lines.map((l) => l.line) };
     try {
       // A draft may be out of balance when typed; a file that doesn't balance is a mistake in the file.
       normalizeEntry(input, { requireBalanced: true });
@@ -312,7 +322,6 @@ async function entrySaver(tx: Executor, companyId: number, read: Readers): Promi
       if (err.code === "UNBALANCED") issues[0].message = `Entry ${doc.number} does not balance. ${err.message}`;
       throw new RowIssues(issues);
     }
-    seen.add(key);
     return true;
   };
 }

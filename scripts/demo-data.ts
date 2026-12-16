@@ -26,7 +26,8 @@
  *   the old books, with the opening entry that balances them.
  *
  * The parts after "books" look everything up by name. The company needs the
- * inventory module on, with its accounts set.
+ * inventory module on, with its accounts set (`npm run db:seed-demo` turns it
+ * on first).
  */
 import Decimal from "decimal.js";
 import { and, eq } from "drizzle-orm";
@@ -225,7 +226,7 @@ export async function seedDemo(
   opts: { log?: (line: string) => void } = {},
 ): Promise<{ added: DemoPart[] }> {
   if (!(await hasFeature(db, companyId, "inventory"))) {
-    throw new Error("Turn on Inventory (Settings → Features) for this company first.");
+    throw new Error("Turn on Inventory for this company first (npm run db:seed-demo does it for you).");
   }
   const here = await demoPartsPresent(db, companyId);
   const added = DEMO_PARTS.filter((part) => !here.has(part));

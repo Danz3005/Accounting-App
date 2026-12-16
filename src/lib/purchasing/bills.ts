@@ -958,3 +958,38 @@ export async function findBillForReceipt(db: Executor, companyId: number, receip
     .where(and(eq(bills.companyId, companyId), eq(bills.receiptId, receiptId)));
   return row ? { ...row, label: formatBillNumber(row.billNumber) } : null;
 }
+
+/**
+ * The lines of the given bills with what the CSV import reads (codes, not
+ * ids), for the lines export. Void and opening bills are left out (one would
+ * come back as a live draft, the other belongs in the opening import), and
+ * so are receipt bills, which have no lines. Keyed by bill, lines in order.
+ */
+export async function billLinesForExport(db: Executor, companyId: number, billIds: number[]) {
+  const out = new Map<number, Array<{ notes: string | null; description: string; quantity: string; unitPrice: string; account: string; taxCode: string | null; taxRate: string }>>();
+  for (let i = 0; i < billIds.length; i += 1000) {
+    const rows = await db
+      .select({
+        billId: billLines.billId,
+        notes: bills.notes,
+        description: billLines.description,
+        quantity: billLines.quantity,
+        unitPrice: billLines.unitPrice,
+        account: accounts.code,
+        taxCode: taxCodes.code,
+        taxRate: billLines.taxRate,
+      })
+      .from(billLines)
+      .innerJoin(bills, eq(bills.id, billLines.billId))
+      .innerJoin(accounts, eq(accounts.id, billLines.accountId))
+      .leftJoin(taxCodes, eq(taxCodes.id, billLines.taxCodeId))
+      .where(and(eq(bills.companyId, companyId), inArray(bills.id, billIds.slice(i, i + 1000)), ne(bills.status, "void"), eq(bills.isOpening, false)))
+      .orderBy(asc(billLines.billId), asc(billLines.lineNo));
+    for (const r of rows) {
+      const list = out.get(r.billId) ?? [];
+      list.push(r);
+      out.set(r.billId, list);
+    }
+  }
+  return out;
+}

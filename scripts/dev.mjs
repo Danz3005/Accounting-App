@@ -8,13 +8,16 @@
  *   3. installs npm packages when they are missing or out of date
  *   4. starts MariaDB and Mailpit in Docker and waits until they are healthy
  *   5. applies pending migrations (tables and triggers only, no sample data)
- *   6. starts the Next.js dev server and opens the browser
+ *   6. sets up Garage, the storage for uploaded files (scripts/setup-storage.mjs);
+ *      a problem here only warns, because everything but uploads works without it
+ *   7. starts the Next.js dev server and opens the browser
  *
  * Every step is skipped when it is already done, so it is also the command
  * to run every day. It never deletes data; `npm run db:reset` does that.
  *
  *   npm run dev                 start everything
  *   npm run dev -- --no-open    don't open the browser
+ *   npm run dev -- --no-storage skip the file storage step
  *   PORT=4000 npm run dev       use another port (default 3000)
  *
  * Plain Node with no imports from node_modules, because it has to work
@@ -26,6 +29,7 @@ import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "n
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setupStorage } from "./setup-storage.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
@@ -33,6 +37,7 @@ process.chdir(root);
 const MIN_NODE = [24, 7]; // crypto.argon2 (password hashing) is built in from Node 24.7
 const isWindows = process.platform === "win32";
 const openBrowser = !process.argv.includes("--no-open") && !process.env.CI;
+const withStorage = !process.argv.includes("--no-storage");
 
 const step = (text) => console.log(`\n\x1b[1m› ${text}\x1b[0m`);
 const note = (text) => console.log(`  ${text}`);
@@ -153,6 +158,19 @@ function migrate() {
   }
 }
 
+/** Garage for uploaded files (the Documents page). The app starts either way; only uploads need it. */
+async function storage() {
+  if (!withStorage) return;
+  step("Setting up file storage (Garage)");
+  try {
+    await setupStorage({ dev: true });
+  } catch (err) {
+    console.log(`  \x1b[33m⚠ ${err.message}\x1b[0m`);
+    for (const hint of err.hints ?? []) console.log(`    ${hint}`);
+    note("The app still starts; only file uploads (the Documents page) won't work. Fix the above, then run `npm run storage:setup`.");
+  }
+}
+
 /** The first free port from `start` upwards, so a second checkout can run beside the first. */
 async function freePort(start) {
   for (let port = start; port < start + 20; port++) {
@@ -204,6 +222,9 @@ async function startApp() {
 
   step("Starting the app");
   if (port !== wanted) note(`Port ${wanted} is busy, using ${port}.`);
+  if (withStorage && port !== 3000 && port !== 3001) {
+    note(`File uploads only work from ports 3000 and 3001 (see ORIGINS in scripts/garage-cors.ts).`);
+  }
   const next = path.join("node_modules", "next", "dist", "bin", "next");
   const server = spawn(process.execPath, [next, "dev", "-p", String(port)], { stdio: "inherit" });
 
@@ -240,4 +261,5 @@ ensureEnvFile();
 ensurePackages();
 startServices();
 migrate();
+await storage();
 await startApp();

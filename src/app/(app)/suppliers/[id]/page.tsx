@@ -85,9 +85,9 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
         <div className="flex min-w-0 flex-col gap-6">
           {owed && (
             <Card>
-              <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
                 Owed by age
-                <Link href="/reports/aged-payables" className="text-xs font-normal text-slate-500 hover:underline">
+                <Link href="/reports/aged-payables" className="text-xs font-normal text-neutral-500 hover:underline">
                   Aged payables →
                 </Link>
               </h2>
@@ -102,7 +102,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
                 ))}
               </dl>
               {!money(owed.credit).isZero() && (
-                <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+                <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
                   Less {formatMoney(owed.credit)} of unused credit: {formatMoney(owed.total)} owed in all.
                 </p>
               )}
@@ -110,7 +110,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
           )}
           {credits.length > 0 && (
             <Card>
-              <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+              <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
                 Credit with this supplier
                 {openBalance.gt(0) && canWrite && (
                   <Link href={`/suppliers/${s.id}/apply-credit`} className={btn.secondary}>
@@ -161,7 +161,7 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
             </Card>
           )}
           <Card>
-            <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Bills</h2>
+            <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Bills</h2>
             {bills.length === 0 ? (
               <EmptyState title="No bills from this supplier yet" />
             ) : (
@@ -243,16 +243,16 @@ export default async function SupplierPage({ params }: PageProps<"/suppliers/[id
             </Card>
           )}
           <Card>
-            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Credit notes and refunds
               {canWrite && (
-                <Link href={`/supplier-credits/new?supplier=${s.id}`} className="text-xs font-normal text-slate-500 hover:underline">
+                <Link href={`/supplier-credits/new?supplier=${s.id}`} className="text-xs font-normal text-neutral-500 hover:underline">
                   New credit note →
                 </Link>
               )}
             </h2>
             {creditNotes.length === 0 && refunds.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-slate-500">None yet.</p>
+              <p className="px-4 py-3 text-sm text-neutral-500">None yet.</p>
             ) : (
               <TableScroll>
                 <table className="w-full">

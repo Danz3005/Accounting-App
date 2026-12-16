@@ -1,13 +1,17 @@
+import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { auditLog } from "@/db/schema";
 import {
   closePeriod,
   countEntries,
   createAccount,
   createEntry,
+  createFiscalYear,
   deleteDraft,
   generalLedger,
   LedgerError,
   listEntries,
+  listPeriods,
   postEntry,
   reopenPeriod,
   reverseEntry,
@@ -392,6 +396,55 @@ describe("fiscal periods", () => {
 
     await reopenPeriod(db, companyId, period!.id);
     expect((await postEntry(db, companyId, draft.id)).status).toBe("posted");
+  });
+
+  it("adds a year once, as twelve open months, and audits closing and reopening", async () => {
+    const { companyId } = await freshCompany();
+    const added = await createFiscalYear(db, companyId, 2027);
+    expect(added.map((p) => p.name)).toEqual([
+      "Jan 2027", "Feb 2027", "Mar 2027", "Apr 2027", "May 2027", "Jun 2027",
+      "Jul 2027", "Aug 2027", "Sep 2027", "Oct 2027", "Nov 2027", "Dec 2027",
+    ]);
+    expect(added.every((p) => p.status === "open")).toBe(true);
+    expect(added[1].endDate).toBe("2027-02-28");
+
+    const dup = await expectLedgerError(createFiscalYear(db, companyId, 2026), "CONFLICT");
+    expect(dup.message).toBe("Fiscal year 2026 already exists.");
+    expect((await listPeriods(db, companyId)).length).toBe(24);
+
+    const period = added[0];
+    const closed = await closePeriod(db, companyId, period.id);
+    expect(closed.status).toBe("closed");
+    // Closing twice is a no-op, not a second audit row.
+    await closePeriod(db, companyId, period.id);
+    await reopenPeriod(db, companyId, period.id);
+    const audit = await db
+      .select({ action: auditLog.action })
+      .from(auditLog)
+      .where(and(eq(auditLog.companyId, companyId), eq(auditLog.entityType, "fiscal_period"), eq(auditLog.entityId, period.id)))
+      .orderBy(asc(auditLog.id));
+    expect(audit.map((a) => a.action)).toEqual(["create", "close", "reopen"]);
+  });
+
+  it("adds a year before the books start only when confirmed", async () => {
+    const { companyId } = await freshCompany(); // books start in 2026
+    const err = await expectLedgerError(createFiscalYear(db, companyId, 2016), "VALIDATION");
+    expect(err.message).toBe("2016 is before your books start (2026). Confirm to add it anyway.");
+    expect(await findPeriodForDate(db, companyId, "2016-06-15")).toBeUndefined();
+
+    const added = await createFiscalYear(db, companyId, 2025, { beforeBooks: true });
+    expect(added).toHaveLength(12);
+    // The books now start in 2025; a later year needs no confirmation.
+    await expectLedgerError(createFiscalYear(db, companyId, 2024), "VALIDATION");
+    expect(await createFiscalYear(db, companyId, 2027)).toHaveLength(12);
+  });
+
+  it("will not close another company's period", async () => {
+    const { companyId } = await freshCompany();
+    const other = await freshCompany();
+    const theirs = await findPeriodForDate(db, other.companyId, "2026-01-15");
+    await expectLedgerError(closePeriod(db, companyId, theirs!.id), "NOT_FOUND");
+    expect((await findPeriodForDate(db, other.companyId, "2026-01-15"))!.status).toBe("open");
   });
 
   it("blocks posting to a date with no fiscal period", async () => {

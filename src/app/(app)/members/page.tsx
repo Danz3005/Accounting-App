@@ -26,7 +26,7 @@ export default async function MembersPage() {
       {canManage && (
         <Card className="mb-6 p-4">
           <h2 className="text-sm font-semibold">Add a member</h2>
-          <p className="mt-1 text-sm text-slate-500">They need to register an account first, then add them by email.</p>
+          <p className="mt-1 text-sm text-neutral-500">They need to register an account first, then add them by email.</p>
           <AddMemberForm />
         </Card>
       )}

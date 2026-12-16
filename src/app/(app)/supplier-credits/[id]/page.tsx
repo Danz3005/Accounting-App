@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { ledgerContext } from "@/lib/context";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
@@ -89,14 +89,14 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         </div>
       )}
       {sc.journalEntry && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Posted to the ledger as{" "}
           <Link href={`/journal/${sc.journalEntry.id}`} className="font-medium underline">
             entry #{sc.journalEntry.entryNumber}
           </Link>
           {sc.postedAt && (
             <>
-              {" "}on {sc.postedAt.toLocaleString("en-US")}
+              {" "}on {formatDateTime(sc.postedAt)}
               {sc.postedByName && ` by ${sc.postedByName}`}
             </>
           )}
@@ -107,7 +107,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
               <Link href={`/journal/${sc.voidEntry.id}`} className="font-medium underline">
                 entry #{sc.voidEntry.entryNumber}
               </Link>
-              {sc.voidedAt && ` on ${sc.voidedAt.toLocaleString("en-US")}`}
+              {sc.voidedAt && ` on ${formatDateTime(sc.voidedAt)}`}
               {sc.voidedByName && ` by ${sc.voidedByName}`}.
             </>
           )}
@@ -128,14 +128,14 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
             <Link href={`/suppliers/${sc.supplier.id}`} className="mt-1 block font-medium text-slate-900 hover:underline">
               {sc.supplier.name}
             </Link>
-            {sc.supplier.email && <div className="text-sm text-slate-700">{sc.supplier.email}</div>}
+            {sc.supplier.email && <div className="text-sm text-neutral-700">{sc.supplier.email}</div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start text-sm sm:justify-self-end">
-            <dt className="text-slate-500">Credit note date</dt>
+            <dt className="text-neutral-500">Credit note date</dt>
             <dd className="text-right font-medium">{formatDate(sc.creditDate)}</dd>
             {sc.bill && (
               <>
-                <dt className="text-slate-500">Credits bill</dt>
+                <dt className="text-neutral-500">Credits bill</dt>
                 <dd className="text-right font-medium">
                   <Link href={`/bills/${sc.bill.id}`} className="underline">
                     {sc.bill.label}
@@ -145,13 +145,13 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
             )}
             {sc.supplierReference && (
               <>
-                <dt className="text-slate-500">Their credit note</dt>
+                <dt className="text-neutral-500">Their credit note</dt>
                 <dd className="text-right font-medium">{sc.supplierReference}</dd>
               </>
             )}
             {returning && sc.location && (
               <>
-                <dt className="text-slate-500">Returned from</dt>
+                <dt className="text-neutral-500">Returned from</dt>
                 <dd className="text-right font-medium">{sc.location.name}</dd>
               </>
             )}
@@ -215,21 +215,21 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         <div className="mt-4 flex justify-end">
           <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Subtotal</dt>
+              <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(sc.subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tax (given back)</dt>
+              <dt className="text-neutral-500">Tax (given back)</dt>
               <dd className="tabular-nums">{formatMoney(sc.taxTotal)}</dd>
             </div>
-            <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t-2 border-neutral-200 pt-2 text-base font-semibold">
               <dt>Total credit</dt>
               <dd className="tabular-nums">
                 {sc.currency ?? company.baseCurrency} {formatMoney(sc.total)}
               </dd>
             </div>
             {sc.currency && (
-              <div className="flex justify-between text-xs text-slate-500">
+              <div className="flex justify-between text-xs text-neutral-500">
                 {sc.status === "draft" ? (
                   <>
                     <dt>Exchange rate</dt>
@@ -251,9 +251,9 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         </div>
 
         {sc.returned && (
-          <p className="mt-6 border-t border-slate-200 pt-4 text-sm text-slate-600">
+          <p className="mt-6 border-t border-neutral-200 pt-4 text-sm text-neutral-600">
             The returned goods left stock at their average cost:{" "}
-            <span className="font-medium text-slate-900">
+            <span className="font-medium text-neutral-900">
               {company.baseCurrency} {formatMoney(sc.returned.value)}
             </span>{" "}
             came out of Inventory.
@@ -277,7 +277,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
 
       {sc.status !== "draft" && (
         <Card className="mt-6 overflow-x-auto">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
           <table className="w-full">
             <thead className="border-b border-slate-200">
               <tr>
@@ -286,7 +286,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                 <th className={thRight}>Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {sc.allocations.map((a, i) => (
                 <tr key={`a${i}`} className={rowClickable}>
                   <td className={td}>
@@ -316,20 +316,20 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                   <td className={tdRight}>
-                    <Amount currency={sc.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={sc.currency} value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}
               {sc.allocations.length === 0 && sc.refunds.length === 0 && (
                 <tr>
-                  <td colSpan={3} className={`${td} text-slate-500`}>
+                  <td colSpan={3} className={`${td} text-neutral-500`}>
                     {posted ? "Not used yet." : "Nothing: the credit note is void."}
                   </td>
                 </tr>
               )}
             </tbody>
             {posted && (
-              <tfoot className="border-t border-slate-200">
+              <tfoot className="border-t border-neutral-200">
                 <tr>
                   <td colSpan={2} className={`${tdRight} font-semibold`}>
                     Unused credit
@@ -348,12 +348,12 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               {inCurrency(sc.refunded, sc.currency)} of this credit was refunded. To cancel the credit note, void its refunds first.
             </p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-neutral-500">
                 Posted credit notes cannot be edited or deleted. Voiding posts a reversing entry and the bills it settled
                 are owed again.
                 {sc.returned && " The returned goods come back into stock, which works only while none of them has moved since."}

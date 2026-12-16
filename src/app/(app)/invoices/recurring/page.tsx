@@ -151,7 +151,7 @@ export default async function RecurringInvoicesPage({
           <EmptyState title="No recurring invoices yet">
             {canWrite ? (
               <>
-                <Link href="/invoices/recurring/new" className="font-medium text-slate-900 underline">
+                <Link href="/invoices/recurring/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                   Create a schedule
                 </Link>{" "}
                 for retainers, rent, subscriptions and other invoices that repeat.

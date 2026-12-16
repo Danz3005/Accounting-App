@@ -12,7 +12,7 @@ import {
 } from "@/lib/invoicing";
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
@@ -150,14 +150,14 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           </div>
         )}
         {inv.journalEntry && (
-          <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
             Posted to the ledger as{" "}
             <Link href={`/journal/${inv.journalEntry.id}`} className="font-medium underline">
               entry #{inv.journalEntry.entryNumber}
             </Link>
             {inv.issuedAt && (
               <>
-                {" "}on {inv.issuedAt.toLocaleString("en-US")}
+                {" "}on {formatDateTime(inv.issuedAt)}
                 {inv.issuedBy && ` by ${inv.issuedBy}`}
               </>
             )}
@@ -168,26 +168,26 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                 <Link href={`/journal/${inv.voidEntry.id}`} className="font-medium underline">
                   entry #{inv.voidEntry.entryNumber}
                 </Link>
-                {inv.voidedAt && ` on ${inv.voidedAt.toLocaleString("en-US")}`}.
+                {inv.voidedAt && ` on ${formatDateTime(inv.voidedAt)}`}.
               </>
             )}
           </div>
         )}
         {(inv.location || inv.costOfGoods) && (
-          <div className="mb-4 flex flex-wrap gap-x-8 gap-y-1 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          <div className="mb-4 flex flex-wrap gap-x-8 gap-y-1 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
             {inv.location && (
               <span>
-                <span className="text-slate-500">Ships from</span> {inv.location.name}
+                <span className="text-neutral-500">Ships from</span> {inv.location.name}
               </span>
             )}
             {inv.costOfGoods && (
               <>
                 <span>
-                  <span className="text-slate-500">Cost of goods sold</span>{" "}
+                  <span className="text-neutral-500">Cost of goods sold</span>{" "}
                   <span className="tabular-nums">{formatMoney(inv.costOfGoods)}</span>
                 </span>
                 <span>
-                  <span className="text-slate-500">Gross margin</span>{" "}
+                  <span className="text-neutral-500">Gross margin</span>{" "}
                   <span className="tabular-nums">
                     {formatMoney(subtotalBase.minus(inv.costOfGoods))}
                     {subtotalBase.gt(0) &&
@@ -212,13 +212,13 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         )}
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
-            <div className="text-xl font-semibold text-slate-900">{company.name}</div>
+            <div className="text-xl font-semibold text-neutral-900">{company.name}</div>
           </div>
           <div className="text-right">
-            <div className="text-2xl font-semibold tracking-tight text-slate-900">
+            <div className="text-2xl font-semibold tracking-tight text-neutral-900">
               {inv.status === "draft" ? "DRAFT INVOICE" : "INVOICE"}
             </div>
-            {inv.invoiceNumber && <div className="mt-1 text-sm font-medium text-slate-700">{inv.label}</div>}
+            {inv.invoiceNumber && <div className="mt-1 text-sm font-medium text-neutral-700">{inv.label}</div>}
           </div>
         </div>
 
@@ -227,24 +227,24 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <div className="text-[13px] font-medium text-slate-600">Bill to</div>
             <div className="mt-1 font-medium text-slate-900">{inv.customer.name}</div>
             {inv.customer.address && (
-              <div className="whitespace-pre-line text-sm text-slate-700">{inv.customer.address}</div>
+              <div className="whitespace-pre-line text-sm text-neutral-700">{inv.customer.address}</div>
             )}
-            {inv.customer.email && <div className="text-sm text-slate-700">{inv.customer.email}</div>}
-            {inv.customer.phone && <div className="text-sm text-slate-700">{inv.customer.phone}</div>}
-            {inv.customer.taxId && <div className="text-sm text-slate-500">Tax ID: {inv.customer.taxId}</div>}
+            {inv.customer.email && <div className="text-sm text-neutral-700">{inv.customer.email}</div>}
+            {inv.customer.phone && <div className="text-sm text-neutral-700">{inv.customer.phone}</div>}
+            {inv.customer.taxId && <div className="text-sm text-neutral-500">Tax ID: {inv.customer.taxId}</div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start text-sm sm:justify-self-end">
-            <dt className="text-slate-500">Issue date</dt>
+            <dt className="text-neutral-500">Issue date</dt>
             <dd className="text-right font-medium">{formatDate(inv.issueDate)}</dd>
-            <dt className="text-slate-500">Due date</dt>
+            <dt className="text-neutral-500">Due date</dt>
             <dd className={`text-right font-medium ${overdue ? "text-red-700" : ""}`}>{formatDate(inv.dueDate)}</dd>
             {inv.reference && (
               <>
-                <dt className="text-slate-500">Reference</dt>
+                <dt className="text-neutral-500">Reference</dt>
                 <dd className="text-right font-medium">{inv.reference}</dd>
               </>
             )}
-            <dt className="text-slate-500">Currency</dt>
+            <dt className="text-neutral-500">Currency</dt>
             <dd className="text-right font-medium">{code}</dd>
           </dl>
         </div>
@@ -288,21 +288,21 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         <div className="mt-4 flex justify-end">
           <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Subtotal</dt>
+              <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(inv.subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tax</dt>
+              <dt className="text-neutral-500">Tax</dt>
               <dd className="tabular-nums">{formatMoney(inv.taxTotal)}</dd>
             </div>
-            <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t-2 border-neutral-200 pt-2 text-base font-semibold">
               <dt>{hasPaid ? "Total" : "Total due"}</dt>
               <dd className="tabular-nums">
                 {code} {formatMoney(inv.total)}
               </dd>
             </div>
             {inv.currency && (
-              <div className="flex justify-between text-xs text-slate-500 print:hidden">
+              <div className="flex justify-between text-xs text-neutral-500 print:hidden">
                 {inv.status === "draft" ? (
                   <>
                     <dt>Exchange rate</dt>
@@ -323,10 +323,10 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             {hasPaid && (
               <>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">{credits.length ? "Paid and credited" : "Paid"}</dt>
+                  <dt className="text-neutral-500">{credits.length ? "Paid and credited" : "Paid"}</dt>
                   <dd className="tabular-nums">−{formatMoney(inv.amountPaid)}</dd>
                 </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+                <div className="flex justify-between border-t border-neutral-200 pt-2 text-base font-semibold">
                   <dt>Balance due</dt>
                   <dd className="tabular-nums">
                     {code} {formatMoney(inv.balanceDue)}
@@ -395,8 +395,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
 
       {creditNotes.length > 0 && (
         <Card className="mt-6 print:hidden">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Credit notes for this invoice</h2>
-          <ul className="divide-y divide-slate-100">
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Credit notes for this invoice</h2>
+          <ul className="divide-y divide-neutral-100">
             {creditNotes.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <span className="flex items-center gap-2">
@@ -404,9 +404,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     {c.status === "draft" ? "Draft credit note" : c.label}
                   </Link>
                   <CreditNoteStatusBadge status={c.status} unused={c.unused} />
-                  <span className="text-slate-500">{formatDate(c.issueDate)}</span>
+                  <span className="text-neutral-500">{formatDate(c.issueDate)}</span>
                 </span>
-                <Amount value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
+                <Amount value={c.total} className={c.status === "void" ? "text-neutral-400 line-through" : ""} />
               </li>
             ))}
           </ul>
@@ -427,18 +427,18 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         <Card className="mt-6 p-4 print:hidden">
           <h2 className="text-sm font-semibold">Cancel this invoice</h2>
           {issuedCredits.length > 0 ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               This invoice has credit notes ({issuedCredits.map((c) => c.label).join(", ")}). To cancel the rest of it,
               issue another credit note; to cancel it entirely, void the credit notes first.
             </p>
           ) : hasPaid ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               {inCurrency(inv.amountPaid, inv.currency)} has been paid on this invoice. To cancel it, void its payments first, or
               issue a credit note for what is still owed.
             </p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-neutral-500">
                 Issued invoices cannot be edited or deleted. Voiding posts a reversing entry and keeps the invoice on
                 file, marked void, with its number.
               </p>

@@ -25,7 +25,7 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
         title={`${KIND[a.kind]} ${a.label}`}
         subtitle={`${a.locationName} · ${formatDate(a.adjustmentDate)}`}
       />
-      <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+      <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
         {a.journalEntry ? (
           <>
             Posted as{" "}
@@ -59,19 +59,19 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
               <th className={thRight}>Value</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {a.lines.map((l) => (
               <tr key={l.id} className={rowClickable}>
                 <td className={td}>
                   <Link href={`/items/${l.itemId}`} className={`hover:underline ${rowLink}`}>
                     {l.itemName}
                   </Link>
-                  {l.sku && <span className="ml-2 text-xs text-slate-500">{l.sku}</span>}
+                  {l.sku && <span className="ml-2 text-xs text-neutral-500">{l.sku}</span>}
                 </td>
                 {isCount && <td className={`${tdRight} tabular-nums`}>{l.expectedQuantity ? formatQty(l.expectedQuantity) : ""}</td>}
                 {isCount && <td className={`${tdRight} tabular-nums`}>{l.countedQuantity ? formatQty(l.countedQuantity) : ""}</td>}
                 <td className={`${tdRight} tabular-nums ${money(l.quantity).lt(0) ? "text-red-700" : "text-emerald-700"}`}>
-                  {signed(l.quantity)} <span className="text-xs text-slate-500">{l.unit}</span>
+                  {signed(l.quantity)} <span className="text-xs text-neutral-500">{l.unit}</span>
                 </td>
                 <td className={tdRight}>
                   <Amount value={l.value} />
@@ -79,7 +79,7 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-slate-200">
+          <tfoot className="border-t border-neutral-200">
             <tr>
               <td colSpan={isCount ? 4 : 2} className={`${tdRight} font-semibold`}>
                 Value change

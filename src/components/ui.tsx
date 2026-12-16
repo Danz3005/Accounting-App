@@ -89,7 +89,7 @@ export function SettingsGear({ href, label }: { href: string; label: string }) {
 export function ViewOnly({ when, children }: { when: boolean; children: ReactNode }) {
   if (!when) return <>{children}</>;
   return (
-    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_textarea]:bg-slate-50">
+    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-neutral-50 [&_select]:bg-neutral-50 [&_textarea]:bg-neutral-50">
       {children}
     </fieldset>
   );
@@ -321,10 +321,10 @@ export function BalancedPill({ balanced, yes = "Balanced", no = "Not balanced" }
 }
 
 /** Downloads the current view as CSV. href is an /export/... URL carrying the page's filters. */
-export function ExportLink({ href }: { href: string }) {
+export function ExportLink({ href, label = "Export CSV", title }: { href: string; label?: string; title?: string }) {
   return (
-    <a href={href} className={btn.secondary} download>
-      Export CSV
+    <a href={href} className={btn.secondary} title={title} download>
+      {label}
     </a>
   );
 }

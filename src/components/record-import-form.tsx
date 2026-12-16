@@ -431,7 +431,7 @@ export function RecordImportForm({
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-2xl text-sm text-slate-500">
+            <p className="max-w-2xl text-sm text-neutral-500">
               <WhatItDoes kind={kind} />
             </p>
             <div className="flex flex-wrap gap-2">

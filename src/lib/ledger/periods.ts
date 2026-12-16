@@ -16,13 +16,47 @@ export async function listPeriods(db: Executor, companyId: number): Promise<Fisc
     .orderBy(asc(fiscalPeriods.startDate));
 }
 
-/** Creates twelve monthly periods for a calendar year. */
-export async function createFiscalYear(db: Executor, companyId: number, year: number): Promise<FiscalPeriod[]> {
+/**
+ * Creates twelve monthly periods for a calendar year. A year before the books'
+ * first year (bringing over old books, catching up) needs `beforeBooks`: the
+ * page asks first, so a mistyped year doesn't open twelve months by accident.
+ */
+export async function createFiscalYear(
+  db: Executor,
+  companyId: number,
+  year: number,
+  opts: { beforeBooks?: boolean } = {},
+): Promise<FiscalPeriod[]> {
   if (!Number.isInteger(year) || year < 1900 || year > 9999) {
     throw new LedgerError("VALIDATION", "Enter a valid year.");
   }
   await runTx(db, async (tx) => {
     await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId)).for("update");
+    const [existing] = await tx
+      .select({ id: fiscalPeriods.id })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.companyId, companyId),
+          lte(fiscalPeriods.startDate, `${year}-12-31`),
+          gte(fiscalPeriods.endDate, `${year}-01-01`),
+        ),
+      )
+      .limit(1);
+    if (existing) throw new LedgerError("CONFLICT", `Fiscal year ${year} already exists.`);
+    const [first] = await tx
+      .select({ startDate: fiscalPeriods.startDate })
+      .from(fiscalPeriods)
+      .where(eq(fiscalPeriods.companyId, companyId))
+      .orderBy(asc(fiscalPeriods.startDate))
+      .limit(1);
+    const firstYear = first ? Number(first.startDate.slice(0, 4)) : null;
+    if (firstYear !== null && year < firstYear && !opts.beforeBooks) {
+      throw new LedgerError(
+        "VALIDATION",
+        `${year} is before your books start (${firstYear}). Confirm to add it anyway.`,
+      );
+    }
     for (let m = 1; m <= 12; m++) {
       const startDate = `${year}-${String(m).padStart(2, "0")}-01`;
       const [{ id }] = await tx

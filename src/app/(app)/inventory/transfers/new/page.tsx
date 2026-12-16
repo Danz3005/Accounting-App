@@ -20,7 +20,7 @@ export default async function NewTransferPage() {
       {locations.length < 2 ? (
         <Card>
           <EmptyState title="You need at least two locations">
-            <Link href="/inventory/locations" className="font-medium text-slate-900 underline">
+            <Link href="/inventory/locations" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Add a location
             </Link>
           </EmptyState>

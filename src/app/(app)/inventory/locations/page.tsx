@@ -29,7 +29,7 @@ export default async function LocationsPage() {
           </ViewOnly>
         ))}
       </Card>
-      <p className="mt-3 text-sm text-slate-500">
+      <p className="mt-3 text-sm text-neutral-500">
         A location can be deactivated once it holds no stock. Codes can&apos;t change once created.
       </p>
     </>

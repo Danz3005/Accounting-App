@@ -1121,3 +1121,48 @@ export async function findInvoiceForEntry(db: Executor, companyId: number, entry
     );
   return row ? { ...row, label: formatInvoiceNumber(row.invoiceNumber) } : null;
 }
+
+/**
+ * The lines of the given invoices with what the CSV import reads (codes and
+ * SKUs, not ids), for the lines export. Void and opening invoices are left
+ * out: one would come back as a live draft, the other belongs in the opening
+ * import. Keyed by invoice, lines in order.
+ */
+export async function invoiceLinesForExport(db: Executor, companyId: number, invoiceIds: number[]) {
+  const out = new Map<number, Array<{ notes: string | null; item: string | null; description: string; quantity: string; unitPrice: string; taxCode: string | null; taxRate: string; revenueAccount: string }>>();
+  for (let i = 0; i < invoiceIds.length; i += 1000) {
+    const rows = await db
+      .select({
+        invoiceId: invoiceLines.invoiceId,
+        notes: invoices.notes,
+        itemSku: items.sku,
+        itemName: items.name,
+        description: invoiceLines.description,
+        quantity: invoiceLines.quantity,
+        unitPrice: invoiceLines.unitPrice,
+        taxCode: taxCodes.code,
+        taxRate: invoiceLines.taxRate,
+        revenueAccount: accounts.code,
+      })
+      .from(invoiceLines)
+      .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+      .innerJoin(accounts, eq(accounts.id, invoiceLines.revenueAccountId))
+      .leftJoin(taxCodes, eq(taxCodes.id, invoiceLines.taxCodeId))
+      .leftJoin(items, eq(items.id, invoiceLines.itemId))
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          inArray(invoices.id, invoiceIds.slice(i, i + 1000)),
+          sql`${invoices.status} <> 'void'`,
+          eq(invoices.isOpening, false),
+        ),
+      )
+      .orderBy(asc(invoiceLines.invoiceId), asc(invoiceLines.lineNo));
+    for (const r of rows) {
+      const list = out.get(r.invoiceId) ?? [];
+      list.push({ ...r, item: r.itemSku || r.itemName });
+      out.set(r.invoiceId, list);
+    }
+  }
+  return out;
+}

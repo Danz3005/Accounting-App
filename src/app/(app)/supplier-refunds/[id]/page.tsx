@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { getSupplierRefund } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
 import { voidSupplierRefundAction } from "@/app/actions/supplier-credits";
@@ -32,14 +32,14 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
         subtitle={`${r.supplierName} · ${r.currency ?? company.baseCurrency} ${formatMoney(r.amount)}`}
       />
 
-      <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+      <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
         {r.journalEntry && (
           <>
             Posted as{" "}
             <Link href={`/journal/${r.journalEntry.id}`} className="font-medium underline">
               entry #{r.journalEntry.entryNumber}
             </Link>
-            {` on ${r.createdAt.toLocaleString("en-US")}`}
+            {` on ${formatDateTime(r.createdAt)}`}
             {r.createdByName && ` by ${r.createdByName}`}.
           </>
         )}
@@ -49,7 +49,7 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
             <Link href={`/journal/${r.voidEntry.id}`} className="font-medium underline">
               entry #{r.voidEntry.entryNumber}
             </Link>
-            {r.voidedAt && ` on ${r.voidedAt.toLocaleString("en-US")}`}
+            {r.voidedAt && ` on ${formatDateTime(r.voidedAt)}`}
             {r.voidedByName && ` by ${r.voidedByName}`}.
           </>
         )}
@@ -99,7 +99,7 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
           </div>
         </dl>
         {r.currency && (
-          <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-4 border-t border-neutral-200 p-4 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-[13px] text-slate-600">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
@@ -114,18 +114,18 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
               <dt className="text-[13px] text-slate-600">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={money(r.baseAmount).minus(r.sourceBaseAmount).toFixed(4)} />{" "}
-                <span className="text-xs text-slate-500">against the rate the credit was booked at</span>
+                <span className="text-xs text-neutral-500">against the rate the credit was booked at</span>
               </dd>
             </div>
           </dl>
         )}
-        {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
+        {r.notes && <p className="whitespace-pre-line border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{r.notes}</p>}
       </Card>
 
       {r.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this refund</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-neutral-500">
             Refunds cannot be edited or deleted. Voiding posts a reversing entry and the credit is available again.
           </p>
           <VoidForm

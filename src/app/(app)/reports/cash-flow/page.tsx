@@ -183,7 +183,7 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
               </tbody>
             </table>
             {cf.reconciles && (
-              <p className="border-t border-slate-200 px-4 py-2.5 text-sm text-emerald-700">
+              <p className="border-t border-neutral-200 px-4 py-2.5 text-sm text-emerald-700">
                 The statement ties to the change in these balances.
               </p>
             )}

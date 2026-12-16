@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { emailDefaults, emailsForDocument, getCreditNote } from "@/lib/invoicing";
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteCreditNoteDraftAction, issueCreditNoteAction, voidCreditNoteAction } from "@/app/actions/credits";
@@ -97,14 +97,14 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         </div>
       )}
       {cn.journalEntry && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Posted to the ledger as{" "}
           <Link href={`/journal/${cn.journalEntry.id}`} className="font-medium underline">
             entry #{cn.journalEntry.entryNumber}
           </Link>
           {cn.issuedAt && (
             <>
-              {" "}on {cn.issuedAt.toLocaleString("en-US")}
+              {" "}on {formatDateTime(cn.issuedAt)}
               {cn.issuedBy && ` by ${cn.issuedBy}`}
             </>
           )}
@@ -115,22 +115,22 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
               <Link href={`/journal/${cn.voidEntry.id}`} className="font-medium underline">
                 entry #{cn.voidEntry.entryNumber}
               </Link>
-              {cn.voidedAt && ` on ${cn.voidedAt.toLocaleString("en-US")}`}
+              {cn.voidedAt && ` on ${formatDateTime(cn.voidedAt)}`}
               {cn.voidedBy && ` by ${cn.voidedBy}`}.
             </>
           )}
         </div>
       )}
       {(cn.returnedValue || (cn.location && cn.lines.some((l) => l.returnToStock))) && (
-        <div className="mb-4 flex flex-wrap gap-x-8 gap-y-1 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 flex flex-wrap gap-x-8 gap-y-1 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           {cn.location && (
             <span>
-              <span className="text-slate-500">Returned to</span> {cn.location.name}
+              <span className="text-neutral-500">Returned to</span> {cn.location.name}
             </span>
           )}
           {cn.returnedValue && (
             <span>
-              <span className="text-slate-500">Stock returned at cost</span>{" "}
+              <span className="text-neutral-500">Stock returned at cost</span>{" "}
               <span className="tabular-nums">
                 {cn.currency ? `${company.baseCurrency} ` : ""}
                 {formatMoney(cn.returnedValue)}
@@ -149,12 +149,12 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           </div>
         )}
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="text-xl font-semibold text-slate-900">{company.name}</div>
+          <div className="text-xl font-semibold text-neutral-900">{company.name}</div>
           <div className="text-right">
-            <div className="text-2xl font-semibold tracking-tight text-slate-900">
+            <div className="text-2xl font-semibold tracking-tight text-neutral-900">
               {cn.status === "draft" ? "DRAFT CREDIT NOTE" : "CREDIT NOTE"}
             </div>
-            {cn.creditNoteNumber && <div className="mt-1 text-sm font-medium text-slate-700">{cn.label}</div>}
+            {cn.creditNoteNumber && <div className="mt-1 text-sm font-medium text-neutral-700">{cn.label}</div>}
           </div>
         </div>
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -165,15 +165,15 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 {cn.customer.name}
               </Link>
             </div>
-            {cn.customer.address && <div className="whitespace-pre-line text-sm text-slate-700">{cn.customer.address}</div>}
-            {cn.customer.email && <div className="text-sm text-slate-700">{cn.customer.email}</div>}
+            {cn.customer.address && <div className="whitespace-pre-line text-sm text-neutral-700">{cn.customer.address}</div>}
+            {cn.customer.email && <div className="text-sm text-neutral-700">{cn.customer.email}</div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start text-sm sm:justify-self-end">
-            <dt className="text-slate-500">Date</dt>
+            <dt className="text-neutral-500">Date</dt>
             <dd className="text-right font-medium">{formatDate(cn.issueDate)}</dd>
             {cn.invoice && (
               <>
-                <dt className="text-slate-500">Credits invoice</dt>
+                <dt className="text-neutral-500">Credits invoice</dt>
                 <dd className="text-right font-medium">
                   <Link href={`/invoices/${cn.invoice.id}`} className="underline">
                     {cn.invoice.label}
@@ -183,7 +183,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
             )}
             {cn.reference && (
               <>
-                <dt className="text-slate-500">Reference</dt>
+                <dt className="text-neutral-500">Reference</dt>
                 <dd className="text-right font-medium">{cn.reference}</dd>
               </>
             )}
@@ -229,21 +229,21 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         <div className="mt-4 flex justify-end">
           <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Subtotal</dt>
+              <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(cn.subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tax</dt>
+              <dt className="text-neutral-500">Tax</dt>
               <dd className="tabular-nums">{formatMoney(cn.taxTotal)}</dd>
             </div>
-            <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t-2 border-neutral-200 pt-2 text-base font-semibold">
               <dt>Total credit</dt>
               <dd className="tabular-nums">
                 {cn.currency ?? company.baseCurrency} {formatMoney(cn.total)}
               </dd>
             </div>
             {cn.currency && (
-              <div className="flex justify-between text-xs text-slate-500 print:hidden">
+              <div className="flex justify-between text-xs text-neutral-500 print:hidden">
                 {cn.status === "draft" ? (
                   <>
                     <dt>Exchange rate</dt>
@@ -282,7 +282,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
 
       {cn.status !== "draft" && (
         <Card className="mt-6 overflow-x-auto">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
           <table className="w-full">
             <thead className="border-b border-slate-200">
               <tr>
@@ -291,7 +291,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 <th className={thRight}>Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {cn.allocations.map((a, i) => (
                 <tr key={`a${i}`} className={rowClickable}>
                   <td className={td}>
@@ -321,20 +321,20 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                   <td className={tdRight}>
-                    <Amount currency={cn.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={cn.currency} value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}
               {cn.allocations.length === 0 && cn.refunds.length === 0 && (
                 <tr>
-                  <td colSpan={3} className={`${td} text-slate-500`}>
+                  <td colSpan={3} className={`${td} text-neutral-500`}>
                     {issued ? "Not used yet." : "Nothing: the credit note is void."}
                   </td>
                 </tr>
               )}
             </tbody>
             {issued && (
-              <tfoot className="border-t border-slate-200">
+              <tfoot className="border-t border-neutral-200">
                 <tr>
                   <td colSpan={2} className={`${tdRight} font-semibold`}>
                     Unused credit
@@ -361,12 +361,12 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this credit note</h2>
           {postedRefunds.length > 0 ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               {inCurrency(cn.refunded, cn.currency)} of this credit was refunded. To cancel the credit note, void its refunds first.
             </p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-neutral-500">
                 Voiding posts a reversing entry and the invoices it settled are owed again.
                 {cn.returnedValue && " Returned goods go back out of stock, which needs them untouched since the return."}
               </p>

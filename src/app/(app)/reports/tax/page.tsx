@@ -50,10 +50,10 @@ function SectionRows({ title, section, empty }: { title: string; section: TaxRep
       {section.rows.map((r) => (
         <tr key={`${r.taxCodeId ?? "none"}-${r.rate}`}>
           <td className={`${td} pl-8`}>
-            {r.code && <span className="mr-2 font-medium text-slate-900">{r.code}</span>}
-            <span className={r.code ? "" : "text-slate-500"}>{r.name}</span>
+            {r.code && <span className="mr-2 font-medium text-neutral-900">{r.code}</span>}
+            <span className={r.code ? "" : "text-neutral-500"}>{r.name}</span>
           </td>
-          <td className={`${tdRight} tabular-nums text-slate-600`}>{formatTaxRate(r.rate)}</td>
+          <td className={`${tdRight} tabular-nums text-neutral-600`}>{formatTaxRate(r.rate)}</td>
           <td className={tdRight}>
             <Amount value={r.net} />
           </td>

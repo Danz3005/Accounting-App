@@ -147,7 +147,7 @@ export function AdjustmentForm({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           {opening
             ? "Enter the quantity and cost of each item you already hold."
             : "Use a negative quantity to remove stock (it leaves at average cost) and a positive one to add it. Leave the unit cost blank to use the current average."}{" "}

@@ -132,7 +132,7 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           {entered} counted, {changes} {changes === 1 ? "difference" : "differences"}. Items left blank are not changed.
           Differences are posted at average cost against the inventory adjustments account.
         </p>

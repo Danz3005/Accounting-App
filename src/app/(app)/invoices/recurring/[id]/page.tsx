@@ -177,15 +177,15 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
         </Card>
 
         <Card className="self-start">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Coming up</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Coming up</h2>
           {s.upcoming.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-slate-500">
+            <p className="px-4 py-3 text-sm text-neutral-500">
               {s.status === "finished" ? "Finished: the end date has passed." : "Nothing while paused."}
             </p>
           ) : (
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-neutral-100 text-sm">
               {s.upcoming.map((d) => (
-                <li key={d} className="flex items-center gap-2 px-4 py-2 text-slate-700">
+                <li key={d} className="flex items-center gap-2 px-4 py-2 text-neutral-700">
                   {formatDate(d)}
                   {d <= today && <Badge tone="pending">Due</Badge>}
                 </li>
@@ -196,7 +196,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
       </div>
 
       <Card className="mt-6 overflow-x-auto">
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Invoices created</h2>
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Invoices created</h2>
         {s.invoices.length === 0 ? (
           <EmptyState title="No invoices created yet" />
         ) : (
@@ -210,7 +210,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                 <th className={thRight}>Balance</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {s.invoices.map((i) => (
                 <tr key={i.id} className={rowClickable}>
                   <td className={td}>
@@ -223,7 +223,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
                     <InvoiceStatusBadge status={i.status} total={i.total} balance={i.status === "issued" ? i.balance : undefined} />
                   </td>
                   <td className={tdRight}>
-                    <Amount currency={s.customer.currency} value={i.total} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={s.customer.currency} value={i.total} className={i.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                   <td className={tdRight}>{i.status === "issued" && <Amount currency={s.customer.currency} value={i.balance} blankZero />}</td>
                 </tr>

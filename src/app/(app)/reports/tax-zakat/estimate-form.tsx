@@ -54,7 +54,7 @@ function Line({
       className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm ${strong ? "bg-slate-50 font-semibold text-slate-900" : "text-slate-700"}`}
     >
       <span>{name}</span>
-      <span className="text-right text-slate-900">{children}</span>
+      <span className="text-right text-neutral-900">{children}</span>
     </div>
   );
 }
@@ -112,7 +112,7 @@ export function TaxEstimateForm({
       )}
 
       <Card>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-neutral-100">
           <Line name={`${loss ? "Loss" : "Profit"} before zakat and tax, ${year}`}>
             <Amount value={profit} />
           </Line>
@@ -285,7 +285,7 @@ export function TaxEstimateForm({
             {pending ? "Saving…" : "Save"}
           </button>
           {state?.ok && !dirty && !pending && <span className="text-sm text-emerald-700">Saved.</span>}
-          {dirty && <span className="text-sm text-slate-500">Not saved yet.</span>}
+          {dirty && <span className="text-sm text-neutral-500">Not saved yet.</span>}
         </div>
       )}
     </form>

@@ -36,7 +36,7 @@ function Figures({ months, total, className = "" }: { months: string[]; total: s
           <Amount value={m} blankZero />
         </td>
       ))}
-      <td className={`${cell} ${className} border-l border-slate-200 font-medium`}>
+      <td className={`${cell} ${className} border-l border-neutral-200 font-medium`}>
         <Amount value={total} />
       </td>
     </>
@@ -84,7 +84,7 @@ function GroupRows({
     <>
       {heading && (
         <tr>
-          <td className={`${name} pl-8 font-medium text-slate-600`} colSpan={14}>
+          <td className={`${name} pl-8 font-medium text-neutral-600`} colSpan={14}>
             {heading}
           </td>
         </tr>
@@ -125,7 +125,7 @@ function ResultRow({
         <Figures
           months={result.months}
           total={result.total}
-          className={double ? "border-b-4 border-double border-slate-400" : ""}
+          className={double ? "border-b-4 border-double border-neutral-400" : ""}
         />
       </tr>
     </tbody>

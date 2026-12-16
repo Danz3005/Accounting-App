@@ -45,7 +45,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         {rows.length === 0 ? (
           <EmptyState title={q ? "No items match" : "No items yet"}>
             {!q && canWrite && (
-              <Link href="/items/new" className="font-medium text-slate-900 underline">
+              <Link href="/items/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Add a product or service
               </Link>
             )}

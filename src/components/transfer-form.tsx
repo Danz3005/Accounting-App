@@ -120,7 +120,7 @@ export function TransferForm({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           Transfers move quantity only: the stock keeps its value and average cost, and nothing is posted to the ledger.
         </p>
         <FormButtons>

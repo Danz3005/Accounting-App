@@ -41,7 +41,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         back={{ href: "/accounts", label: "Chart of accounts" }}
         title={
           <span className="flex items-center gap-3">
-            <span className="tabular-nums text-slate-400">{account.code}</span> {account.name}
+            <span className="tabular-nums text-neutral-400">{account.code}</span> {account.name}
             {!account.isPostable && <Badge>Header</Badge>}
             {!account.isActive && <Badge tone="neutral">Inactive</Badge>}
           </span>
@@ -98,9 +98,9 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
           </FilterForm>
 
           <Card>
-            <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               General ledger
-              <span className="ml-2 text-xs font-normal text-slate-500">
+              <span className="ml-2 text-xs font-normal text-neutral-500">
                 normal balance: {gl.account.normal}; posted entries only
                 {account.currency && `; kept in ${account.currency}, shown here at its value in the base currency`}
               </span>
