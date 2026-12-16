@@ -140,7 +140,7 @@ describe("profit and loss", () => {
 describe("balance sheet", () => {
   it("balances, with earlier years' profit as retained earnings", async () => {
     const ctx = await freshCompany();
-    await createFiscalYear(db, ctx.companyId, 2025);
+    await createFiscalYear(db, ctx.companyId, 2025, { beforeBooks: true }); // before the books' 2026
     await post(ctx, "2025-06-01", ctx.cash, ctx.capital, "5000");
     await post(ctx, "2025-07-01", ctx.cash, ctx.revenue, "1000");
     await post(ctx, "2025-08-01", ctx.rent, ctx.cash, "400");
