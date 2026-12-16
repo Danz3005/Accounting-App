@@ -40,7 +40,7 @@ export default async function SupplierRefundsPage({ searchParams }: PageProps<"/
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Refund</th>
                 <th className={th}>Date</th>
@@ -51,11 +51,11 @@ export default async function SupplierRefundsPage({ searchParams }: PageProps<"/
                 <th className={thRight}>Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {refunds.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
+                <tr key={r.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/supplier-refunds/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/supplier-refunds/${r.id}`} className="font-medium text-navy-800 hover:underline">
                       {r.label}
                     </Link>
                     {r.status === "void" && (
@@ -67,10 +67,10 @@ export default async function SupplierRefundsPage({ searchParams }: PageProps<"/
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                   <td className={td}>{r.supplierName}</td>
                   <td className={td}>{r.sourceLabel}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[r.method]}</td>
-                  <td className={`${td} text-slate-500`}>{r.reference}</td>
+                  <td className={`${td} text-neutral-500`}>{PAYMENT_METHOD_LABELS[r.method]}</td>
+                  <td className={`${td} text-neutral-500`}>{r.reference}</td>
                   <td className={tdRight}>
-                    <Amount currency={r.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={r.currency} value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}

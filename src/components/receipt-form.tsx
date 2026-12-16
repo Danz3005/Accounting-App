@@ -128,7 +128,7 @@ export function ReceiptForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
           <label className={label} htmlFor={`${formId}-supplier`}>Supplier</label>
           <select
@@ -145,7 +145,7 @@ export function ReceiptForm({
               </option>
             ))}
           </select>
-          <Link href="/suppliers/new?returnTo=receipt" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
+          <Link href="/suppliers/new?returnTo=receipt" className="mt-1 inline-block text-xs text-neutral-500 underline hover:text-neutral-900">
             + New supplier
           </Link>
         </div>
@@ -205,7 +205,7 @@ export function ReceiptForm({
               </option>
             ))}
           </select>
-          <p className={`mt-1 text-xs ${currency && !creditAccountId ? "text-red-700" : "text-slate-500"}`}>
+          <p className={`mt-1 text-xs ${currency && !creditAccountId ? "text-red-700" : "text-neutral-500"}`}>
             {!currency
               ? "Accounts Payable if you pay later, or a cash or bank account."
               : creditAccountId
@@ -248,13 +248,13 @@ export function ReceiptForm({
             className={input}
           />
         </div>
-        <dl className="self-start rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+        <dl className="self-start rounded-lg border border-neutral-200 bg-white p-4 text-sm">
           <div className="flex justify-between text-base font-semibold">
             <dt>Total cost{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(total)}</dd>
           </div>
           {currency && fx && rate.rate && total.gt(0) && (
-            <div className="mt-1 flex justify-between text-xs text-slate-500">
+            <div className="mt-1 flex justify-between text-xs text-neutral-500">
               <dt>
                 Stock value in {fx.base} at {formatRate(rate.rate)}
               </dt>
@@ -265,7 +265,7 @@ export function ReceiptForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           Drafts change nothing. Posting adds the stock and records Dr Inventory / Cr the account above.
         </p>
         <div className="flex gap-2">

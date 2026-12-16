@@ -45,17 +45,17 @@ export function EditAccountForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-500">Where this account&apos;s changes show on the cash flow statement.</p>
+            <p className="mt-1 text-xs text-neutral-500">Where this account&apos;s changes show on the cash flow statement.</p>
           </div>
         )}
         {isCash !== null && (
           <div className="sm:col-span-2">
             <input type="hidden" name="cashOffered" value="1" />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" name="isCash" defaultChecked={isCash} className="h-4 w-4 rounded border-slate-300" />
+            <label className="flex items-center gap-2 text-sm text-neutral-700">
+              <input type="checkbox" name="isCash" defaultChecked={isCash} className="h-4 w-4 rounded border-neutral-300" />
               Counts as cash
             </label>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-neutral-500">
               Cash and bank accounts. The cash flow statement explains the change in these accounts.
             </p>
           </div>
@@ -66,7 +66,7 @@ export function EditAccountForm({
           {pending ? "Saving…" : "Save"}
         </button>
         {state?.ok && <span className="text-sm text-emerald-700">Saved.</span>}
-        <span className="text-xs text-slate-500">Code and type are fixed so that history keeps its meaning.</span>
+        <span className="text-xs text-neutral-500">Code and type are fixed so that history keeps its meaning.</span>
       </div>
     </form>
   );

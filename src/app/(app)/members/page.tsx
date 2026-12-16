@@ -25,13 +25,13 @@ export default async function MembersPage() {
       {canManage && (
         <Card className="mb-6 p-4">
           <h2 className="text-sm font-semibold">Add a member</h2>
-          <p className="mt-1 text-sm text-slate-500">They need to register an account first, then add them by email.</p>
+          <p className="mt-1 text-sm text-neutral-500">They need to register an account first, then add them by email.</p>
           <AddMemberForm />
         </Card>
       )}
       <Card className="mb-6 overflow-x-auto">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Name</th>
               <th className={th}>Email</th>
@@ -40,15 +40,15 @@ export default async function MembersPage() {
               <th className={th}></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {members.map((m) => {
               // The last owner keeps the role and the membership: someone must be able to manage access.
               const lastOwner = m.role === "owner" && ownerCount === 1;
               return (
                 <tr key={m.userId}>
-                  <td className={`${td} font-medium text-slate-900`}>
+                  <td className={`${td} font-medium text-neutral-900`}>
                     {m.name}
-                    {m.userId === user.id && <span className="ml-2 text-xs font-normal text-slate-500">(you)</span>}
+                    {m.userId === user.id && <span className="ml-2 text-xs font-normal text-neutral-500">(you)</span>}
                   </td>
                   <td className={td}>{m.email}</td>
                   <td className={td}>
@@ -77,12 +77,12 @@ export default async function MembersPage() {
         </table>
       </Card>
       <Card className="overflow-x-auto">
-        <div className="border-b border-slate-100 px-4 py-3">
+        <div className="border-b border-neutral-100 px-4 py-3">
           <h2 className="text-sm font-semibold">What each role can do</h2>
-          <p className="mt-1 text-sm text-slate-500">Everyone can read the books, run reports and export them.</p>
+          <p className="mt-1 text-sm text-neutral-500">Everyone can read the books, run reports and export them.</p>
         </div>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}></th>
               {ROLE_ORDER.map((r) => (
@@ -92,7 +92,7 @@ export default async function MembersPage() {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {PERMISSIONS.map((p) => (
               <tr key={p}>
                 <td className={td}>{PERMISSION_LABELS[p]}</td>
@@ -101,7 +101,7 @@ export default async function MembersPage() {
                     {can(r, p) ? (
                       <span className="text-emerald-700" aria-label="Yes">✓</span>
                     ) : (
-                      <span className="text-slate-300" aria-label="No">–</span>
+                      <span className="text-neutral-300" aria-label="No">–</span>
                     )}
                   </td>
                 ))}

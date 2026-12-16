@@ -19,13 +19,13 @@ export default async function WelcomePage() {
   return (
     <div className="mx-auto max-w-lg py-10">
       <h1 className="text-2xl font-semibold tracking-tight">Welcome, {user.name}</h1>
-      <Card className="mt-6 p-5 text-sm text-slate-700">
+      <Card className="mt-6 p-5 text-sm text-neutral-700">
         <p>You don&apos;t have access to any company&apos;s books yet.</p>
         <p className="mt-2">
           Ask an owner to add you on their <span className="font-medium">Members</span> page, using your email{" "}
           <span className="font-medium">{user.email}</span>. Then reload this page.
         </p>
-        <p className="mt-4 text-slate-500">Or start separate books for your own company:</p>
+        <p className="mt-4 text-neutral-500">Or start separate books for your own company:</p>
         <Link href="/setup" className={`${btn.secondary} mt-2`}>
           Set up a new company
         </Link>

@@ -43,7 +43,7 @@ export default async function RecurringInvoicesPage() {
           <EmptyState title="No recurring invoices yet">
             {canWrite ? (
               <>
-                <Link href="/invoices/recurring/new" className="font-medium text-slate-900 underline">
+                <Link href="/invoices/recurring/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                   Create a schedule
                 </Link>{" "}
                 for retainers, rent, subscriptions and other invoices that repeat.
@@ -54,7 +54,7 @@ export default async function RecurringInvoicesPage() {
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Schedule</th>
                 <th className={th}>Customer</th>
@@ -65,13 +65,13 @@ export default async function RecurringInvoicesPage() {
                 <th className={thRight}>Each invoice</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {schedules.map((s) => {
                 const isDue = s.status === "active" && s.nextDate !== null && s.nextDate <= today;
                 return (
-                  <tr key={s.id} className="hover:bg-slate-50">
+                  <tr key={s.id} className="hover:bg-neutral-50">
                     <td className={td}>
-                      <Link href={`/invoices/recurring/${s.id}`} className="font-medium text-slate-900 hover:underline">
+                      <Link href={`/invoices/recurring/${s.id}`} className="font-medium text-navy-800 hover:underline">
                         {s.name}
                       </Link>
                     </td>

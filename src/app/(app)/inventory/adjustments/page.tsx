@@ -38,7 +38,7 @@ export default async function AdjustmentsPage() {
           <EmptyState title="No adjustments yet" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Number</th>
                 <th className={th}>Date</th>
@@ -48,11 +48,11 @@ export default async function AdjustmentsPage() {
                 <th className={thRight}>Value change</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
+                <tr key={r.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/inventory/adjustments/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/inventory/adjustments/${r.id}`} className="font-medium text-navy-800 hover:underline">
                       {r.label}
                     </Link>
                   </td>
@@ -60,8 +60,8 @@ export default async function AdjustmentsPage() {
                   <td className={td}>
                     <Badge tone={r.kind === "count" ? "blue" : r.kind === "opening" ? "green" : "slate"}>{KIND[r.kind]}</Badge>
                   </td>
-                  <td className={`${td} text-slate-500`}>{r.locationName}</td>
-                  <td className={`${td} text-slate-500`}>{r.reason}</td>
+                  <td className={`${td} text-neutral-500`}>{r.locationName}</td>
+                  <td className={`${td} text-neutral-500`}>{r.reason}</td>
                   <td className={tdRight}>
                     <Amount value={r.valueChange} />
                   </td>

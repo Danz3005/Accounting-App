@@ -29,7 +29,7 @@ export function RevaluationRows({
 }) {
   return (
     <table className="w-full">
-      <thead className="bg-slate-50">
+      <thead className="border-b border-neutral-200">
         <tr>
           <th className={th}>Balance</th>
           <th className={thRight}>In its currency</th>
@@ -39,14 +39,14 @@ export function RevaluationRows({
           <th className={thRight}>Gain / (loss)</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100">
+      <tbody className="divide-y divide-neutral-100">
         {rows.map((r, i) => {
           const gain = gainOf(r);
           return (
             <tr key={i}>
-              <td className={`${td} font-medium text-slate-900`}>
+              <td className={`${td} font-medium text-neutral-900`}>
                 {r.label}
-                {r.kind !== "bank" && <span className="ml-2 text-xs font-normal text-slate-500">undone the next day</span>}
+                {r.kind !== "bank" && <span className="ml-2 text-xs font-normal text-neutral-500">undone the next day</span>}
               </td>
               <td className={`${tdRight} tabular-nums`}>
                 {r.currency} <Amount value={r.foreignBalance} />
@@ -63,9 +63,9 @@ export function RevaluationRows({
           );
         })}
       </tbody>
-      <tfoot className="border-t border-slate-200 bg-slate-50">
+      <tfoot className="border-t border-neutral-200 bg-neutral-50">
         <tr>
-          <td className={`${td} font-semibold text-slate-900`} colSpan={5}>
+          <td className={`${td} font-semibold text-neutral-900`} colSpan={5}>
             Net unrealised gain / (loss)
           </td>
           <td className={`${tdRight} font-semibold`}>

@@ -62,11 +62,11 @@ export function TaxCodeForm({ editing }: { editing?: TaxCodeFormValues }) {
             // A read-only field is still submitted, so the rate stays as it is.
             readOnly={editing?.used}
             defaultValue={v.rate ?? editing?.rate ?? ""}
-            className={`${input} w-24 text-right tabular-nums ${editing?.used ? "bg-slate-50 text-slate-500" : ""}`}
+            className={`${input} w-24 text-right tabular-nums ${editing?.used ? "bg-neutral-50 text-neutral-500" : ""}`}
           />
         </div>
         {editing && (
-          <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
             <input
               type="checkbox"
               name="isActive"
@@ -85,12 +85,12 @@ export function TaxCodeForm({ editing }: { editing?: TaxCodeFormValues }) {
         )}
       </div>
       {editing?.used ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-neutral-500">
           This code is on posted documents, so its rate is fixed. For a new rate, add a new tax code and deactivate this one.
         </p>
       ) : (
         !editing && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-neutral-500">
             Add a code for every rate you charge or are charged, including 0% ones such as zero-rated or exempt sales, so the
             tax report shows them separately.
           </p>

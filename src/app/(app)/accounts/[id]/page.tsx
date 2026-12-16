@@ -40,7 +40,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         back={{ href: "/accounts", label: "Chart of accounts" }}
         title={
           <span className="flex items-center gap-3">
-            <span className="tabular-nums text-slate-400">{account.code}</span> {account.name}
+            <span className="tabular-nums text-neutral-400">{account.code}</span> {account.name}
             {!account.isPostable && <Badge>Header</Badge>}
             {!account.isActive && <Badge tone="red">Inactive</Badge>}
           </span>
@@ -95,15 +95,15 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
           </form>
 
           <Card>
-            <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               General ledger
-              <span className="ml-2 text-xs font-normal text-slate-500">
+              <span className="ml-2 text-xs font-normal text-neutral-500">
                 normal balance: {gl.account.normal}; posted entries only
                 {account.currency && `; kept in ${account.currency}, shown here at its value in the base currency`}
               </span>
             </div>
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Date</th>
                   <th className={th}>#</th>
@@ -113,10 +113,10 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                   <th className={thRight}>Balance</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {from && (
-                  <tr className="bg-slate-50/50">
-                    <td className={`${td} text-slate-500`} colSpan={5}>
+                  <tr className="bg-neutral-50/50">
+                    <td className={`${td} text-neutral-500`} colSpan={5}>
                       Opening balance at {formatDate(from)}
                     </td>
                     <td className={`${tdRight} font-medium`}>
@@ -132,23 +132,23 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                   </tr>
                 ) : (
                   gl.lines.map((l) => (
-                    <tr key={l.lineId} className="hover:bg-slate-50">
+                    <tr key={l.lineId} className="hover:bg-neutral-50">
                       <td className={`${td} whitespace-nowrap`}>{formatDate(l.entryDate)}</td>
                       <td className={`${td} tabular-nums`}>
-                        <Link href={`/journal/${l.entryId}`} className="text-slate-500 hover:underline">
+                        <Link href={`/journal/${l.entryId}`} className="text-neutral-500 hover:underline">
                           {l.entryNumber}
                         </Link>
                       </td>
                       <td className={td}>
                         {l.description}
-                        {l.memo && <span className="block text-xs text-slate-500">{l.memo}</span>}
+                        {l.memo && <span className="block text-xs text-neutral-500">{l.memo}</span>}
                       </td>
                       {(["debit", "credit"] as const).map((side) => (
                         <td key={side} className={tdRight}>
                           <Amount value={l[side]} blankZero />
                           {/* A foreign line also shows the amount in its own currency. */}
                           {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-neutral-500">
                               <Amount value={l.foreignAmount} currency={l.currency} />
                             </div>
                           )}
@@ -161,7 +161,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                   ))
                 )}
               </tbody>
-              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+              <tfoot className="border-t-2 border-neutral-200 bg-neutral-50 font-semibold">
                 <tr>
                   <td className={td} colSpan={3}>
                     {to ? `Closing balance at ${formatDate(to)}` : "Closing balance"}
@@ -181,14 +181,14 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
           </Card>
         </>
       ) : (
-        <Card className="p-4 text-sm text-slate-600">
+        <Card className="p-4 text-sm text-neutral-600">
           <p>This is a header account. It groups other accounts and cannot be posted to.</p>
           {childAccounts.length > 0 && (
             <ul className="mt-3 space-y-1">
               {childAccounts.map((c) => (
                 <li key={c.id}>
                   <Link href={`/accounts/${c.id}`} className="hover:underline">
-                    <span className="tabular-nums text-slate-400">{c.code}</span> {c.name}
+                    <span className="tabular-nums text-neutral-400">{c.code}</span> {c.name}
                   </Link>
                 </li>
               ))}

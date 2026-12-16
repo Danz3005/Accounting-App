@@ -66,7 +66,7 @@ export function RefundForm({
       {currency && accountCurrency === currency && <input type="hidden" name="exchangeRate" value={rateText} />}
       {currency && accountCurrency === null && <input type="hidden" name="baseAmount" value={baseText} />}
       <FormError state={state} />
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-2">
           <label className={label} htmlFor="refund-amount">Amount refunded{currency ? ` (${currency})` : ""}</label>
           <input
@@ -79,7 +79,7 @@ export function RefundForm({
             onChange={(e) => setAmount(e.target.value)}
             className={`${input} text-right tabular-nums ${bad || over ? "border-red-400" : ""}`}
           />
-          <p className={`mt-1 text-xs ${over ? "text-red-700" : "text-slate-500"}`}>
+          <p className={`mt-1 text-xs ${over ? "text-red-700" : "text-neutral-500"}`}>
             {over ? `Only ${cur(source.unused)} is unused` : `${cur(source.unused)} unused on ${source.label}`}
           </p>
         </div>
@@ -126,7 +126,7 @@ export function RefundForm({
             ))}
           </select>
           {currency && fx && (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-neutral-500">
               An account in {currency} or in {fx.base}.
             </p>
           )}
@@ -172,7 +172,7 @@ export function RefundForm({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           Recording it posts Dr Accounts Receivable / Cr the account it is paid from. Refunds cannot be edited; void one
           to correct it.
           {currency && " A difference to the rate the credit was booked at is posted as an exchange gain or loss."}

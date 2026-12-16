@@ -16,9 +16,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <h1 className="text-lg font-semibold">Sign in</h1>
       <LoginForm next={next} />
       {registrationOpen() && (
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-6 text-center text-sm text-neutral-500">
           No account?{" "}
-          <Link href="/register" className="font-medium text-slate-900 underline">
+          <Link href="/register" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
             Create one
           </Link>
         </p>

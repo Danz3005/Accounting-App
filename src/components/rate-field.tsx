@@ -89,7 +89,7 @@ export function RateField({
         className={`${input} tabular-nums ${eff.invalid ? "border-red-400" : ""}`}
         aria-describedby={`${id}-help`}
       />
-      <p id={`${id}-help`} className={`mt-1 text-xs ${eff.invalid || !eff.rate ? "text-red-700" : "text-slate-500"}`}>
+      <p id={`${id}-help`} className={`mt-1 text-xs ${eff.invalid || !eff.rate ? "text-red-700" : "text-neutral-500"}`}>
         {eff.invalid ? (
           "Enter a positive number with up to 8 decimals."
         ) : !eff.rate ? (
@@ -211,7 +211,7 @@ export function BankSideFields({
         className={`${input} text-right tabular-nums ${bad || missing ? "border-red-400" : ""}`}
         aria-describedby={`${id}-help`}
       />
-      <p id={`${id}-help`} className={`mt-1 text-xs ${bad || missing ? "text-red-700" : "text-slate-500"}`}>
+      <p id={`${id}-help`} className={`mt-1 text-xs ${bad || missing ? "text-red-700" : "text-neutral-500"}`}>
         {bad ? (
           `Enter the ${fx.base} amount that ${verb} the account, in cents.`
         ) : missing ? (

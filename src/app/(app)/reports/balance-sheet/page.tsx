@@ -37,7 +37,7 @@ export default async function BalanceSheetPage({ searchParams }: PageProps<"/rep
       </form>
       <Card>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Account</th>
               <th className={`${thRight} w-40`}>{formatDate(asOf)}</th>
@@ -61,7 +61,7 @@ export default async function BalanceSheetPage({ searchParams }: PageProps<"/rep
             </tr>
             <tr className="font-semibold">
               <td className={td}>Total equity</td>
-              <td className={`${tdRight} border-t border-slate-300`}>
+              <td className={`${tdRight} border-t border-neutral-300`}>
                 <Amount value={bs.totalEquity} />
               </td>
             </tr>
@@ -69,7 +69,7 @@ export default async function BalanceSheetPage({ searchParams }: PageProps<"/rep
           <StatementResult label="Total liabilities and equity" amount={bs.totalLiabilitiesAndEquity} double />
         </table>
       </Card>
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="mt-3 text-xs text-neutral-500">
         Profit isn&apos;t moved by closing entries: earlier years&apos; profit shows as retained earnings and this
         year&apos;s as current year earnings.
       </p>

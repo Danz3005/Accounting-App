@@ -144,7 +144,7 @@ export function AttachmentsPanel({
 
   return (
     <Card className={`print:hidden ${className}`}>
-      <h2 className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+      <h2 className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
         {title}
         {canUpload && (
           <>
@@ -169,7 +169,7 @@ export function AttachmentsPanel({
         </div>
       )}
       {searchable && files.length > 0 && (
-        <div className="border-b border-slate-200 px-4 py-2">
+        <div className="border-b border-neutral-200 px-4 py-2">
           <input
             type="search"
             value={query}
@@ -181,27 +181,27 @@ export function AttachmentsPanel({
         </div>
       )}
       {files.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-slate-500">
+        <p className="px-4 py-3 text-sm text-neutral-500">
           {emptyText}
           {canUpload && " PDF, PNG or JPEG, up to 10 MB each."}
         </p>
       ) : shown.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-slate-500">No file names match &ldquo;{query.trim()}&rdquo;.</p>
+        <p className="px-4 py-3 text-sm text-neutral-500">No file names match &ldquo;{query.trim()}&rdquo;.</p>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-neutral-100">
           {shown.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-              <a href={`/api/files/${f.id}/download`} className="min-w-0 break-all font-medium text-slate-900 hover:underline">
+              <a href={`/api/files/${f.id}/download`} className="min-w-0 break-all font-medium text-navy-800 hover:underline">
                 {f.fileName}
               </a>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-neutral-500">
                 {formatSize(f.fileSize)} · {formatDate(f.uploadedAt.slice(0, 10))}
                 {f.uploadedByName && ` by ${f.uploadedByName}`}
               </span>
               {!readOnly && !locked && (
                 <button
                   type="button"
-                  className="ml-auto text-xs text-slate-500 hover:text-red-700 hover:underline disabled:opacity-50"
+                  className="ml-auto text-xs text-neutral-500 hover:text-red-700 hover:underline disabled:opacity-50"
                   disabled={busy !== null}
                   onClick={() => remove(f)}
                 >
@@ -213,12 +213,12 @@ export function AttachmentsPanel({
         </ul>
       )}
       {!readOnly && !available && (
-        <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+        <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
           File storage isn&apos;t set up, so files can&apos;t be uploaded. See docs/files.md.
         </p>
       )}
       {!readOnly && locked && files.length > 0 && (
-        <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+        <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
           These files support a posted or issued record, so they stay. You can still attach more.
         </p>
       )}

@@ -36,13 +36,13 @@ export default async function PeriodsPage() {
       ) : (
         <div className="space-y-6">
           {!canManage && (
-            <p className="text-sm text-slate-500">Only owners and accountants can close or reopen periods and add fiscal years.</p>
+            <p className="text-sm text-neutral-500">Only owners and accountants can close or reopen periods and add fiscal years.</p>
           )}
           {[...years.entries()].map(([year, ps]) => (
             <Card key={year}>
-              <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Fiscal year {year}</div>
+              <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Fiscal year {year}</div>
               <table className="w-full">
-                <thead className="bg-slate-50">
+                <thead className="border-b border-neutral-200">
                   <tr>
                     <th className={th}>Period</th>
                     <th className={th}>Start</th>
@@ -51,10 +51,10 @@ export default async function PeriodsPage() {
                     <th className={th}></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {ps.map((p) => (
                     <tr key={p.id}>
-                      <td className={`${td} font-medium text-slate-900`}>{p.name}</td>
+                      <td className={`${td} font-medium text-neutral-900`}>{p.name}</td>
                       <td className={td}>{formatDate(p.startDate)}</td>
                       <td className={td}>{formatDate(p.endDate)}</td>
                       <td className={td}>

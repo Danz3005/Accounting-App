@@ -66,7 +66,7 @@ export default async function NewSupplierCreditPage({ searchParams }: PageProps<
       {suppliers.length === 0 ? (
         <Card>
           <EmptyState title="Add a supplier first">
-            <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
+            <Link href="/suppliers/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Create a supplier
             </Link>
           </EmptyState>

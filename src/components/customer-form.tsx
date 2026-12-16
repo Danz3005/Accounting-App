@@ -42,7 +42,7 @@ export function CustomerForm({
     <form
       key={key}
       action={action}
-      className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+      className="max-w-xl space-y-4 rounded-lg border border-neutral-200 bg-white p-5"
     >
       <FormError state={state} />
       {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
@@ -74,11 +74,11 @@ export function CustomerForm({
         help="Their invoices, credit notes and payments are all in this currency. It can't change once they have any."
       />
       {customerId && (
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+        <label className="flex items-start gap-2 text-sm text-neutral-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />
           <span>
             Active
-            <span className="block text-xs text-slate-500">Inactive customers keep their invoices but cannot be invoiced.</span>
+            <span className="block text-xs text-neutral-500">Inactive customers keep their invoices but cannot be invoiced.</span>
           </span>
         </label>
       )}

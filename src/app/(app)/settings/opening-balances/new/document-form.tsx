@@ -63,7 +63,7 @@ export function OpeningDocumentForm({
           Added and posted. Enter the next one, or go back to Opening balances.
         </div>
       )}
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
           <label className={label} htmlFor="opening-party">{words.party}</label>
           <select id="opening-party" name="partyId" required value={party} onChange={(e) => setParty(e.target.value)} className={input}>
@@ -102,20 +102,20 @@ export function OpeningDocumentForm({
             onChange={(e) => setAmount(e.target.value)}
             className={`${input} text-right tabular-nums ${bad ? "border-red-400" : ""}`}
           />
-          <p className={`mt-1 text-xs ${bad ? "text-red-700" : "text-slate-500"}`}>
+          <p className={`mt-1 text-xs ${bad ? "text-red-700" : "text-neutral-500"}`}>
             {bad ? "A positive amount with at most 2 decimals" : "Tax included; no tax is posted"}
           </p>
         </div>
         <div className="sm:col-span-2">
           <label className={label} htmlFor="opening-date">Opening date</label>
           <input id="opening-date" name="date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-          <p className="mt-1 text-xs text-slate-500">When it enters these books</p>
+          <p className="mt-1 text-xs text-neutral-500">When it enters these books</p>
         </div>
         {hasDue && (
           <div className="sm:col-span-2">
             <label className={label} htmlFor="opening-due">Due date</label>
             <input id="opening-due" name="dueDate" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={input} />
-            <p className="mt-1 text-xs text-slate-500">The original one, even if it has passed. Blank: the opening date</p>
+            <p className="mt-1 text-xs text-neutral-500">The original one, even if it has passed. Blank: the opening date</p>
           </div>
         )}
         <RateField

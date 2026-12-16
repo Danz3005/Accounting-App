@@ -17,11 +17,11 @@ export default async function RegisterPage() {
       {registrationOpen() ? (
         <RegisterForm passwordMin={PASSWORD_MIN} />
       ) : (
-        <p className="mt-3 text-sm text-slate-600">Registration is closed. Ask an owner of your company for access.</p>
+        <p className="mt-3 text-sm text-neutral-600">Registration is closed. Ask an owner of your company for access.</p>
       )}
-      <p className="mt-6 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-sm text-neutral-500">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-slate-900 underline">
+        <Link href="/login" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
           Sign in
         </Link>
       </p>

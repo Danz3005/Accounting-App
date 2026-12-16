@@ -29,7 +29,7 @@ export default async function NewReceiptPage({ searchParams }: PageProps<"/inven
       {missing ? (
         <Card>
           <EmptyState title={missing.title}>
-            <Link href={missing.href} className="font-medium text-slate-900 underline">
+            <Link href={missing.href} className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               {missing.link}
             </Link>
           </EmptyState>

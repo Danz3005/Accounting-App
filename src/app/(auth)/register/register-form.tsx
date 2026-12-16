@@ -48,7 +48,7 @@ export function RegisterForm({ passwordMin }: { passwordMin: number }) {
           maxLength={128}
           className={input}
         />
-        <p className="mt-1 text-xs text-slate-500">At least {passwordMin} characters. A passphrase works well.</p>
+        <p className="mt-1 text-xs text-neutral-500">At least {passwordMin} characters. A passphrase works well.</p>
       </div>
       <div>
         <label className={label} htmlFor="confirm">Confirm password</label>

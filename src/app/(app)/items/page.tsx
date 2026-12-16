@@ -51,14 +51,14 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         {rows.length === 0 ? (
           <EmptyState title={q ? "No items match" : "No items yet"}>
             {!q && canWrite && (
-              <Link href="/items/new" className="font-medium text-slate-900 underline">
+              <Link href="/items/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Add a product or service
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Item</th>
                 <th className={th}>SKU</th>
@@ -67,19 +67,19 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
                 <th className={th}>Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((i) => (
-                <tr key={i.id} className="hover:bg-slate-50">
+                <tr key={i.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/items/${i.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/items/${i.id}`} className="font-medium text-navy-800 hover:underline">
                       {i.name}
                     </Link>
-                    {i.description && <div className="text-xs text-slate-500">{i.description}</div>}
+                    {i.description && <div className="text-xs text-neutral-500">{i.description}</div>}
                   </td>
-                  <td className={`${td} text-slate-500`}>{i.sku}</td>
+                  <td className={`${td} text-neutral-500`}>{i.sku}</td>
                   <td className={tdRight}>
                     <span className="tabular-nums">{formatMoney(i.salePrice)}</span>
-                    <span className="text-xs text-slate-500"> / {i.unit}</span>
+                    <span className="text-xs text-neutral-500"> / {i.unit}</span>
                   </td>
                   {inventory && (
                     <td className={tdRight}>
@@ -88,7 +88,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
                           {formatQty(i.quantityOnHand)}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">not stocked</span>
+                        <span className="text-xs text-neutral-400">not stocked</span>
                       )}
                     </td>
                   )}

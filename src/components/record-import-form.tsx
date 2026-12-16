@@ -176,15 +176,15 @@ export function RecordImportForm({
           type="file"
           accept=".csv,.txt,text/csv,text/plain"
           onChange={(e) => void choose(e.target.files?.[0])}
-          className="block text-sm text-slate-700 file:mr-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+          className="block text-sm text-neutral-700 file:mr-3 file:rounded-md file:border file:border-neutral-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-neutral-700 hover:file:bg-neutral-50"
         />
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-neutral-500">
           {isLineKind(kind)
             ? `One line per row; rows with the same ${fields[0].label.toLowerCase()} are one ${names.one}.`
             : `One ${names.one} per row.`}{" "}
           Up to {MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Columns it can hold:{" "}
           {fields.map((f) => f.label).join(", ")}. Only the {neededText} {needed.length === 1 ? "is" : "are"} needed.{" "}
-          <a href={template} download={`${kind}-template.csv`} className="font-medium text-slate-700 underline">
+          <a href={template} download={`${kind}-template.csv`} className="font-medium text-neutral-700 underline">
             Download an empty template
           </a>
         </p>
@@ -213,7 +213,7 @@ export function RecordImportForm({
                 }}
                 className={`${input} max-w-xs`}
               />
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-neutral-500">
                 The day the books start here (or the day before). Everything in the file is posted on this date; it must be
                 in an open period.
               </p>
@@ -222,8 +222,8 @@ export function RecordImportForm({
 
           <Card className="space-y-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-slate-900">Which column is which</h2>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <h2 className="text-sm font-semibold text-neutral-900">Which column is which</h2>
+              <label className="flex items-center gap-2 text-sm text-neutral-700">
                 <input type="checkbox" checked={mapping.hasHeader} onChange={(e) => change({ hasHeader: e.target.checked })} /> The
                 first row holds column names
               </label>
@@ -249,7 +249,7 @@ export function RecordImportForm({
                         </option>
                       ))}
                     </select>
-                    {f.help && <p className="mt-1 text-xs text-slate-500">{f.help}</p>}
+                    {f.help && <p className="mt-1 text-xs text-neutral-500">{f.help}</p>}
                   </div>
                 );
               })}
@@ -288,20 +288,20 @@ export function RecordImportForm({
           </Card>
 
           <Card className="overflow-x-auto">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-              <div className="text-sm text-slate-700">
-                <span className="font-semibold text-slate-900">{mapped.rows.length}</span> row{mapped.rows.length === 1 ? "" : "s"} read
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">
+              <div className="text-sm text-neutral-700">
+                <span className="font-semibold text-neutral-900">{mapped.rows.length}</span> row{mapped.rows.length === 1 ? "" : "s"} read
                 {grouped && nameChosen && grouped.documents.length > 0 && (
                   <>
                     {" · "}
-                    <span className="font-semibold text-slate-900">{grouped.documents.length}</span>{" "}
+                    <span className="font-semibold text-neutral-900">{grouped.documents.length}</span>{" "}
                     {grouped.documents.length === 1 ? names.one : names.many}
                   </>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 {check && check.errors.length === 0 && (
-                  <span role="status" className="text-slate-700">
+                  <span role="status" className="text-neutral-700">
                     <span className="font-semibold text-emerald-700">{check.imported} new</span>
                     {check.skipped > 0 && ` · ${check.skipped} already there, will be skipped`}
                   </span>
@@ -335,7 +335,7 @@ export function RecordImportForm({
               </ul>
             )}
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Row</th>
                   {shown.map((f) => (
@@ -345,12 +345,12 @@ export function RecordImportForm({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {mapped.rows.slice(0, 15).map((r) => (
                   <tr key={r.row}>
-                    <td className={`${td} tabular-nums text-slate-400`}>{r.row}</td>
+                    <td className={`${td} tabular-nums text-neutral-400`}>{r.row}</td>
                     {shown.map((f) => (
-                      <td key={f.key} className={`${td} ${f.key === "name" ? "font-medium text-slate-900" : ""}`}>
+                      <td key={f.key} className={`${td} ${f.key === "name" ? "font-medium text-neutral-900" : ""}`}>
                         {r.values[f.key]}
                       </td>
                     ))}
@@ -359,19 +359,19 @@ export function RecordImportForm({
               </tbody>
             </table>
             {mapped.rows.length > 15 && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+              <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
                 Showing the first 15 of {mapped.rows.length} rows.
               </p>
             )}
             {!nameChosen && (
-              <p className="px-4 py-6 text-center text-sm text-slate-500">
+              <p className="px-4 py-6 text-center text-sm text-neutral-500">
                 Choose the {needed.length === 1 ? "column that holds" : "columns that hold"} the {neededText}.
               </p>
             )}
           </Card>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-2xl text-sm text-slate-500">
+            <p className="max-w-2xl text-sm text-neutral-500">
               <WhatItDoes kind={kind} />
             </p>
             <button type="submit" disabled={!ready || pending} className={btn.primary}>

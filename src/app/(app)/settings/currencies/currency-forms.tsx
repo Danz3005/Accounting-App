@@ -88,7 +88,7 @@ export function RateForm({ currencies, baseCurrency, today }: { currencies: stri
           {pending ? "Saving…" : "Save rate"}
         </button>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-neutral-500">
         A rate applies from its date until the next one. Saving a rate for a date that already has one replaces it.
       </p>
     </form>

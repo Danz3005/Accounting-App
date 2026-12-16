@@ -73,7 +73,7 @@ export function EmailForm({
           placeholder="name@example.com, another@example.com"
           className={input}
         />
-        <p className="mt-1 text-xs text-slate-500">Up to 5 addresses, separated by commas. Replies go to you.</p>
+        <p className="mt-1 text-xs text-neutral-500">Up to 5 addresses, separated by commas. Replies go to you.</p>
       </div>
       <div>
         <label className={label} htmlFor={`${id}-subject`}>Subject</label>
@@ -99,7 +99,7 @@ export function EmailForm({
           onChange={(e) => setMessage(e.target.value)}
           className={input}
         />
-        <p className="mt-1 text-xs text-slate-500">The PDF is attached.</p>
+        <p className="mt-1 text-xs text-neutral-500">The PDF is attached.</p>
       </div>
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={btn.primary}>

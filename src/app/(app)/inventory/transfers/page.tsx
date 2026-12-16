@@ -29,7 +29,7 @@ export default async function TransfersPage() {
           <EmptyState title="No transfers yet" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Number</th>
                 <th className={th}>Date</th>
@@ -38,18 +38,18 @@ export default async function TransfersPage() {
                 <th className={th}>Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
+                <tr key={r.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/inventory/transfers/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/inventory/transfers/${r.id}`} className="font-medium text-navy-800 hover:underline">
                       {r.label}
                     </Link>
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.transferDate)}</td>
                   <td className={td}>{r.fromName}</td>
                   <td className={td}>{r.toName}</td>
-                  <td className={`${td} text-slate-500`}>{r.notes}</td>
+                  <td className={`${td} text-neutral-500`}>{r.notes}</td>
                 </tr>
               ))}
             </tbody>

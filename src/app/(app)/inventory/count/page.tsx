@@ -40,14 +40,14 @@ export default async function CountPage({ searchParams }: PageProps<"/inventory/
       {!location || rows.length === 0 ? (
         <Card>
           <EmptyState title="Nothing to count yet">
-            <Link href="/items/new" className="font-medium text-slate-900 underline">
+            <Link href="/items/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Create a stocked item
             </Link>
           </EmptyState>
         </Card>
       ) : (
         <>
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-3 text-sm text-neutral-600">
             Counting <strong>{location.name}</strong>. Expected quantities are as of now.
           </p>
           <CountForm key={location.id} locationId={location.id} rows={rows} defaultDate={todayIso()} />

@@ -43,7 +43,7 @@ export function SupplierForm({
     <form
       key={key}
       action={action}
-      className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+      className="max-w-xl space-y-4 rounded-lg border border-neutral-200 bg-white p-5"
     >
       <FormError state={state} />
       {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
@@ -82,7 +82,7 @@ export function SupplierForm({
             defaultValue={v.paymentTermsDays ?? "30"}
             className={input}
           />
-          <p className="mt-1 text-xs text-slate-500">Sets the due date of new bills.</p>
+          <p className="mt-1 text-xs text-neutral-500">Sets the due date of new bills.</p>
         </div>
       </div>
       <CurrencyField
@@ -91,11 +91,11 @@ export function SupplierForm({
         help="Their bills, stock receipts and payments are all in this currency. It can't change once they have any."
       />
       {supplierId && (
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+        <label className="flex items-start gap-2 text-sm text-neutral-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />
           <span>
             Active
-            <span className="block text-xs text-slate-500">Inactive suppliers keep their bills and receipts but cannot be used on new ones.</span>
+            <span className="block text-xs text-neutral-500">Inactive suppliers keep their bills and receipts but cannot be used on new ones.</span>
           </span>
         </label>
       )}

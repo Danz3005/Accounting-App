@@ -74,31 +74,31 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="text-xs font-medium text-neutral-500">
             Outstanding{multiCurrency ? ` (${company.baseCurrency})` : ""}
           </div>
           <div className="mt-1 text-lg font-semibold">
             <Amount value={stats.outstanding} />
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-neutral-500">
             {stats.outstandingCount} unpaid invoice{stats.outstandingCount === 1 ? "" : "s"}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="text-xs font-medium text-neutral-500">
             Overdue{multiCurrency ? ` (${company.baseCurrency})` : ""}
           </div>
           <div className={`mt-1 text-lg font-semibold ${stats.overdueCount ? "text-red-700" : ""}`}>
             <Amount value={stats.overdue} />
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-neutral-500">
             {stats.overdueCount} past due date
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Drafts</div>
+          <div className="text-xs font-medium text-neutral-500">Drafts</div>
           <div className="mt-1 text-lg font-semibold">{stats.drafts}</div>
-          <div className="text-xs text-slate-500">not yet issued</div>
+          <div className="text-xs text-neutral-500">not yet issued</div>
         </Card>
       </div>
 
@@ -109,7 +109,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
               key={f.key}
               href={href(f.key, q)}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                filter === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
+                filter === f.key ? "bg-neutral-100 text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
               }`}
             >
               {f.label}
@@ -136,14 +136,14 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         {rows.length === 0 ? (
           <EmptyState title={q || filter !== "all" ? "No invoices match" : "No invoices yet"}>
             {!q && filter === "all" && canWrite && (
-              <Link href="/invoices/new" className="font-medium text-slate-900 underline">
+              <Link href="/invoices/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Create your first invoice
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Invoice</th>
                 <th className={th}>Customer</th>
@@ -154,14 +154,14 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                 <th className={thRight}>Balance</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((i) => (
-                <tr key={i.id} className="hover:bg-slate-50">
+                <tr key={i.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/invoices/${i.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/invoices/${i.id}`} className="font-medium text-navy-800 hover:underline">
                       {i.label}
                     </Link>
-                    {i.reference && <div className="text-xs text-slate-500">{i.reference}</div>}
+                    {i.reference && <div className="text-xs text-neutral-500">{i.reference}</div>}
                   </td>
                   <td className={td}>{i.customerName}</td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
@@ -172,7 +172,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                     <InvoiceStatusBadge status={i.status} overdue={i.overdue} total={i.total} balance={i.balance} />
                   </td>
                   <td className={tdRight}>
-                    <Amount value={i.total} currency={i.currency} className={i.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount value={i.total} currency={i.currency} className={i.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                   <td className={tdRight}>
                     {i.status === "issued" && <Amount value={i.balance} currency={i.currency} blankZero />}

@@ -53,7 +53,7 @@ export function LocationRow({
   const [state, action, pending] = useActionState(updateLocationAction.bind(null, location.id), null);
   return (
     <form action={action} className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <span className="w-20 font-mono text-sm text-slate-500">{location.code}</span>
+      <span className="w-20 font-mono text-sm text-neutral-500">{location.code}</span>
       <input
         name="name"
         aria-label={`${location.code} name`}
@@ -62,8 +62,8 @@ export function LocationRow({
         defaultValue={location.name}
         className={`${input} max-w-xs`}
       />
-      <label className="flex items-center gap-2 text-sm text-slate-600">
-        <input type="checkbox" name="isActive" defaultChecked={location.isActive} className="rounded border-slate-300" />
+      <label className="flex items-center gap-2 text-sm text-neutral-600">
+        <input type="checkbox" name="isActive" defaultChecked={location.isActive} className="rounded border-neutral-300" />
         Active
       </label>
       <button type="submit" disabled={pending} className={btn.secondary}>

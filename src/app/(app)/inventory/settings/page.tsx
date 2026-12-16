@@ -29,7 +29,7 @@ export default async function InventorySettingsPage() {
             hasStock={tracked.some((i) => money(i.quantityOnHand).gt(0))}
           />
         </ViewOnly>
-        <p className="mt-6 text-sm text-slate-500">
+        <p className="mt-6 text-sm text-neutral-500">
           To turn inventory off, go to{" "}
           <Link href="/settings/features" className="underline">
             Settings → Features

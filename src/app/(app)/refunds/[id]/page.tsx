@@ -31,7 +31,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
         subtitle={`${r.customerName} · ${r.currency ?? company.baseCurrency} ${formatMoney(r.amount)}`}
       />
 
-      <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+      <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
         {r.journalEntry && (
           <>
             Posted as{" "}
@@ -57,7 +57,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
       <Card>
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Customer</dt>
+            <dt className="text-xs text-neutral-500">Customer</dt>
             <dd className="mt-0.5">
               <Link href={`/customers/${r.customerId}`} className="hover:underline">
                 {r.customerName}
@@ -65,7 +65,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Credit from</dt>
+            <dt className="text-xs text-neutral-500">Credit from</dt>
             <dd className="mt-0.5">
               <Link href={sourceHref} className="font-medium hover:underline">
                 {r.source.type === "payment" ? "Payment" : "Credit note"} {r.source.label}
@@ -73,23 +73,23 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Amount refunded</dt>
+            <dt className="text-xs text-neutral-500">Amount refunded</dt>
             <dd className="mt-0.5 font-semibold tabular-nums">
               {r.currency ?? company.baseCurrency} {formatMoney(r.amount)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date paid</dt>
+            <dt className="text-xs text-neutral-500">Date paid</dt>
             <dd className="mt-0.5">{formatDate(r.refundDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Paid from</dt>
+            <dt className="text-xs text-neutral-500">Paid from</dt>
             <dd className="mt-0.5">
               {r.paidFromAccount.code} · {r.paidFromAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Method / reference</dt>
+            <dt className="text-xs text-neutral-500">Method / reference</dt>
             <dd className="mt-0.5">
               {PAYMENT_METHOD_LABELS[r.method]}
               {r.reference && ` · ${r.reference}`}
@@ -97,33 +97,33 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
           </div>
         </dl>
         {r.currency && (
-          <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-4 border-t border-neutral-200 p-4 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dt className="text-xs text-neutral-500">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
                 1 {r.currency} = {formatRate(r.exchangeRate)} {company.baseCurrency}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Paid out in {company.baseCurrency}</dt>
+              <dt className="text-xs text-neutral-500">Paid out in {company.baseCurrency}</dt>
               <dd className="mt-0.5 tabular-nums">{formatMoney(r.baseAmount)}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dt className="text-xs text-neutral-500">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={money(r.sourceBaseAmount).minus(r.baseAmount).toFixed(4)} />{" "}
-                <span className="text-xs text-slate-500">against the rate the credit was booked at</span>
+                <span className="text-xs text-neutral-500">against the rate the credit was booked at</span>
               </dd>
             </div>
           </dl>
         )}
-        {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
+        {r.notes && <p className="whitespace-pre-line border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{r.notes}</p>}
       </Card>
 
       {r.status === "posted" && canWrite && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this refund</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-neutral-500">
             Refunds cannot be edited or deleted. Voiding posts a reversing entry and the credit is available again.
           </p>
           <VoidForm

@@ -52,7 +52,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
             key={f.label}
             href={f.key ? `/journal?status=${f.key}` : "/journal"}
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-              status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
+              status === f.key ? "bg-neutral-100 text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
             }`}
           >
             {f.label}
@@ -64,7 +64,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
           <EmptyState title="No entries here yet" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>#</th>
                 <th className={th}>Date</th>
@@ -75,18 +75,18 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
                 <th className={thRight}>Credits</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {entries.map((e) => (
-                <tr key={e.id} className="hover:bg-slate-50">
-                  <td className={`${td} tabular-nums text-slate-500`}>{e.entryNumber ?? "—"}</td>
+                <tr key={e.id} className="hover:bg-neutral-50">
+                  <td className={`${td} tabular-nums text-neutral-500`}>{e.entryNumber ?? "—"}</td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(e.entryDate)}</td>
                   <td className={td}>
-                    <Link href={`/journal/${e.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/journal/${e.id}`} className="font-medium text-navy-800 hover:underline">
                       {e.description}
                     </Link>
-                    {e.reversalOfId && <span className="ml-2 text-xs text-slate-500">(reversal)</span>}
+                    {e.reversalOfId && <span className="ml-2 text-xs text-neutral-500">(reversal)</span>}
                   </td>
-                  <td className={`${td} text-slate-500`}>{e.reference}</td>
+                  <td className={`${td} text-neutral-500`}>{e.reference}</td>
                   <td className={td}>
                     <StatusBadge status={e.status} reversed={e.isReversed} />
                   </td>

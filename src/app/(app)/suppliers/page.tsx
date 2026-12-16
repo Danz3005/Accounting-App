@@ -47,14 +47,14 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
         {suppliers.length === 0 ? (
           <EmptyState title="No suppliers yet">
             {canWrite && (
-              <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
+              <Link href="/suppliers/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Add your first supplier
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Name</th>
                 <th className={th}>Email</th>
@@ -65,17 +65,17 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
                 <th className={thRight}>You owe</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {suppliers.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-50">
+                <tr key={s.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/suppliers/${s.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/suppliers/${s.id}`} className="font-medium text-navy-800 hover:underline">
                       {s.name}
                     </Link>
                   </td>
-                  <td className={`${td} text-slate-500`}>{s.email}</td>
-                  <td className={`${td} text-slate-500`}>{s.phone}</td>
-                  <td className={`${td} text-slate-500`}>{s.paymentTermsDays === 0 ? "On receipt" : `Net ${s.paymentTermsDays}`}</td>
+                  <td className={`${td} text-neutral-500`}>{s.email}</td>
+                  <td className={`${td} text-neutral-500`}>{s.phone}</td>
+                  <td className={`${td} text-neutral-500`}>{s.paymentTermsDays === 0 ? "On receipt" : `Net ${s.paymentTermsDays}`}</td>
                   {multiCurrency && <td className={td}>{s.currency ?? company.baseCurrency}</td>}
                   <td className={td}>{s.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
                   <td className={tdRight}>

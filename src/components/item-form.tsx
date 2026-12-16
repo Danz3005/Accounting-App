@@ -49,7 +49,7 @@ export function ItemForm({
   const bareRate = initial?.taxRate ?? "";
 
   return (
-    <form key={key} action={action} className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+    <form key={key} action={action} className="max-w-2xl space-y-4 rounded-lg border border-neutral-200 bg-white p-5">
       <FormError state={state} />
       {state?.ok && (
         <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
@@ -109,8 +109,8 @@ export function ItemForm({
       </div>
 
       {inventory && (
-        <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+        <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
+          <label className="flex items-start gap-2 text-sm text-neutral-700">
             <input
               type="checkbox"
               name="trackStock"
@@ -121,7 +121,7 @@ export function ItemForm({
             />
             <span>
               Track stock for this item
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-neutral-500">
                 {hasStock
                   ? "It holds stock, so tracking can't be turned off until it is adjusted to zero."
                   : "Stock levels per location, average cost, and cost of goods sold when invoiced. Leave off for services."}
@@ -139,11 +139,11 @@ export function ItemForm({
       )}
 
       {itemId && (
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+        <label className="flex items-start gap-2 text-sm text-neutral-700">
           <input type="checkbox" name="isActive" defaultChecked={initial?.isActive ?? true} className="mt-0.5" />
           <span>
             Active
-            <span className="block text-xs text-slate-500">Inactive items stay on past documents but can&apos;t be used on new ones.</span>
+            <span className="block text-xs text-neutral-500">Inactive items stay on past documents but can&apos;t be used on new ones.</span>
           </span>
         </label>
       )}

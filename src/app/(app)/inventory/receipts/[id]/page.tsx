@@ -74,7 +74,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         </div>
       )}
       {r.journalEntry && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Posted as{" "}
           <Link href={`/journal/${r.journalEntry.id}`} className="font-medium underline">
             entry #{r.journalEntry.entryNumber}
@@ -105,30 +105,30 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
       <Card className="mb-6">
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date received</dt>
+            <dt className="text-xs text-neutral-500">Date received</dt>
             <dd className="mt-0.5">{formatDate(r.receiptDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Location</dt>
+            <dt className="text-xs text-neutral-500">Location</dt>
             <dd className="mt-0.5">{r.locationName}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Paid from / owed on</dt>
+            <dt className="text-xs text-neutral-500">Paid from / owed on</dt>
             <dd className="mt-0.5">
               {r.creditAccount.code} · {r.creditAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Supplier reference</dt>
+            <dt className="text-xs text-neutral-500">Supplier reference</dt>
             <dd className="mt-0.5">{r.reference || "—"}</dd>
           </div>
         </dl>
-        {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
+        {r.notes && <p className="whitespace-pre-line border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{r.notes}</p>}
       </Card>
 
       <Card className="overflow-x-auto">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Item</th>
               <th className={thRight}>Quantity</th>
@@ -137,17 +137,17 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
               {showBase && <th className={thRight}>Stock value ({company.baseCurrency})</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {r.lines.map((l) => (
               <tr key={l.id}>
                 <td className={td}>
                   <Link href={`/items/${l.itemId}`} className="hover:underline">
                     {l.itemName}
                   </Link>
-                  {l.sku && <span className="ml-2 text-xs text-slate-500">{l.sku}</span>}
+                  {l.sku && <span className="ml-2 text-xs text-neutral-500">{l.sku}</span>}
                 </td>
                 <td className={`${tdRight} tabular-nums`}>
-                  {formatQty(l.quantity)} <span className="text-xs text-slate-500">{l.unit}</span>
+                  {formatQty(l.quantity)} <span className="text-xs text-neutral-500">{l.unit}</span>
                 </td>
                 <td className={tdRight}>
                   <span className="tabular-nums">{formatMoney(l.unitCost)}</span>
@@ -163,7 +163,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-slate-200">
+          <tfoot className="border-t border-neutral-200">
             <tr>
               <td colSpan={3} className={`${tdRight} font-semibold`}>
                 Total
@@ -179,7 +179,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
             </tr>
             {r.currency && (
               <tr>
-                <td colSpan={showBase ? 5 : 4} className={`${tdRight} text-xs text-slate-500`}>
+                <td colSpan={showBase ? 5 : 4} className={`${tdRight} text-xs text-neutral-500`}>
                   {showBase
                     ? `Booked at 1 ${r.currency} = ${formatRate(r.exchangeRate ?? "0")} ${company.baseCurrency}`
                     : r.exchangeRate
@@ -196,7 +196,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         <Card className="mt-6 p-4">
           <h2 className="mb-3 text-sm font-semibold">Void this receipt</h2>
           {bill && (
-            <p className="mb-3 text-sm text-slate-500">
+            <p className="mb-3 text-sm text-neutral-500">
               Voiding also voids bill {bill.label}. A receipt whose bill has payments can&apos;t be voided: void the
               supplier payments first.
             </p>

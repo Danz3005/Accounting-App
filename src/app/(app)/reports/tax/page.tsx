@@ -13,26 +13,26 @@ const DETAIL_LIMIT = 500;
 
 function SectionRows({ title, section, empty }: { title: string; section: TaxReportSection; empty: string }) {
   return (
-    <tbody className="border-t border-slate-200">
-      <tr className="bg-slate-50">
-        <td className={`${td} font-semibold text-slate-900`} colSpan={4}>
+    <tbody className="border-t border-neutral-200">
+      <tr className="bg-neutral-50">
+        <td className={`${td} font-semibold text-neutral-900`} colSpan={4}>
           {title}
         </td>
       </tr>
       {section.rows.length === 0 && (
         <tr>
-          <td className={`${td} pl-8 text-slate-400`} colSpan={4}>
+          <td className={`${td} pl-8 text-neutral-400`} colSpan={4}>
             {empty}
           </td>
         </tr>
       )}
       {section.rows.map((r) => (
-        <tr key={`${r.taxCodeId ?? "none"}-${r.rate}`} className="hover:bg-slate-50">
+        <tr key={`${r.taxCodeId ?? "none"}-${r.rate}`} className="hover:bg-neutral-50">
           <td className={`${td} pl-8`}>
-            {r.code && <span className="mr-2 font-medium text-slate-900">{r.code}</span>}
-            <span className={r.code ? "" : "text-slate-500"}>{r.name}</span>
+            {r.code && <span className="mr-2 font-medium text-neutral-900">{r.code}</span>}
+            <span className={r.code ? "" : "text-neutral-500"}>{r.name}</span>
           </td>
-          <td className={`${tdRight} tabular-nums text-slate-600`}>{formatTaxRate(r.rate)}</td>
+          <td className={`${tdRight} tabular-nums text-neutral-600`}>{formatTaxRate(r.rate)}</td>
           <td className={tdRight}>
             <Amount value={r.net} />
           </td>
@@ -45,10 +45,10 @@ function SectionRows({ title, section, empty }: { title: string; section: TaxRep
         <td className={td} colSpan={2}>
           Total {title.toLowerCase()}
         </td>
-        <td className={`${tdRight} border-t border-slate-300`}>
+        <td className={`${tdRight} border-t border-neutral-300`}>
           <Amount value={section.net} />
         </td>
-        <td className={`${tdRight} border-t border-slate-300`}>
+        <td className={`${tdRight} border-t border-neutral-300`}>
           <Amount value={section.tax} />
         </td>
       </tr>
@@ -104,7 +104,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
       <div className="space-y-6">
         <Card>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Tax code</th>
                 <th className={`${thRight} w-24`}>Rate</th>
@@ -115,12 +115,12 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
             <SectionRows title="Sales" section={report.sales} empty="No invoices or credit notes in this period" />
             <SectionRows title="Purchases" section={report.purchases} empty="No bills in this period" />
             <tbody>
-              <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+              <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
                 <td className={td} colSpan={3}>
                   {refund ? "Net tax to reclaim" : "Net tax to pay"}
-                  <span className="ml-2 font-normal text-slate-500">tax on sales less tax on purchases</span>
+                  <span className="ml-2 font-normal text-neutral-500">tax on sales less tax on purchases</span>
                 </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                <td className={`${tdRight} border-b-4 border-double border-neutral-400`}>
                   <Amount value={money(report.netTax).abs().toFixed(4)} />
                 </td>
               </tr>
@@ -130,9 +130,9 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
 
         {report.accounts.length > 0 && (
           <Card>
-            <div className="border-b border-slate-200 px-4 py-3">
+            <div className="border-b border-neutral-200 px-4 py-3">
               <div className="text-sm font-semibold">Tax account</div>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-neutral-500">
                 What the books say is owed on{" "}
                 {report.accounts.map((a, i) => (
                   <span key={a.id}>
@@ -146,7 +146,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
               </p>
             </div>
             <table className="w-full">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 <tr>
                   <td className={td}>Balance before {formatDate(from)}</td>
                   <td className={`${tdRight} w-40`}>
@@ -162,7 +162,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
                 <tr>
                   <td className={td}>
                     Other entries
-                    <span className="ml-2 text-slate-500">payments to the tax office and manual journal entries</span>
+                    <span className="ml-2 text-neutral-500">payments to the tax office and manual journal entries</span>
                   </td>
                   <td className={tdRight}>
                     <Amount value={report.other} />
@@ -185,7 +185,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
         )}
 
         <Card>
-          <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Documents</div>
+          <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Documents</div>
           {/* An invoice voided in the same period nets to zero above, but both of its rows belong here. */}
           {shown.length === 0 ? (
             <EmptyState title="Nothing in this period">
@@ -194,7 +194,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
           ) : (
             <>
               <table className="w-full">
-                <thead className="bg-slate-50">
+                <thead className="border-b border-neutral-200">
                   <tr>
                     <th className={th}>Date</th>
                     <th className={th}>Document</th>
@@ -204,20 +204,20 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
                     <th className={thRight}>Tax</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {shown.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50">
+                    <tr key={t.id} className="hover:bg-neutral-50">
                       <td className={`${td} whitespace-nowrap`}>{formatDate(t.date)}</td>
                       <td className={td}>
-                        <Link href={t.href} className="font-medium text-slate-900 hover:underline">
+                        <Link href={t.href} className="font-medium text-navy-800 hover:underline">
                           {t.document}
                         </Link>
-                        {t.isVoid && <span className="ml-2 text-xs text-slate-500">void</span>}
+                        {t.isVoid && <span className="ml-2 text-xs text-neutral-500">void</span>}
                       </td>
                       <td className={td}>{t.party}</td>
                       <td className={td}>
-                        {t.code ?? <span className="text-slate-500">{t.name}</span>}
-                        {t.code && <span className="ml-2 text-xs text-slate-500">{formatTaxRate(t.rate)}</span>}
+                        {t.code ?? <span className="text-neutral-500">{t.name}</span>}
+                        {t.code && <span className="ml-2 text-xs text-neutral-500">{formatTaxRate(t.rate)}</span>}
                       </td>
                       <td className={tdRight}>
                         <Amount value={t.net} />
@@ -230,7 +230,7 @@ export default async function TaxReportPage({ searchParams }: PageProps<"/report
                 </tbody>
               </table>
               {transactions.length > DETAIL_LIMIT && (
-                <p className="border-t border-slate-200 px-4 py-3 text-sm text-slate-500">
+                <p className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-500">
                   Showing the first {DETAIL_LIMIT} rows. Export documents for all of them.
                 </p>
               )}

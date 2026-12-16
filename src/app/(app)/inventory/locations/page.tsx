@@ -18,14 +18,14 @@ export default async function LocationsPage() {
           <NewLocationForm />
         </Card>
       )}
-      <Card className="divide-y divide-slate-100">
+      <Card className="divide-y divide-neutral-100">
         {locations.map((l) => (
           <ViewOnly key={`${l.id}-${l.name}-${l.isActive}`} when={!canWrite}>
             <LocationRow location={l} />
           </ViewOnly>
         ))}
       </Card>
-      <p className="mt-3 text-sm text-slate-500">
+      <p className="mt-3 text-sm text-neutral-500">
         A location can be deactivated once it holds no stock. Codes can&apos;t change once created.
       </p>
     </>

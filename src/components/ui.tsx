@@ -2,20 +2,20 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatMoney, money } from "@/lib/money";
 
+const btnBase =
+  "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-sm font-medium disabled:cursor-not-allowed";
+
 export const btn = {
-  primary:
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300",
-  secondary:
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50",
-  danger:
-    "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50",
-  ghost: "inline-flex items-center gap-1 rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+  primary: `${btnBase} bg-navy-800 text-white hover:bg-navy-900 disabled:bg-neutral-200 disabled:text-neutral-500`,
+  secondary: `${btnBase} border border-neutral-200 bg-white text-neutral-900 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50`,
+  danger: `${btnBase} border border-neutral-200 bg-white text-red-700 hover:border-red-200 hover:bg-red-50 disabled:opacity-50`,
+  ghost: "inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950",
 };
 
 export const input =
-  "block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500";
+  "block w-full rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-sm text-neutral-950 placeholder:text-neutral-400 hover:border-neutral-300 focus:border-navy-600 focus:outline-none focus:ring-1 focus:ring-navy-600 disabled:bg-neutral-50 disabled:text-neutral-500";
 
-export const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500";
+export const label = "mb-1.5 block text-xs font-medium text-neutral-600";
 
 export function PageHeader({
   title,
@@ -29,16 +29,16 @@ export function PageHeader({
   back?: { href: string; label: string };
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-8">
       {back && (
-        <Link href={back.href} className="mb-2 inline-block text-sm text-slate-500 hover:text-slate-900">
+        <Link href={back.href} className="mb-3 inline-block text-sm text-neutral-500 hover:text-navy-700">
           ← {back.label}
         </Link>
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-neutral-500">{subtitle}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -54,7 +54,7 @@ export function PageHeader({
 export function ViewOnly({ when, children }: { when: boolean; children: ReactNode }) {
   if (!when) return <>{children}</>;
   return (
-    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_textarea]:bg-slate-50">
+    <fieldset disabled className="min-w-0 [&_button]:hidden [&_input]:bg-neutral-50 [&_select]:bg-neutral-50 [&_textarea]:bg-neutral-50">
       {children}
     </fieldset>
   );
@@ -62,7 +62,7 @@ export function ViewOnly({ when, children }: { when: boolean; children: ReactNod
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   // A table wider than the card scrolls inside it, so the page itself never scrolls sideways.
-  return <div className={`overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>{children}</div>;
+  return <div className={`overflow-x-auto rounded-lg border border-neutral-200 bg-white ${className}`}>{children}</div>;
 }
 
 export function Badge({
@@ -72,16 +72,22 @@ export function Badge({
   tone?: "slate" | "green" | "amber" | "red" | "blue";
   children: ReactNode;
 }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-700 ring-slate-200",
-    green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    amber: "bg-amber-50 text-amber-800 ring-amber-200",
-    red: "bg-red-50 text-red-700 ring-red-200",
-    blue: "bg-sky-50 text-sky-700 ring-sky-200",
+  // Quiet by design: a white pill with a coloured dot, so a list of
+  // statuses reads as black and white with a hint of state.
+  const dots = {
+    slate: "bg-neutral-400",
+    green: "bg-emerald-500",
+    amber: "bg-amber-500",
+    red: "bg-red-600",
+    blue: "bg-navy-600",
   };
+  const text = tone === "red" ? "text-red-700" : tone === "blue" ? "text-navy-800" : "text-neutral-700";
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tones[tone]}`}>
-      {children}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-xs font-medium ${text}`}
+    >
+      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dots[tone]}`} />
+      <span>{children}</span>
     </span>
   );
 }
@@ -184,7 +190,7 @@ export function Amount({
   const negative = text.startsWith("-");
   return (
     <span className={`whitespace-nowrap tabular-nums ${negative ? "text-red-700" : ""} ${className}`}>
-      {currency && text !== "" && <span className="mr-1 text-xs font-normal text-slate-500">{currency}</span>}
+      {currency && text !== "" && <span className="mr-1 text-xs font-normal text-neutral-500">{currency}</span>}
       {negative ? `(${text.slice(1)})` : text}
     </span>
   );
@@ -193,16 +199,16 @@ export function Amount({
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="px-6 py-12 text-center">
-      <p className="text-sm font-medium text-slate-900">{title}</p>
-      {children && <div className="mt-2 text-sm text-slate-500">{children}</div>}
+      <p className="text-sm font-medium text-neutral-900">{title}</p>
+      {children && <div className="mt-2 text-sm text-neutral-500">{children}</div>}
     </div>
   );
 }
 
-export const th = "px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-slate-500";
-export const thRight = "px-4 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-slate-500";
-export const td = "px-4 py-2.5 text-sm text-slate-700";
-export const tdRight = "px-4 py-2.5 text-right text-sm text-slate-900";
+export const th = "px-4 py-2.5 text-left text-xs font-medium text-neutral-500";
+export const thRight = "px-4 py-2.5 text-right text-xs font-medium text-neutral-500";
+export const td = "px-4 py-2.5 text-sm text-neutral-700";
+export const tdRight = "px-4 py-2.5 text-right text-sm text-neutral-950";
 
 /** Downloads the current view as CSV. href is an /export/... URL carrying the page's filters. */
 export function ExportLink({ href, label = "Export CSV", title }: { href: string; label?: string; title?: string }) {

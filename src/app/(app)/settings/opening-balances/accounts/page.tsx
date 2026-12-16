@@ -24,7 +24,7 @@ export default async function OpeningAccountBalancesPage() {
       {!account ? (
         <Card>
           <EmptyState title="Choose the opening balance account first">
-            <Link href="/settings/opening-balances" className="font-medium text-slate-900 underline">
+            <Link href="/settings/opening-balances" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Back to Opening balances
             </Link>
           </EmptyState>

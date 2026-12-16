@@ -48,7 +48,7 @@ export function AddMemberForm() {
           {pending ? "Adding…" : "Add member"}
         </button>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-neutral-500">
         {ROLE_LABELS[role]}: {ROLE_DESCRIPTIONS[role]}
       </p>
     </form>

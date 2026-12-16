@@ -92,7 +92,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
           )}
           <Card className="mb-6 overflow-x-auto">
             <table className="w-full min-w-[720px]">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Date</th>
                   <th className={th}>Document</th>
@@ -102,8 +102,8 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
                   <th className={thRight}>Balance {code}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                <tr className="bg-slate-50/60">
+              <tbody className="divide-y divide-neutral-100">
+                <tr className="bg-neutral-50/60">
                   <td className={`${td} whitespace-nowrap`}>{formatDate(from)}</td>
                   <td className={`${td} font-medium`} colSpan={4}>
                     Balance brought forward
@@ -113,15 +113,15 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
                   </td>
                 </tr>
                 {st.lines.map((l, i) => (
-                  <tr key={i} className="hover:bg-slate-50">
+                  <tr key={i} className="hover:bg-neutral-50">
                     <td className={`${td} whitespace-nowrap`}>{formatDate(l.date)}</td>
                     <td className={`${td} whitespace-nowrap`}>
                       {l.type}{" "}
-                      <Link href={`${DOCUMENT_PATH[l.kind]}/${l.documentId}`} className="font-medium text-slate-900 hover:underline">
+                      <Link href={`${DOCUMENT_PATH[l.kind]}/${l.documentId}`} className="font-medium text-navy-800 hover:underline">
                         {l.label}
                       </Link>
                     </td>
-                    <td className={`${td} text-slate-500`}>{l.details}</td>
+                    <td className={`${td} text-neutral-500`}>{l.details}</td>
                     <td className={tdRight}>
                       <Amount value={l.charge} blankZero />
                     </td>
@@ -135,7 +135,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <tr className="border-t border-neutral-200 bg-neutral-50 font-semibold text-neutral-900">
                   <td className={`${td} whitespace-nowrap`}>{formatDate(to)}</td>
                   <td className={td} colSpan={2}>
                     {money(st.closingBalance).lt(0) ? "Closing balance (in credit)" : "Closing balance"}
@@ -156,13 +156,13 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
           </Card>
 
           <Card>
-            <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Owed by age on {formatDate(to)} ({code})
             </h2>
-            <dl className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-5">
+            <dl className="grid grid-cols-2 divide-x divide-neutral-100 sm:grid-cols-5">
               {AGING_BUCKETS.map((b) => (
                 <div key={b} className="px-4 py-3">
-                  <dt className="text-xs uppercase tracking-wide text-slate-500">{AGING_BUCKET_LABELS[b]}</dt>
+                  <dt className="text-xs text-neutral-500">{AGING_BUCKET_LABELS[b]}</dt>
                   <dd className="mt-1 text-sm font-medium">
                     <Amount value={st.aging.buckets[b]} />
                   </dd>
@@ -170,7 +170,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
               ))}
             </dl>
             {!money(st.aging.credit).isZero() && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+              <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
                 Less {formatMoney(st.aging.credit)} of unused credit: {formatMoney(st.aging.total)} owed in all.
               </p>
             )}

@@ -40,7 +40,7 @@ export default async function NewPaymentPage({ searchParams }: PageProps<"/payme
       {customers.length === 0 ? (
         <Card>
           <EmptyState title="No customers yet">
-            <Link href="/customers/new" className="font-medium text-slate-900 underline">
+            <Link href="/customers/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Add a customer
             </Link>
           </EmptyState>

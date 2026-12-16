@@ -43,7 +43,7 @@ export default async function FixedAssetSchedulePage({ searchParams }: PageProps
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Class</th>
                 <th className={thRight}>Rate</th>
@@ -54,11 +54,11 @@ export default async function FixedAssetSchedulePage({ searchParams }: PageProps
                 <th className={thRight}>Closing net book value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {schedule.rows.map((r) => (
                 <tr key={r.classId}>
-                  <td className={`${td} font-medium text-slate-900`}>{r.className}</td>
-                  <td className={`${tdRight} tabular-nums text-slate-500`}>{formatTaxRate(r.rate)}</td>
+                  <td className={`${td} font-medium text-neutral-900`}>{r.className}</td>
+                  <td className={`${tdRight} tabular-nums text-neutral-500`}>{formatTaxRate(r.rate)}</td>
                   <td className={tdRight}>
                     <Amount value={r.opening} blankZero />
                   </td>
@@ -78,7 +78,7 @@ export default async function FixedAssetSchedulePage({ searchParams }: PageProps
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+              <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
                 <td className={td} colSpan={2}>
                   Total
                 </td>
@@ -103,7 +103,7 @@ export default async function FixedAssetSchedulePage({ searchParams }: PageProps
         )}
       </Card>
       {schedule.rows.length > 0 && (
-        <p className="mt-4 max-w-3xl text-sm text-slate-500">
+        <p className="mt-4 max-w-3xl text-sm text-neutral-500">
           Closing value = opening + additions − depreciation − disposals. Additions are assets bought in the year, at cost
           less any depreciation brought over with them. Disposals are the net book value of assets that left the register.
         </p>

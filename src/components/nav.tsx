@@ -123,11 +123,11 @@ function NavLinks({
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
   const isActive = (href: string) => href === active;
   return (
-    <nav className="flex flex-col gap-4">
+    <nav className="flex flex-col gap-5">
       {GROUPS.map((g, i) => (
         <div key={g.title ?? i} className="flex flex-col gap-0.5">
           {g.title && (
-            <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-slate-500">{g.title}</p>
+            <p className="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-neutral-400">{g.title}</p>
           )}
           {g.links
             .filter((l) => (!l.feature || features.includes(l.feature)) && (!l.multiCurrency || multiCurrency))
@@ -137,8 +137,10 @@ function NavLinks({
                 href={l.href}
                 aria-current={isActive(l.href) ? "page" : undefined}
                 ref={isActive(l.href) ? showInSidebar : undefined}
-                className={`rounded-md px-3 py-2 text-sm font-medium ${
-                  isActive(l.href) ? "bg-slate-800 text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                className={`rounded-md px-3 py-1.5 text-sm ${
+                  isActive(l.href)
+                    ? "bg-navy-50 font-medium text-navy-800"
+                    : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
                 }`}
               >
                 {l.label}

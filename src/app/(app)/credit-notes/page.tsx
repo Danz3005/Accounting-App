@@ -66,7 +66,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
               key={f.key}
               href={`/credit-notes${query(f.key, q)}`}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                filter === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
+                filter === f.key ? "bg-neutral-100 text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
               }`}
             >
               {f.label}
@@ -96,7 +96,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Credit note</th>
                 <th className={th}>Customer</th>
@@ -107,14 +107,14 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
                 <th className={thRight}>Unused</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {rows.map((c) => (
-                <tr key={c.id} className="hover:bg-slate-50">
+                <tr key={c.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/credit-notes/${c.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/credit-notes/${c.id}`} className="font-medium text-navy-800 hover:underline">
                       {c.label}
                     </Link>
-                    {c.reference && <div className="text-xs text-slate-500">{c.reference}</div>}
+                    {c.reference && <div className="text-xs text-neutral-500">{c.reference}</div>}
                   </td>
                   <td className={td}>{c.customerName}</td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(c.issueDate)}</td>
@@ -129,7 +129,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
                     <CreditNoteStatusBadge status={c.status} unused={c.unused} />
                   </td>
                   <td className={tdRight}>
-                    <Amount currency={c.currency} value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={c.currency} value={c.total} className={c.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                   <td className={tdRight}>{c.status === "issued" && <Amount currency={c.currency} value={c.unused} blankZero />}</td>
                 </tr>

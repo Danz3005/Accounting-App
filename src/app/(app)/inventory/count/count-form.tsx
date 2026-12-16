@@ -56,9 +56,9 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full min-w-[640px]">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Item</th>
               <th className={thRight}>Expected</th>
@@ -66,17 +66,17 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
               <th className={thRight}>Difference</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {rows.map((r, i) => {
               const d = diffs[i];
               return (
                 <tr key={r.id} className="align-top">
                   <td className={td}>
                     {r.name}
-                    {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}
+                    {r.sku && <span className="ml-2 text-xs text-neutral-500">{r.sku}</span>}
                     {serverErrors[r.id] && <p className="mt-1 text-xs text-red-700">{serverErrors[r.id]}</p>}
                   </td>
-                  <td className={`${tdRight} tabular-nums text-slate-500`}>
+                  <td className={`${tdRight} tabular-nums text-neutral-500`}>
                     {fmt(r.expected)} <span className="text-xs">{r.unit}</span>
                   </td>
                   <td className="px-4 py-1.5">
@@ -93,7 +93,7 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
                   <td className={`${tdRight} tabular-nums`}>
                     {d.state === "ok" &&
                       (d.diff.isZero() ? (
-                        <span className="text-slate-400">matches</span>
+                        <span className="text-neutral-400">matches</span>
                       ) : (
                         <span className={d.diff.lt(0) ? "text-red-700" : "text-emerald-700"}>
                           {d.diff.gt(0) ? "+" : ""}
@@ -127,7 +127,7 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           {entered} counted, {changes} {changes === 1 ? "difference" : "differences"}. Items left blank are not changed.
           Differences are posted at average cost against the inventory adjustments account.
         </p>

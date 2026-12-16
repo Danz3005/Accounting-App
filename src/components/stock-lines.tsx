@@ -69,10 +69,10 @@ export function StockLinesTable({
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
       <table className="w-full min-w-[720px]">
-        <thead className="bg-slate-50">
-          <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+        <thead className="border-b border-neutral-200">
+          <tr className="text-left text-xs font-medium text-neutral-500">
             <th className="px-3 py-2">Item</th>
             <th className="w-28 px-3 py-2 text-right">In stock</th>
             <th className="w-32 px-3 py-2 text-right">{signed ? "Change (+/−)" : "Quantity"}</th>
@@ -81,7 +81,7 @@ export function StockLinesTable({
             <th className="w-10 px-2 py-2" />
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-neutral-100">
           {lines.map((l, i) => {
             const item = byId.get(l.itemId);
             const here = item && locationId ? (item.stock[locationId] ?? "0") : null;
@@ -124,7 +124,7 @@ export function StockLinesTable({
                   {lineErrors[i] && <p className="mt-1 text-xs text-red-700">{lineErrors[i]}</p>}
                   {!lineErrors[i] && short && <p className="mt-1 text-xs text-amber-700">More than is in stock here</p>}
                 </td>
-                <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-slate-500">
+                <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-neutral-500">
                   {here !== null ? `${fmtQty(here)} ${item!.unit}` : ""}
                 </td>
                 <td className="px-3 py-2">
@@ -141,7 +141,7 @@ export function StockLinesTable({
                 {showCost && (
                   <td className="px-3 py-2">
                     {removing ? (
-                      <p className="pt-1.5 text-right text-xs text-slate-500">at average</p>
+                      <p className="pt-1.5 text-right text-xs text-neutral-500">at average</p>
                     ) : (
                       <input
                         aria-label={`Line ${i + 1} unit cost`}
@@ -165,7 +165,7 @@ export function StockLinesTable({
                     type="button"
                     onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : ls))}
                     disabled={lines.length <= 1}
-                    className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:invisible"
+                    className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:invisible"
                     aria-label={`Remove line ${i + 1}`}
                   >
                     ✕
@@ -176,7 +176,7 @@ export function StockLinesTable({
           })}
         </tbody>
       </table>
-      <div className="border-t border-slate-200 bg-slate-50 px-3 py-2">
+      <div className="border-t border-neutral-200 bg-neutral-50 px-3 py-2">
         <button type="button" onClick={() => setLines((ls) => [...ls, blankStockLine()])} className={btn.ghost}>
           + Add line
         </button>

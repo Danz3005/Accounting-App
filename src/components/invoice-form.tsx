@@ -397,7 +397,7 @@ export function InvoiceForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         {isRecurring && (
           <div className="sm:col-span-6">
             <label className={label} htmlFor={`${formId}-name`}>
@@ -436,7 +436,7 @@ export function InvoiceForm({
           {mode === "invoice" && (
             <Link
               href="/customers/new?returnTo=invoice"
-              className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900"
+              className="mt-1 inline-block text-xs text-neutral-500 underline hover:text-neutral-900"
             >
               + New customer
             </Link>
@@ -459,16 +459,16 @@ export function InvoiceForm({
           <div className="sm:col-span-3">
             <span className={label}>Credits invoice</span>
             {creditedInvoice ? (
-              <p className="py-2 text-sm text-slate-900">
+              <p className="py-2 text-sm text-neutral-900">
                 <Link href={`/invoices/${creditedInvoice.id}`} className="font-medium underline">
                   {creditedInvoice.label}
                 </Link>{" "}
-                <span className="text-slate-500">
+                <span className="text-neutral-500">
                   · up to {inCurrency(creditedInvoice.room, currency)} can still be credited
                 </span>
               </p>
             ) : (
-              <p className="py-2 text-sm text-slate-500">
+              <p className="py-2 text-sm text-neutral-500">
                 None: the whole amount becomes customer credit. To credit an invoice (or return goods), start from the
                 invoice.
               </p>
@@ -525,7 +525,7 @@ export function InvoiceForm({
                 </select>
               </div>
               {recurring?.locked && (
-                <p className="mt-1 text-xs text-slate-500">Fixed once invoices have been created.</p>
+                <p className="mt-1 text-xs text-neutral-500">Fixed once invoices have been created.</p>
               )}
             </div>
             <div className="sm:col-span-2">
@@ -540,7 +540,7 @@ export function InvoiceForm({
                 onChange={(e) => setEndDate(e.target.value)}
                 className={`${input} ${endDate && endDate < issueDate ? "border-red-400" : ""}`}
               />
-              <p className="mt-1 text-xs text-slate-500">Optional. Leave blank to repeat until stopped.</p>
+              <p className="mt-1 text-xs text-neutral-500">Optional. Leave blank to repeat until stopped.</p>
             </div>
           </>
         )}
@@ -621,7 +621,7 @@ export function InvoiceForm({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-neutral-500">
               {isCredit
                 ? "Lines ticked Return put the goods back here, at the cost they left at."
                 : isRecurring
@@ -644,15 +644,15 @@ export function InvoiceForm({
           />
         )}
         {currency && isRecurring && (
-          <p className="text-xs text-slate-500 sm:col-span-6">
+          <p className="text-xs text-neutral-500 sm:col-span-6">
             This customer is invoiced in {currency}. Each draft takes the rate table&apos;s rate when you issue it.
           </p>
         )}
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full min-w-[920px]">
-          <thead className="bg-slate-50">
-            <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-neutral-200">
+            <tr className="text-left text-xs font-medium text-neutral-500">
               <th className="px-3 py-2">Description</th>
               <th className="w-24 px-3 py-2 text-right">Qty</th>
               <th className="w-32 px-3 py-2 text-right">Unit price{currency ? ` (${currency})` : ""}</th>
@@ -662,7 +662,7 @@ export function InvoiceForm({
               <th className="w-10 px-2 py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {lines.map((l, i) => {
               const c = computed[i];
               const problem = serverLineErrors[i] ?? (showProblems ? c.problem : null);
@@ -674,7 +674,7 @@ export function InvoiceForm({
                         aria-label={`Line ${i + 1} item`}
                         value={l.itemId}
                         onChange={(e) => pickItem(l.key, e.target.value)}
-                        className={`${input} text-slate-600`}
+                        className={`${input} text-neutral-600`}
                       >
                         <option value="">No catalog item</option>
                         {items.map((it) => (
@@ -719,7 +719,7 @@ export function InvoiceForm({
                         )}
                         {field === "quantity" && canReturn(l) && (
                           <>
-                            <label className="mt-1.5 flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-slate-600">
+                            <label className="mt-1.5 flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-neutral-600">
                               <input
                                 type="checkbox"
                                 checked={l.returnToStock}
@@ -728,7 +728,7 @@ export function InvoiceForm({
                               />
                               Return
                             </label>
-                            <p className="whitespace-nowrap text-right text-xs text-slate-400">
+                            <p className="whitespace-nowrap text-right text-xs text-neutral-400">
                               up to {editable(money(creditedInvoice?.returnable[Number(l.itemId)] ?? 0).toFixed(4))}
                             </p>
                           </>
@@ -759,10 +759,10 @@ export function InvoiceForm({
                       ))}
                     </select>
                   </td>
-                  <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-slate-900">
+                  <td className="px-3 py-2 pt-3.5 text-right text-sm tabular-nums text-neutral-900">
                     {c.amount ? formatMoney(c.amount) : ""}
                     {c.taxAmount && c.taxAmount.gt(0) && (
-                      <div className="text-xs text-slate-500">+{formatMoney(c.taxAmount)} tax</div>
+                      <div className="text-xs text-neutral-500">+{formatMoney(c.taxAmount)} tax</div>
                     )}
                   </td>
                   <td className="px-2 py-2 text-center">
@@ -770,7 +770,7 @@ export function InvoiceForm({
                       type="button"
                       onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : ls))}
                       disabled={lines.length <= 1}
-                      className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:invisible"
+                      className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:invisible"
                       aria-label={`Remove line ${i + 1}`}
                     >
                       ✕
@@ -781,12 +781,12 @@ export function InvoiceForm({
             })}
           </tbody>
         </table>
-        <div className="border-t border-slate-200 bg-slate-50 px-3 py-2">
+        <div className="border-t border-neutral-200 bg-neutral-50 px-3 py-2">
           <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
             + Add line
           </button>
           {taxCodes.length === 0 && (
-            <p className="mt-1 px-2 text-xs text-slate-500">
+            <p className="mt-1 px-2 text-xs text-neutral-500">
               To charge tax, add your tax codes in{" "}
               <Link href="/settings/tax-codes" className="underline">
                 Settings → Tax codes
@@ -814,21 +814,21 @@ export function InvoiceForm({
             className={input}
           />
         </div>
-        <dl className="space-y-1 self-start rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+        <dl className="space-y-1 self-start rounded-lg border border-neutral-200 bg-white p-4 text-sm">
           <div className="flex justify-between">
-            <dt className="text-slate-500">Subtotal</dt>
+            <dt className="text-neutral-500">Subtotal</dt>
             <dd className="tabular-nums">{formatMoney(totals.subtotal)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-slate-500">Tax</dt>
+            <dt className="text-neutral-500">Tax</dt>
             <dd className="tabular-nums">{formatMoney(totals.taxTotal)}</dd>
           </div>
-          <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+          <div className="flex justify-between border-t border-neutral-200 pt-2 text-base font-semibold">
             <dt>Total{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
           </div>
           {currency && fx && rate.rate && totals.total.gt(0) && (
-            <div className="flex justify-between text-xs text-slate-500">
+            <div className="flex justify-between text-xs text-neutral-500">
               <dt>
                 In {fx.base} at {formatRate(rate.rate)}
               </dt>
@@ -847,7 +847,7 @@ export function InvoiceForm({
 
       {isRecurring ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-neutral-500">
             Each run creates a draft invoice dated on the run date, for you to review and issue. Nothing is posted until
             you issue it.
           </p>
@@ -857,7 +857,7 @@ export function InvoiceForm({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-neutral-500">
             {!canIssue
               ? "Set the Accounts Receivable account in Invoice settings before issuing. You can still save drafts."
               : isCredit
@@ -897,12 +897,12 @@ export function InvoiceForm({
 /** "8 in stock" under the quantity of a stocked line, red when the line asks for more. */
 function StockHint({ item, quantity, locationId }: { item?: CatalogItemOption; quantity: string; locationId: string }) {
   if (!item?.stock) return null;
-  if (!locationId) return <p className="mt-1 text-right text-xs text-slate-500">Choose ship-from</p>;
+  if (!locationId) return <p className="mt-1 text-right text-xs text-neutral-500">Choose ship-from</p>;
   const available = money(item.stock[Number(locationId)] ?? 0);
   const wanted = parseQuantityLike(quantity);
   const short = wanted !== null && wanted.gt(available);
   return (
-    <p className={`mt-1 text-right text-xs ${short ? "text-red-700" : "text-slate-500"}`}>
+    <p className={`mt-1 text-right text-xs ${short ? "text-red-700" : "text-neutral-500"}`}>
       {editable(available.toFixed(4))} in stock
     </p>
   );

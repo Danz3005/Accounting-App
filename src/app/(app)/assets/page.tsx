@@ -52,7 +52,7 @@ export default async function AssetsPage() {
               canSetUp ? (
                 <>
                   Start with the{" "}
-                  <Link href="/assets/classes" className="font-medium text-slate-900 underline">
+                  <Link href="/assets/classes" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                     asset classes
                   </Link>
                   : each has a yearly rate and the accounts it posts to.
@@ -66,7 +66,7 @@ export default async function AssetsPage() {
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Asset</th>
                 <th className={th}>Class</th>
@@ -77,17 +77,17 @@ export default async function AssetsPage() {
                 <th className={th}>Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {assets.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50">
+                <tr key={a.id} className="hover:bg-neutral-50">
                   <td className={`${td} font-medium`}>
-                    <Link href={`/assets/${a.id}`} className="text-slate-900 hover:underline">
+                    <Link href={`/assets/${a.id}`} className="text-navy-800 hover:underline">
                       {a.name}
                     </Link>
-                    {a.reference && <span className="ml-2 text-xs font-normal text-slate-500">{a.reference}</span>}
+                    {a.reference && <span className="ml-2 text-xs font-normal text-neutral-500">{a.reference}</span>}
                   </td>
                   <td className={td}>
-                    {a.className} <span className="text-xs text-slate-500">{formatTaxRate(a.rate)}</span>
+                    {a.className} <span className="text-xs text-neutral-500">{formatTaxRate(a.rate)}</span>
                   </td>
                   <td className={td}>{formatDate(a.acquiredDate)}</td>
                   <td className={tdRight}>
@@ -112,7 +112,7 @@ export default async function AssetsPage() {
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+              <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
                 <td className={td} colSpan={3}>
                   Assets held
                 </td>
@@ -132,7 +132,7 @@ export default async function AssetsPage() {
         )}
       </Card>
       {assets.length > 0 && (
-        <p className="mt-4 text-sm text-slate-500">
+        <p className="mt-4 text-sm text-neutral-500">
           The{" "}
           <Link href="/reports/fixed-assets" className="underline">
             fixed asset schedule

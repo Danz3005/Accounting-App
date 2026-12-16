@@ -54,7 +54,7 @@ function AccountSelect({
         required
         disabled={locked}
         defaultValue={value}
-        className={`${input} ${locked ? "bg-slate-50 text-slate-500" : ""}`}
+        className={`${input} ${locked ? "bg-neutral-50 text-neutral-500" : ""}`}
       >
         <option value="">Choose…</option>
         {options.map((a) => (
@@ -112,7 +112,7 @@ export function AssetClassForm({
             // A read-only field is still submitted, so the rate stays as it is.
             readOnly={locked}
             defaultValue={v.rate ?? editing?.rate ?? ""}
-            className={`${input} text-right tabular-nums ${locked ? "bg-slate-50 text-slate-500" : ""}`}
+            className={`${input} text-right tabular-nums ${locked ? "bg-neutral-50 text-neutral-500" : ""}`}
           />
         </div>
       </div>
@@ -138,7 +138,7 @@ export function AssetClassForm({
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {editing && (
-          <label className="flex items-center gap-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 text-sm text-neutral-700">
             <input
               type="checkbox"
               name="isActive"
@@ -157,13 +157,13 @@ export function AssetClassForm({
         )}
       </div>
       {locked ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-neutral-500">
           Assets of this class have been depreciated, so its rate and accounts are fixed. For new terms, add a new class and
           deactivate this one.
         </p>
       ) : (
         !editing && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-neutral-500">
             A rate of 20% writes an asset off over five years, in equal monthly amounts. Use 0% for assets that are not
             depreciated, such as land.
           </p>
@@ -201,12 +201,12 @@ export function AssetForm({
   const [state, action, pending] = useActionState(saveAssetAction.bind(null, assetId), null);
   // After a failed submit React resets the form; put the typed values back.
   const v = { ...initial, ...state?.values };
-  const fixed = termsLocked ? "bg-slate-50 text-slate-500" : "";
+  const fixed = termsLocked ? "bg-neutral-50 text-neutral-500" : "";
   return (
     <form
       key={JSON.stringify(state?.values ?? null)}
       action={action}
-      className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+      className="max-w-2xl space-y-4 rounded-lg border border-neutral-200 bg-white p-5"
     >
       <FormError state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -271,9 +271,9 @@ export function AssetForm({
           />
         </div>
       </div>
-      <details className="rounded-md border border-slate-200 px-4 py-3" open={Boolean(Number(v.openingAccumulated ?? 0)) || undefined}>
-        <summary className="cursor-pointer text-sm font-medium text-slate-700">Brought over from another system</summary>
-        <p className="mt-2 text-xs text-slate-500">
+      <details className="rounded-md border border-neutral-200 px-4 py-3" open={Boolean(Number(v.openingAccumulated ?? 0)) || undefined}>
+        <summary className="cursor-pointer text-sm font-medium text-neutral-700">Brought over from another system</summary>
+        <p className="mt-2 text-xs text-neutral-500">
           For an asset that was already partly depreciated elsewhere. Leave both blank for one bought new: it is depreciated
           from the month it was bought.
         </p>
@@ -307,7 +307,7 @@ export function AssetForm({
         <textarea id="notes" name="notes" rows={2} maxLength={1000} defaultValue={v.notes ?? ""} className={input} />
       </div>
       {termsLocked && (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-neutral-500">
           This asset has been depreciated, so its class, cost and dates are fixed. Void the depreciation runs that charged it
           to change them.
         </p>

@@ -69,7 +69,7 @@ export function TransferForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         {locationSelect(`${formId}-from`, fromId, setFromId, "From")}
         {locationSelect(`${formId}-to`, toId, setToId, "To")}
         <div className="sm:col-span-2">
@@ -107,7 +107,7 @@ export function TransferForm({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           Transfers move quantity only: the stock keeps its value and average cost, and nothing is posted to the ledger.
         </p>
         <button type="submit" disabled={!canPost || pending} className={btn.primary}>
