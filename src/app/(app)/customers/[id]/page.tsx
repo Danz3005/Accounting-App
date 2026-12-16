@@ -101,16 +101,16 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         <div className="flex flex-col gap-6">
         {owed && (
           <Card>
-            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Owed by age{c.currency ? ` (${c.currency})` : ""}
-              <Link href="/reports/aged-receivables" className="text-xs font-normal text-slate-500 hover:underline">
+              <Link href="/reports/aged-receivables" className="text-xs font-normal text-neutral-500 hover:underline">
                 Aged receivables →
               </Link>
             </h2>
-            <dl className="grid grid-cols-5 divide-x divide-slate-100">
+            <dl className="grid grid-cols-5 divide-x divide-neutral-100">
               {AGING_BUCKETS.map((b) => (
                 <div key={b} className="px-4 py-3">
-                  <dt className="text-xs uppercase tracking-wide text-slate-500">{AGING_BUCKET_LABELS[b]}</dt>
+                  <dt className="text-xs text-neutral-500">{AGING_BUCKET_LABELS[b]}</dt>
                   <dd className="mt-1 text-sm font-medium">
                     <Amount value={owed.buckets[b]} />
                   </dd>
@@ -118,7 +118,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
               ))}
             </dl>
             {!money(owed.credit).isZero() && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
+              <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
                 Less {formatMoney(owed.credit)} of unused credit: {formatMoney(owed.total)} owed in all.
               </p>
             )}
@@ -126,7 +126,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         )}
         {credits.length > 0 && (
           <Card>
-            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Credit available
               {openBalance.gt(0) && canWrite && (
                 <Link href={`/customers/${c.id}/apply-credit`} className={btn.secondary}>
@@ -135,7 +135,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
               )}
             </h2>
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>From</th>
                   <th className={th}>Date</th>
@@ -143,13 +143,13 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                   <th className={thRight} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {credits.map((cr) => (
                   <tr key={cr.key}>
                     <td className={td}>
                       <Link
                         href={cr.type === "payment" ? `/payments/${cr.id}` : `/credit-notes/${cr.id}`}
-                        className="font-medium text-slate-900 hover:underline"
+                        className="font-medium text-navy-800 hover:underline"
                       >
                         {cr.type === "payment" ? "Payment" : "Credit note"} {cr.label}
                       </Link>
@@ -160,7 +160,7 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                     </td>
                     <td className={`${tdRight} whitespace-nowrap`}>
                       {canWrite && (
-                        <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-slate-600 underline hover:text-slate-900">
+                        <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-neutral-600 underline hover:text-neutral-900">
                           Refund
                         </Link>
                       )}
@@ -172,12 +172,12 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           </Card>
         )}
         <Card>
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Invoices</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Invoices</h2>
           {invoices.length === 0 ? (
             <EmptyState title="No invoices for this customer yet" />
           ) : (
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Invoice</th>
                   <th className={th}>Date</th>
@@ -185,11 +185,11 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                   <th className={thRight}>Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {invoices.map((i) => (
-                  <tr key={i.id} className="hover:bg-slate-50">
+                  <tr key={i.id} className="hover:bg-neutral-50">
                     <td className={td}>
-                      <Link href={`/invoices/${i.id}`} className="font-medium text-slate-900 hover:underline">
+                      <Link href={`/invoices/${i.id}`} className="font-medium text-navy-800 hover:underline">
                         {i.label}
                       </Link>
                     </td>
@@ -208,45 +208,45 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
         </Card>
         {(creditNotes.length > 0 || refunds.length > 0) && (
           <Card>
-            <h2 className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-semibold">
+            <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
               Credit notes and refunds
               {c.isActive && canWrite && (
-                <Link href={`/credit-notes/new?customer=${c.id}`} className="text-xs font-normal text-slate-500 hover:underline">
+                <Link href={`/credit-notes/new?customer=${c.id}`} className="text-xs font-normal text-neutral-500 hover:underline">
                   New credit note →
                 </Link>
               )}
             </h2>
             <table className="w-full">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {creditNotes.map((n) => (
-                  <tr key={`cn${n.id}`} className="hover:bg-slate-50">
+                  <tr key={`cn${n.id}`} className="hover:bg-neutral-50">
                     <td className={td}>
-                      <Link href={`/credit-notes/${n.id}`} className="font-medium text-slate-900 hover:underline">
+                      <Link href={`/credit-notes/${n.id}`} className="font-medium text-navy-800 hover:underline">
                         {n.status === "draft" ? "Draft credit note" : n.label}
                       </Link>
-                      {n.invoiceLabel && <span className="ml-2 text-xs text-slate-500">for {n.invoiceLabel}</span>}
+                      {n.invoiceLabel && <span className="ml-2 text-xs text-neutral-500">for {n.invoiceLabel}</span>}
                     </td>
                     <td className={`${td} whitespace-nowrap`}>{formatDate(n.issueDate)}</td>
                     <td className={td}>
                       <CreditNoteStatusBadge status={n.status} unused={n.unused} />
                     </td>
                     <td className={tdRight}>
-                      <Amount value={n.total} className={n.status === "void" ? "text-slate-400 line-through" : ""} />
+                      <Amount value={n.total} className={n.status === "void" ? "text-neutral-400 line-through" : ""} />
                     </td>
                   </tr>
                 ))}
                 {refunds.map((r) => (
-                  <tr key={`rf${r.id}`} className="hover:bg-slate-50">
+                  <tr key={`rf${r.id}`} className="hover:bg-neutral-50">
                     <td className={td}>
-                      <Link href={`/refunds/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                      <Link href={`/refunds/${r.id}`} className="font-medium text-navy-800 hover:underline">
                         Refund {r.label}
                       </Link>
-                      <span className="ml-2 text-xs text-slate-500">of {r.sourceLabel}</span>
+                      <span className="ml-2 text-xs text-neutral-500">of {r.sourceLabel}</span>
                     </td>
                     <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                     <td className={td}>{r.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Paid out</Badge>}</td>
                     <td className={tdRight}>
-                      <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                      <Amount value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
                     </td>
                   </tr>
                 ))}

@@ -127,7 +127,7 @@ export function SupplierPaymentForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-3">
           <label className={label} htmlFor="pay-supplier">Supplier</label>
           <select
@@ -175,7 +175,7 @@ export function SupplierPaymentForm({
             <p className="mt-1 text-xs text-red-700">You applied {cur(total)}, more than was paid</p>
           ) : (
             leftOver.gt(0) && (
-              <p className="mt-1 text-xs text-slate-600">
+              <p className="mt-1 text-xs text-neutral-600">
                 {cur(leftOver)} is left as supplier credit, to apply to later bills or get refunded.
               </p>
             )
@@ -197,7 +197,7 @@ export function SupplierPaymentForm({
             ))}
           </select>
           {currency && fx && (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-neutral-500">
               An account in {currency} or in {fx.base}.
             </p>
           )}
@@ -229,7 +229,7 @@ export function SupplierPaymentForm({
       </div>
 
       {supplierId !== null && money(existingCredit).gt(0) && (
-        <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <div className="rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           You already have {cur(existingCredit)} of unused credit with this supplier.{" "}
           <Link href={`/suppliers/${supplierId}/apply-credit`} className="font-medium underline">
             Apply it to bills
@@ -239,8 +239,8 @@ export function SupplierPaymentForm({
       )}
 
       {supplierId !== null && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
             <h2 className="text-sm font-semibold">Unpaid bills</h2>
             {bills.length > 0 && (
               <button
@@ -253,12 +253,12 @@ export function SupplierPaymentForm({
             )}
           </div>
           {bills.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-slate-500">
+            <p className="px-4 py-8 text-center text-sm text-neutral-500">
               You owe this supplier nothing. Enter the amount paid to keep it as a prepayment (supplier credit).
             </p>
           ) : (
             <table className="w-full min-w-[640px]">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Bill</th>
                   <th className={th}>Due</th>
@@ -267,21 +267,21 @@ export function SupplierPaymentForm({
                   <th className={`${thRight} w-44`}>Payment</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {rows.map(({ inv, bad, over }) => {
                   const err = serverErrors[inv.id] ?? (over ? `Only ${cur(inv.balance)} is due` : null);
                   return (
                     <tr key={inv.id} className="align-top">
                       <td className={td}>
                         {inv.label}
-                        {inv.supplierReference && <div className="text-xs text-slate-500">{inv.supplierReference}</div>}
+                        {inv.supplierReference && <div className="text-xs text-neutral-500">{inv.supplierReference}</div>}
                       </td>
-                      <td className={`${td} whitespace-nowrap text-slate-500`}>{inv.dueDate}</td>
+                      <td className={`${td} whitespace-nowrap text-neutral-500`}>{inv.dueDate}</td>
                       <td className={`${tdRight} tabular-nums`}>{formatMoney(inv.total)}</td>
                       <td className={`${tdRight} tabular-nums`}>
                         <button
                           type="button"
-                          className="underline decoration-dotted hover:text-slate-900"
+                          className="underline decoration-dotted hover:text-neutral-900"
                           title="Pay in full"
                           onClick={() => setApplied((a) => ({ ...a, [inv.id]: cents(inv.balance) }))}
                         >
@@ -304,7 +304,7 @@ export function SupplierPaymentForm({
                   );
                 })}
               </tbody>
-              <tfoot className="border-t border-slate-200">
+              <tfoot className="border-t border-neutral-200">
                 <tr>
                   <td colSpan={4} className={`${tdRight} font-semibold`}>
                     Applied to bills
@@ -331,7 +331,7 @@ export function SupplierPaymentForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           Recording it posts Dr Accounts Payable / Cr the account paid from. Anything not applied to bills stays as
           supplier credit. Payments cannot be edited; void one to correct it.
           {currency && " A difference between this payment's rate and the bills' rates is posted as an exchange gain or loss."}

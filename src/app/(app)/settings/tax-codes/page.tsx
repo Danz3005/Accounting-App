@@ -43,7 +43,7 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
             </EmptyState>
           ) : (
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-neutral-200">
                 <tr>
                   <th className={th}>Code</th>
                   <th className={th}>Name</th>
@@ -52,10 +52,10 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
                   <th className={th}></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {codes.map((c) =>
                   c.id === editId ? (
-                    <tr key={c.id} className="bg-slate-50">
+                    <tr key={c.id} className="bg-neutral-50">
                       <td className={td} colSpan={5}>
                         <TaxCodeForm
                           editing={{
@@ -71,12 +71,12 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
                     </tr>
                   ) : (
                     <tr key={c.id}>
-                      <td className={`${td} font-medium text-slate-900`}>{c.code}</td>
+                      <td className={`${td} font-medium text-neutral-900`}>{c.code}</td>
                       <td className={td}>{c.name}</td>
                       <td className={`${tdRight} tabular-nums`}>{formatTaxRate(c.rate)}</td>
                       <td className={td}>
                         {c.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}
-                        {c.used && <span className="ml-2 text-xs text-slate-500">On posted documents</span>}
+                        {c.used && <span className="ml-2 text-xs text-neutral-500">On posted documents</span>}
                       </td>
                       <td className={`${td} text-right`}>
                         {isOwner && (
@@ -91,11 +91,11 @@ export default async function TaxCodesPage({ searchParams }: PageProps<"/setting
               </tbody>
             </table>
           )}
-          <div className="border-t border-slate-200 px-4 py-4">
-            {isOwner ? <TaxCodeForm /> : <p className="text-sm text-slate-500">Only owners and accountants can add or change tax codes.</p>}
+          <div className="border-t border-neutral-200 px-4 py-4">
+            {isOwner ? <TaxCodeForm /> : <p className="text-sm text-neutral-500">Only owners and accountants can add or change tax codes.</p>}
           </div>
         </Card>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-neutral-500">
           Tax on invoices and tax reclaimed on bills both post to the tax account chosen in{" "}
           <Link href="/invoices/settings" className="underline">
             Invoice settings

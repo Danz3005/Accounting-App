@@ -71,10 +71,10 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
           const total = sum(rows.filter((r) => r.depth === 0).map((r) => money(rollup(r.account))));
           return (
             <Card key={type}>
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
                 <h2 className="text-sm font-semibold">
                   {ACCOUNT_TYPE_LABELS[type]}
-                  <span className="ml-2 text-xs font-normal text-slate-500">
+                  <span className="ml-2 text-xs font-normal text-neutral-500">
                     normal balance: {normalBalance(type)}
                   </span>
                 </h2>
@@ -83,7 +83,7 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
                 </span>
               </div>
               <table className="w-full">
-                <thead className="bg-slate-50">
+                <thead className="border-b border-neutral-200">
                   <tr>
                     <th className={`${th} w-28`}>Code</th>
                     <th className={th}>Name</th>
@@ -91,14 +91,14 @@ export default async function AccountsPage({ searchParams }: PageProps<"/account
                     <th className={thRight}>Balance</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {rows.map(({ account: a, depth }) => (
-                    <tr key={a.id} className={`hover:bg-slate-50 ${a.isActive ? "" : "opacity-50"}`}>
-                      <td className={`${td} tabular-nums text-slate-500`}>{a.code}</td>
+                    <tr key={a.id} className={`hover:bg-neutral-50 ${a.isActive ? "" : "opacity-50"}`}>
+                      <td className={`${td} tabular-nums text-neutral-500`}>{a.code}</td>
                       <td className={td} style={{ paddingLeft: `${1 + depth * 1.25}rem` }}>
                         <Link
                           href={`/accounts/${a.id}`}
-                          className={`hover:underline ${a.isPostable ? "text-slate-900" : "font-semibold text-slate-900"}`}
+                          className={`hover:underline ${a.isPostable ? "text-neutral-900" : "font-semibold text-neutral-900"}`}
                         >
                           {a.name}
                         </Link>

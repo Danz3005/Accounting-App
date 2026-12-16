@@ -57,7 +57,7 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
         }
       />
       {asset.disposedDate && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-700">
           <span>
             Disposed of on {formatDate(asset.disposedDate)}. It is out of the register from that date and is no longer
             depreciated.
@@ -69,16 +69,16 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           {facts.map(([name, value]) => (
             <div key={name}>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{name}</dt>
-              <dd className="mt-0.5 text-sm text-slate-900">{value}</dd>
+              <dt className="text-xs font-medium text-neutral-500">{name}</dt>
+              <dd className="mt-0.5 text-sm text-neutral-900">{value}</dd>
             </div>
           ))}
         </dl>
-        {asset.notes && <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600">{asset.notes}</p>}
+        {asset.notes && <p className="mt-4 border-t border-neutral-200 pt-4 text-sm text-neutral-600">{asset.notes}</p>}
       </Card>
 
       <Card className="mt-6">
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Depreciation</h2>
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Depreciation</h2>
         {asset.history.length === 0 ? (
           <EmptyState title="Not depreciated yet">
             The next{" "}
@@ -89,7 +89,7 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Run</th>
                 <th className={th}>To</th>
@@ -97,11 +97,11 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
                 <th className={thRight}>Charged</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {asset.history.map((h) => (
-                <tr key={h.runId} className={h.status === "void" ? "text-slate-400" : ""}>
+                <tr key={h.runId} className={h.status === "void" ? "text-neutral-400" : ""}>
                   <td className={`${td} font-medium`}>
-                    <Link href={`/assets/depreciation/${h.runId}`} className="text-slate-900 hover:underline">
+                    <Link href={`/assets/depreciation/${h.runId}`} className="text-navy-800 hover:underline">
                       {formatDepreciationNumber(h.runNumber)}
                     </Link>
                   </td>
@@ -120,7 +120,7 @@ export default async function AssetPage({ params }: PageProps<"/assets/[id]">) {
       {canWrite && !asset.disposedDate && (
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Sold or scrapped</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+          <p className="mt-1 max-w-2xl text-sm text-neutral-500">
             Takes the asset out of the register and stops its depreciation from that month. Nothing is posted: record the
             sale itself as a journal entry (accumulated depreciation and the money received in, the cost out, the difference
             as a gain or loss).

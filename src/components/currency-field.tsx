@@ -42,7 +42,7 @@ export function CurrencyField({
           </option>
         ))}
       </select>
-      <p className="mt-1 text-xs text-slate-500">{choice.locked ?? help}</p>
+      <p className="mt-1 text-xs text-neutral-500">{choice.locked ?? help}</p>
     </div>
   );
 }

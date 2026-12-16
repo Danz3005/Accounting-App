@@ -40,7 +40,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
           <label className={label} htmlFor="asOf">As of</label>
           <input id="asOf" name="asOf" type="date" defaultValue={asOf} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
           <input type="checkbox" name="detail" value="1" defaultChecked={detail} /> Show bills
         </label>
         <button type="submit" className={btn.secondary}>
@@ -52,7 +52,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
           <EmptyState title="Nothing was owed to suppliers on this date" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Supplier</th>
                 {AGING_BUCKETS.map((b) => (
@@ -67,13 +67,13 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
               </tr>
             </thead>
             {ar.suppliers.map((c) => (
-              <tbody key={c.supplierId} className="divide-y divide-slate-100 border-t border-slate-100">
-                <tr className="hover:bg-slate-50">
+              <tbody key={c.supplierId} className="divide-y divide-neutral-100 border-t border-neutral-100">
+                <tr className="hover:bg-neutral-50">
                   <td className={`${td} font-medium`}>
                     <Link href={`/suppliers/${c.supplierId}`} className="hover:underline">
                       {c.name}
                     </Link>
-                    <span className="ml-2 text-xs text-slate-400">
+                    <span className="ml-2 text-xs text-neutral-400">
                       {c.bills.length} bill{c.bills.length === 1 ? "" : "s"}
                     </span>
                   </td>
@@ -91,7 +91,7 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                 </tr>
                 {detail &&
                   c.bills.map((i) => (
-                    <tr key={i.id} className="text-slate-500">
+                    <tr key={i.id} className="text-neutral-500">
                       <td className={`${td} pl-8`}>
                         <Link href={`/bills/${i.id}`} className="hover:underline">
                           {i.label}
@@ -114,12 +114,12 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                   ))}
               </tbody>
             ))}
-            <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
+            <tfoot className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold">
               {!money(ar.revaluation).isZero() && (
                 <tr className="font-normal">
                   <td className={td} colSpan={AGING_BUCKETS.length + 2}>
                     Revaluation of foreign payables on this date 
-                    <span className="text-xs text-slate-500">(unrealised, undone the next day)</span>
+                    <span className="text-xs text-neutral-500">(unrealised, undone the next day)</span>
                   </td>
                   <td className={tdRight}>
                     <Amount value={ar.revaluation} />
@@ -136,12 +136,12 @@ export default async function AgedPayablesPage({ searchParams }: PageProps<"/rep
                 <td className={tdRight}>
                   {!money(ar.credit).isZero() && <Amount value={money(ar.credit).neg().toFixed(4)} />}
                 </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                <td className={`${tdRight} border-b-4 border-double border-neutral-400`}>
                   <Amount value={ar.total} />
                 </td>
               </tr>
               {!ar.matches && (
-                <tr className="text-xs font-normal text-slate-500">
+                <tr className="text-xs font-normal text-neutral-500">
                   <td className={td} colSpan={cols}>
                     The ledger&apos;s Accounts Payable differs from unpaid bills less supplier credit, usually because of
                     a manual journal entry to that account (for example a supplier paid by journal entry instead of a

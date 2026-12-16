@@ -24,7 +24,7 @@ export function NewAccountForm({
   const parents = headers.filter((h) => h.type === type);
 
   return (
-    <form action={action} className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+    <form action={action} className="max-w-xl space-y-4 rounded-lg border border-neutral-200 bg-white p-5">
       <FormError state={state} />
       <div className="grid grid-cols-3 gap-4">
         <div>
@@ -51,7 +51,7 @@ export function NewAccountForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-500">{TYPE_HELP[type]}</p>
+        <p className="mt-1 text-xs text-neutral-500">{TYPE_HELP[type]}</p>
       </div>
       <div>
         <label className={label} htmlFor="parentId">Parent (header account)</label>
@@ -68,11 +68,11 @@ export function NewAccountForm({
         <label className={label} htmlFor="description">Description</label>
         <input id="description" name="description" maxLength={500} className={input} />
       </div>
-      <label className="flex items-start gap-2 text-sm text-slate-700">
+      <label className="flex items-start gap-2 text-sm text-neutral-700">
         <input type="checkbox" name="isHeader" className="mt-0.5" />
         <span>
           Header account
-          <span className="block text-xs text-slate-500">
+          <span className="block text-xs text-neutral-500">
             Groups other accounts and cannot be posted to. Code, type and header status cannot change later.
           </span>
         </span>

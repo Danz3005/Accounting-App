@@ -17,7 +17,7 @@ export default async function NewAssetPage() {
       {classes.length === 0 ? (
         <Card>
           <EmptyState title="Add an asset class first">
-            <Link href="/assets/classes" className="font-medium text-slate-900 underline">
+            <Link href="/assets/classes" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Asset classes
             </Link>{" "}
             set the yearly rate and the accounts depreciation posts to.
@@ -25,7 +25,7 @@ export default async function NewAssetPage() {
         </Card>
       ) : (
         <>
-          <p className="mb-4 max-w-2xl text-sm text-slate-500">
+          <p className="mb-4 max-w-2xl text-sm text-neutral-500">
             Adding an asset posts nothing. Record the purchase itself as a bill or a journal entry on the class&apos;s asset
             account, so the register and the ledger agree.
           </p>

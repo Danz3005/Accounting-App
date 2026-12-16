@@ -66,7 +66,7 @@ export function AdjustmentForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-2">
           <label className={label} htmlFor={`${formId}-loc`}>Location</label>
           <select
@@ -112,7 +112,7 @@ export function AdjustmentForm({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-neutral-500">
             {opening
               ? "Usually owner's equity. Choose “already in the ledger” if the Inventory account already holds this value."
               : "Where the gain or loss goes. Usually Inventory Adjustments."}
@@ -142,7 +142,7 @@ export function AdjustmentForm({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-slate-500">
+        <p className="max-w-2xl text-sm text-neutral-500">
           {opening
             ? "Enter the quantity and cost of each item you already hold."
             : "Use a negative quantity to remove stock (it leaves at average cost) and a positive one to add it. Leave the unit cost blank to use the current average."}{" "}

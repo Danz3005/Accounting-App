@@ -14,7 +14,7 @@ export default async function SetupPage() {
   return (
     <div className="mx-auto max-w-md py-10">
       <h1 className="text-2xl font-semibold tracking-tight">Set up your company</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-neutral-500">
         You will be its owner. This creates a starter chart of accounts and monthly fiscal periods for two years.
       </p>
       <SetupForm defaultYear={new Date().getFullYear()} />

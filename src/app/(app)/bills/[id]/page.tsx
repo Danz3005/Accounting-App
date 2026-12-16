@@ -117,7 +117,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </div>
       )}
       {bill.receipt && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Created by posting stock receipt{" "}
           {INVENTORY_ENABLED ? (
             <Link href={`/inventory/receipts/${bill.receipt.id}`} className="font-medium underline">
@@ -130,7 +130,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </div>
       )}
       {bill.journalEntry && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+        <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
           Posted to the ledger as{" "}
           <Link href={`/journal/${bill.journalEntry.id}`} className="font-medium underline">
             entry #{bill.journalEntry.entryNumber}
@@ -164,20 +164,20 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         )}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">From</div>
-            <Link href={`/suppliers/${bill.supplier.id}`} className="mt-1 block font-medium text-slate-900 hover:underline">
+            <div className="text-xs font-medium text-neutral-500">From</div>
+            <Link href={`/suppliers/${bill.supplier.id}`} className="mt-1 block font-medium text-navy-800 hover:underline">
               {bill.supplier.name}
             </Link>
-            {bill.supplier.email && <div className="text-sm text-slate-700">{bill.supplier.email}</div>}
+            {bill.supplier.email && <div className="text-sm text-neutral-700">{bill.supplier.email}</div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start text-sm sm:justify-self-end">
-            <dt className="text-slate-500">Bill date</dt>
+            <dt className="text-neutral-500">Bill date</dt>
             <dd className="text-right font-medium">{formatDate(bill.billDate)}</dd>
-            <dt className="text-slate-500">Due date</dt>
+            <dt className="text-neutral-500">Due date</dt>
             <dd className={`text-right font-medium ${overdue ? "text-red-700" : ""}`}>{formatDate(bill.dueDate)}</dd>
             {bill.supplierReference && (
               <>
-                <dt className="text-slate-500">Their invoice</dt>
+                <dt className="text-neutral-500">Their invoice</dt>
                 <dd className="text-right font-medium">{bill.supplierReference}</dd>
               </>
             )}
@@ -187,20 +187,20 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         {bill.receipt ? (
           <table className="mt-6 w-full text-sm">
             <thead>
-              <tr className="border-b-2 border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+              <tr className="border-b-2 border-neutral-200 text-left text-xs font-medium text-neutral-500">
                 <th className="py-2 pr-3">Item received</th>
                 <th className="px-3 py-2 text-right">Qty</th>
                 <th className="px-3 py-2 text-right">Unit cost</th>
                 <th className="py-2 pl-3 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {bill.receiptLines.map((l) => (
                 <tr key={l.lineNo}>
-                  <td className="py-2.5 pr-3 text-slate-900">
-                    {l.sku && <span className="mr-2 text-slate-400">{l.sku}</span>}
+                  <td className="py-2.5 pr-3 text-neutral-900">
+                    {l.sku && <span className="mr-2 text-neutral-400">{l.sku}</span>}
                     {l.itemName}
-                    <div className="text-xs text-slate-400">Inventory</div>
+                    <div className="text-xs text-neutral-400">Inventory</div>
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">
                     {plain(l.quantity)} {l.unit}
@@ -216,7 +216,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         ) : (
           <table className="mt-6 w-full text-sm">
             <thead>
-              <tr className="border-b-2 border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+              <tr className="border-b-2 border-neutral-200 text-left text-xs font-medium text-neutral-500">
                 <th className="py-2 pr-3">Description</th>
                 <th className="px-3 py-2 text-right">Qty</th>
                 <th className="px-3 py-2 text-right">Unit price</th>
@@ -224,19 +224,19 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                 <th className="py-2 pl-3 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {bill.lines.map((l) => (
                 <tr key={l.id} className="align-top">
-                  <td className="py-2.5 pr-3 text-slate-900">
+                  <td className="py-2.5 pr-3 text-neutral-900">
                     {l.description}
-                    <div className="text-xs text-slate-400">
+                    <div className="text-xs text-neutral-400">
                       {l.accountCode} · {l.accountName}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
                   {showTax && (
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
+                    <td className="px-3 py-2.5 text-right tabular-nums text-neutral-500">
                       {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
                     </td>
                   )}
@@ -252,21 +252,21 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         <div className="mt-4 flex justify-end">
           <dl className="w-64 space-y-1 text-sm">
             <div className="flex justify-between">
-              <dt className="text-slate-500">Subtotal</dt>
+              <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(bill.subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Tax (reclaimable)</dt>
+              <dt className="text-neutral-500">Tax (reclaimable)</dt>
               <dd className="tabular-nums">{formatMoney(bill.taxTotal)}</dd>
             </div>
-            <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t-2 border-neutral-200 pt-2 text-base font-semibold">
               <dt>Total</dt>
               <dd className="tabular-nums">
                 {bill.currency ?? company.baseCurrency} {formatMoney(bill.total)}
               </dd>
             </div>
             {bill.currency && (
-              <div className="flex justify-between text-xs text-slate-500">
+              <div className="flex justify-between text-xs text-neutral-500">
                 {bill.status === "draft" ? (
                   <>
                     <dt>Exchange rate</dt>
@@ -287,10 +287,10 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
             {hasPaid && (
               <>
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">{credits.length > 0 ? "Paid and credited" : "Paid"}</dt>
+                  <dt className="text-neutral-500">{credits.length > 0 ? "Paid and credited" : "Paid"}</dt>
                   <dd className="tabular-nums">−{formatMoney(bill.amountPaid)}</dd>
                 </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+                <div className="flex justify-between border-t border-neutral-200 pt-2 text-base font-semibold">
                   <dt>Balance due</dt>
                   <dd className="tabular-nums">
                     {bill.currency ?? company.baseCurrency} {formatMoney(bill.balanceDue)}
@@ -302,18 +302,18 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </div>
 
         {bill.notes && (
-          <div className="mt-6 border-t border-slate-200 pt-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Notes</div>
-            <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{bill.notes}</p>
+          <div className="mt-6 border-t border-neutral-200 pt-4">
+            <div className="text-xs font-medium text-neutral-500">Notes</div>
+            <p className="mt-1 whitespace-pre-line text-sm text-neutral-700">{bill.notes}</p>
           </div>
         )}
       </Card>
 
       {payments.length > 0 && (
         <Card className="mt-6">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Payments</h2>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Payment</th>
                 <th className={th}>Date</th>
@@ -321,7 +321,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                 <th className={thRight}>Applied</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {payments.map((p) => (
                 <tr key={p.id}>
                   <td className={td}>
@@ -335,9 +335,9 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                     )}
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={`${td} text-neutral-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
                   <td className={tdRight}>
-                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount value={p.amount} className={p.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                 </tr>
               ))}
@@ -348,9 +348,9 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
 
       {creditRows.length > 0 && (
         <Card className="mt-6">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Credit notes</h2>
+          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Credit notes</h2>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Credit note</th>
                 <th className={th}>Date</th>
@@ -358,14 +358,14 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                 <th className={thRight}>Applied to this bill</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {creditRows.map((c) => (
                 <tr key={c.id}>
                   <td className={td}>
                     <Link href={`/supplier-credits/${c.id}`} className="font-medium hover:underline">
                       {c.label}
                     </Link>
-                    {c.forThisBill && <span className="ml-2 text-xs text-slate-500">for this bill</span>}
+                    {c.forThisBill && <span className="ml-2 text-xs text-neutral-500">for this bill</span>}
                     {c.status !== "posted" && (
                       <span className="ml-2">
                         <Badge tone={c.status === "draft" ? "amber" : "slate"}>{c.status === "draft" ? "Draft" : "Void"}</Badge>
@@ -374,7 +374,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(c.date)}</td>
                   <td className={tdRight}>
-                    {c.total && <Amount value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />}
+                    {c.total && <Amount value={c.total} className={c.status === "void" ? "text-neutral-400 line-through" : ""} />}
                   </td>
                   <td className={tdRight}>{c.status === "posted" && <Amount value={c.applied} blankZero />}</td>
                 </tr>
@@ -388,7 +388,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Cancel this bill</h2>
           {bill.receipt ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               This bill belongs to stock receipt{" "}
               {INVENTORY_ENABLED ? (
                 <Link href={`/inventory/receipts/${bill.receipt.id}`} className="underline">
@@ -401,18 +401,18 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
               {hasPaid || linkedPosted.length > 0 ? ", after voiding the payments and credit notes on this bill" : ""}.
             </p>
           ) : linkedPosted.length > 0 ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               Credit note {linkedPosted.map((c) => c.label).join(", ")} credits this bill. To cancel the bill, void the
               credit note first.
             </p>
           ) : hasPaid ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               {inCurrency(bill.amountPaid, bill.currency)} has been paid or credited on this bill. To cancel it, void its
               payments (and the credit notes applied to it) first.
             </p>
           ) : (
             <>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-neutral-500">
                 Posted bills cannot be edited or deleted. Voiding posts a reversing entry and keeps the bill on file,
                 marked void, with its number.
               </p>

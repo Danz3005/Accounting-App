@@ -40,7 +40,7 @@ export default async function ApplySupplierCreditPage({ params, searchParams }: 
         <Card>
           <EmptyState title="This supplier has no unpaid bills">
             The credit stays on file for the next bill, or when the supplier pays it back you can{" "}
-            <Link href={`/supplier-refunds/new?source=${initial.key}`} className="font-medium text-slate-900 underline">
+            <Link href={`/supplier-refunds/new?source=${initial.key}`} className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               record the refund
             </Link>
             .

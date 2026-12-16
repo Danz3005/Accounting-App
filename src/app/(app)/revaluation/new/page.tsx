@@ -75,7 +75,7 @@ export default async function NewRevaluationPage({ searchParams }: PageProps<"/r
       {preview.rows.length > 0 && (
         <Card className="mt-6 p-5">
           <h2 className="text-base font-semibold">Post</h2>
-          <ul className="mb-4 mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
+          <ul className="mb-4 mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-600">
             <li>
               Receivables and payables are adjusted on {formatDate(date)} and put back on {formatDate(addDays(date, 1))}, so
               invoices and bills keep the rates they were booked at.
@@ -84,7 +84,7 @@ export default async function NewRevaluationPage({ searchParams }: PageProps<"/r
             <li>Both dates must be in an open period. Only the latest revaluation can be voided.</li>
           </ul>
           {preview.nothingToPost && preview.missingRates.length === 0 && (
-            <p className="mb-3 text-sm text-slate-500">Every balance is already at this date&apos;s rate: there is nothing to post.</p>
+            <p className="mb-3 text-sm text-neutral-500">Every balance is already at this date&apos;s rate: there is nothing to post.</p>
           )}
           <PostRevaluationForm date={date} disabled={blocked} />
         </Card>

@@ -46,14 +46,14 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
         {payments.length === 0 ? (
           <EmptyState title={q ? "No payments match" : "No payments yet"}>
             {!q && canWrite && (
-              <Link href="/supplier-payments/new" className="font-medium text-slate-900 underline">
+              <Link href="/supplier-payments/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Record your first supplier payment
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Payment</th>
                 <th className={th}>Date</th>
@@ -66,11 +66,11 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {payments.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
+                <tr key={p.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/supplier-payments/${p.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/supplier-payments/${p.id}`} className="font-medium text-navy-800 hover:underline">
                       {p.label}
                     </Link>
                     {p.status === "void" && (
@@ -81,10 +81,10 @@ export default async function SupplierPaymentsPage({ searchParams }: PageProps<"
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
                   <td className={td}>{p.supplierName}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
-                  <td className={`${td} text-slate-500`}>{p.reference}</td>
+                  <td className={`${td} text-neutral-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                  <td className={`${td} text-neutral-500`}>{p.reference}</td>
                   <td className={tdRight}>
-                    <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-neutral-400 line-through" : ""} />
                   </td>
                   <td className={tdRight}>{p.status === "posted" && <Amount currency={p.currency} value={p.unused} blankZero />}</td>
                 </tr>

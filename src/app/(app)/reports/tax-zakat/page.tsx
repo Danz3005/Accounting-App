@@ -38,7 +38,7 @@ export default async function TaxZakatEstimatePage({ searchParams }: PageProps<"
         <button type="submit" className={btn.secondary}>
           Update
         </button>
-        <p className="pb-2 text-sm text-slate-500">
+        <p className="pb-2 text-sm text-neutral-500">
           The profit is the year&apos;s{" "}
           <Link href={`/reports/profit-and-loss?from=${year}-01-01&to=${year}-12-31`} className="underline">
             profit &amp; loss

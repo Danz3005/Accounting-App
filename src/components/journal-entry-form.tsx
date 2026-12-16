@@ -185,7 +185,7 @@ export function JournalEntryForm({
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
         <div>
           <label className={label} htmlFor={`${formId}-date`}>Date</label>
           <input
@@ -222,10 +222,10 @@ export function JournalEntryForm({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full min-w-[720px]">
-          <thead className="bg-slate-50">
-            <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-neutral-200">
+            <tr className="text-left text-xs font-medium text-neutral-500">
               <th className="w-[38%] px-3 py-2">Account</th>
               <th className="px-3 py-2">Memo</th>
               <th className="w-36 px-3 py-2 text-right">Debit</th>
@@ -233,7 +233,7 @@ export function JournalEntryForm({
               <th className="w-10 px-2 py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {lines.map((l, i) => {
               const problem = serverLineErrors[i] ?? (state?.error ? rowProblems[i] : null);
               return (
@@ -290,7 +290,7 @@ export function JournalEntryForm({
                       type="button"
                       onClick={() => setLines((ls) => (ls.length > 2 ? ls.filter((x) => x.key !== l.key) : ls))}
                       disabled={lines.length <= 2}
-                      className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:invisible"
+                      className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:invisible"
                       aria-label={`Remove line ${i + 1}`}
                     >
                       ✕
@@ -300,7 +300,7 @@ export function JournalEntryForm({
               );
             })}
           </tbody>
-          <tfoot className="border-t-2 border-slate-200 bg-slate-50">
+          <tfoot className="border-t-2 border-neutral-200 bg-neutral-50">
             <tr>
               <td className="px-3 py-2" colSpan={2}>
                 <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
@@ -320,11 +320,11 @@ export function JournalEntryForm({
           {balanced ? (
             <span className="font-medium text-emerald-700">✓ Balanced</span>
           ) : difference.isZero() ? (
-            <span className="text-slate-500">Enter at least two lines.</span>
+            <span className="text-neutral-500">Enter at least two lines.</span>
           ) : (
             <span className="font-medium text-amber-700">
               Out of balance by {formatMoney(difference.abs())} ({difference.gt(0) ? "more debits" : "more credits"}).
-              <span className="ml-1 font-normal text-slate-500">Double-click an amount cell to fill the difference.</span>
+              <span className="ml-1 font-normal text-neutral-500">Double-click an amount cell to fill the difference.</span>
             </span>
           )}
         </div>
@@ -386,7 +386,7 @@ function ForeignAmount({
         placeholder="0.00"
         className={`${input} w-36 text-right tabular-nums ${line.foreign.trim() !== "" && !foreign ? "border-red-400" : ""}`}
       />
-      <span className="text-xs text-slate-500">
+      <span className="text-xs text-neutral-500">
         {foreign && foreign.gt(0) && base.gt(0)
           ? `1 ${currency} = ${formatRate(base.div(foreign).toDecimalPlaces(8).toFixed(8))} ${fx?.base ?? ""}`
           : rate

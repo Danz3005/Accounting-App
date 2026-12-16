@@ -52,7 +52,7 @@ export default async function NewDepreciationRunPage({ searchParams }: PageProps
               </EmptyState>
             ) : (
               <table className="w-full">
-                <thead className="bg-slate-50">
+                <thead className="border-b border-neutral-200">
                   <tr>
                     <th className={th}>Asset</th>
                     <th className={th}>Class</th>
@@ -62,12 +62,12 @@ export default async function NewDepreciationRunPage({ searchParams }: PageProps
                     <th className={thRight}>Net book value after</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {preview.lines.map((l) => (
                     <tr key={l.assetId}>
-                      <td className={`${td} font-medium text-slate-900`}>
+                      <td className={`${td} font-medium text-neutral-900`}>
                         {l.name}
-                        {l.reference && <span className="ml-2 text-xs font-normal text-slate-500">{l.reference}</span>}
+                        {l.reference && <span className="ml-2 text-xs font-normal text-neutral-500">{l.reference}</span>}
                       </td>
                       <td className={td}>{l.className}</td>
                       <td className={tdRight}>
@@ -86,7 +86,7 @@ export default async function NewDepreciationRunPage({ searchParams }: PageProps
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+                  <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
                     <td className={td} colSpan={4}>
                       Depreciation to post
                     </td>
@@ -103,7 +103,7 @@ export default async function NewDepreciationRunPage({ searchParams }: PageProps
           {preview.lines.length > 0 && (
             <Card className="mt-6 p-5">
               <h2 className="text-base font-semibold">Post</h2>
-              <ul className="mb-4 mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
+              <ul className="mb-4 mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-600">
                 <li>
                   One journal entry dated {formatDate(date)}: Dr depreciation expense / Cr accumulated depreciation, per class.
                 </li>

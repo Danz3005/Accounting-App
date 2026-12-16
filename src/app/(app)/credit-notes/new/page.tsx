@@ -40,7 +40,7 @@ export default async function NewCreditNotePage({ searchParams }: PageProps<"/cr
       {customers.length === 0 ? (
         <Card>
           <EmptyState title="Add a customer first">
-            <Link href="/customers/new" className="font-medium text-slate-900 underline">
+            <Link href="/customers/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Create a customer
             </Link>
           </EmptyState>

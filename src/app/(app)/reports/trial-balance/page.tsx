@@ -30,7 +30,7 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
           <label className={label} htmlFor="asOf">As of</label>
           <input id="asOf" name="asOf" type="date" defaultValue={asOf} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
           <input type="checkbox" name="zero" value="1" defaultChecked={includeZero} /> Show zero balances
         </label>
         <button type="submit" className={btn.secondary}>
@@ -42,7 +42,7 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
           <EmptyState title="No posted activity up to this date" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={`${th} w-28`}>Code</th>
                 <th className={th}>Account</th>
@@ -51,16 +51,16 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
                 <th className={thRight}>Credit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {tb.rows.map((r) => (
-                <tr key={r.accountId} className="hover:bg-slate-50">
-                  <td className={`${td} tabular-nums text-slate-500`}>{r.code}</td>
+                <tr key={r.accountId} className="hover:bg-neutral-50">
+                  <td className={`${td} tabular-nums text-neutral-500`}>{r.code}</td>
                   <td className={td}>
                     <Link href={`/accounts/${r.accountId}?to=${asOf}`} className="hover:underline">
                       {r.name}
                     </Link>
                   </td>
-                  <td className={`${td} text-slate-500`}>{ACCOUNT_TYPE_LABELS[r.type]}</td>
+                  <td className={`${td} text-neutral-500`}>{ACCOUNT_TYPE_LABELS[r.type]}</td>
                   <td className={tdRight}>
                     <Amount value={r.debitBalance} blankZero />
                   </td>
@@ -70,15 +70,15 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
                 </tr>
               ))}
             </tbody>
-            <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
+            <tfoot className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold">
               <tr>
                 <td className={td} colSpan={3}>
                   Total
                 </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                <td className={`${tdRight} border-b-4 border-double border-neutral-400`}>
                   <Amount value={tb.totalDebit} />
                 </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                <td className={`${tdRight} border-b-4 border-double border-neutral-400`}>
                   <Amount value={tb.totalCredit} />
                 </td>
               </tr>

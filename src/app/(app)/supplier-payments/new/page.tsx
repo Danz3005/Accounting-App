@@ -40,7 +40,7 @@ export default async function NewSupplierPaymentPage({ searchParams }: PageProps
       {suppliers.length === 0 ? (
         <Card>
           <EmptyState title="No suppliers yet">
-            <Link href="/suppliers/new" className="font-medium text-slate-900 underline">
+            <Link href="/suppliers/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
               Add a supplier
             </Link>
           </EmptyState>

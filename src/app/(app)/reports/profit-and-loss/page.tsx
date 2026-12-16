@@ -42,7 +42,7 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
           <label className={label} htmlFor="to">To</label>
           <input id="to" name="to" type="date" defaultValue={to} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
           <input type="checkbox" name="compare" value="1" defaultChecked={compare} /> Compare with previous period
         </label>
         <button type="submit" className={btn.secondary}>
@@ -51,7 +51,7 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
       </form>
       <Card>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Account</th>
               <th className={`${thRight} w-40`}>

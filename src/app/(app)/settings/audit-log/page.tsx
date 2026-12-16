@@ -100,7 +100,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
           <EmptyState title="No changes match these filters" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={`${th} w-44`}>When</th>
                 <th className={th}>User</th>
@@ -109,14 +109,14 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
                 <th className={th}>Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {page.rows.map((r) => {
                 const href = auditEntityHref(r.entityType, r.entityId);
                 const what = `${AUDIT_ENTITY_LABELS[r.entityType as AuditEntityType] ?? r.entityType} #${r.entityId}`;
                 return (
-                  <tr key={r.id} className="align-top hover:bg-slate-50">
-                    <td className={`${td} whitespace-nowrap text-slate-500`}>{time.format(r.createdAt)}</td>
-                    <td className={td}>{r.actor ?? <span className="text-slate-400">System</span>}</td>
+                  <tr key={r.id} className="align-top hover:bg-neutral-50">
+                    <td className={`${td} whitespace-nowrap text-neutral-500`}>{time.format(r.createdAt)}</td>
+                    <td className={td}>{r.actor ?? <span className="text-neutral-400">System</span>}</td>
                     <td className={`${td} whitespace-nowrap`}>{r.action.replaceAll("_", " ")}</td>
                     <td className={`${td} whitespace-nowrap`}>
                       {href ? (
@@ -127,7 +127,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
                         what
                       )}
                     </td>
-                    <td className={`${td} max-w-md break-words text-xs text-slate-500`}>
+                    <td className={`${td} max-w-md break-words text-xs text-neutral-500`}>
                       {formatAuditDetails(r.details)}
                     </td>
                   </tr>

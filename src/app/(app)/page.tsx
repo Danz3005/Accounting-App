@@ -55,8 +55,8 @@ export default async function DashboardPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6">
         {ACCOUNT_TYPES.map((t) => (
           <Link key={t} href={profitLink(t) ? "/reports/profit-and-loss" : "/reports/balance-sheet"}>
-            <Card className="h-full p-4 hover:border-slate-300">
-              <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <Card className="h-full p-4 hover:border-neutral-300">
+              <div className="text-xs font-medium text-neutral-500">
                 {ACCOUNT_TYPE_LABELS[t]}
                 {profitLink(t) && ` ${year}`}
               </div>
@@ -67,8 +67,8 @@ export default async function DashboardPage() {
           </Link>
         ))}
         <Link href="/reports/profit-and-loss">
-          <Card className="h-full p-4 hover:border-slate-300">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Net income {year}</div>
+          <Card className="h-full p-4 hover:border-neutral-300">
+            <div className="text-xs font-medium text-neutral-500">Net income {year}</div>
             <div className="mt-1 text-lg font-semibold">
               <Amount value={netIncome.toFixed(4)} />
             </div>
@@ -166,7 +166,7 @@ export default async function DashboardPage() {
       </div>
 
       <Card>
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
           <h2 className="text-sm font-semibold">Recent journal entries</h2>
           <Link href="/journal" className={btn.ghost}>
             View all →
@@ -175,14 +175,14 @@ export default async function DashboardPage() {
         {recent.length === 0 ? (
           <EmptyState title="No journal entries yet">
             {canWrite && (
-              <Link href="/journal/new" className="font-medium text-slate-900 underline">
+              <Link href="/journal/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Record your first entry
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>#</th>
                 <th className={th}>Date</th>
@@ -191,13 +191,13 @@ export default async function DashboardPage() {
                 <th className={thRight}>Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {recent.map((e) => (
-                <tr key={e.id} className="hover:bg-slate-50">
-                  <td className={`${td} tabular-nums text-slate-500`}>{e.entryNumber ?? "—"}</td>
+                <tr key={e.id} className="hover:bg-neutral-50">
+                  <td className={`${td} tabular-nums text-neutral-500`}>{e.entryNumber ?? "—"}</td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(e.entryDate)}</td>
                   <td className={td}>
-                    <Link href={`/journal/${e.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/journal/${e.id}`} className="font-medium text-navy-800 hover:underline">
                       {e.description}
                     </Link>
                   </td>

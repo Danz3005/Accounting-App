@@ -14,7 +14,7 @@ export default async function ViewOnlyPage() {
   return (
     <div className="py-16 text-center">
       <h1 className="text-xl font-semibold">{canWrite ? "Nothing to see here" : "You have view-only access"}</h1>
-      <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
+      <p className="mx-auto mt-2 max-w-md text-sm text-neutral-500">
         {canWrite
           ? `Your role (${ROLE_LABELS[role]}) can enter and change transactions.`
           : `${permissionDenied(role, "books.write")} That page is for entering or changing something. An owner can change your role on the Members page.`}

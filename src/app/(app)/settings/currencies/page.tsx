@@ -51,9 +51,9 @@ export default async function CurrenciesPage() {
 
       <div className="space-y-6">
         <Card>
-          <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Currencies</div>
+          <div className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Currencies</div>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Currency</th>
                 <th className={thRight}>Rate today</th>
@@ -61,12 +61,12 @@ export default async function CurrenciesPage() {
                 <th className={th}></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               <tr>
-                <td className={`${td} font-medium text-slate-900`}>
+                <td className={`${td} font-medium text-neutral-900`}>
                   {currencyLabel(ctx.base)} <Badge tone="blue">Base</Badge>
                 </td>
-                <td className={`${tdRight} tabular-nums text-slate-400`}>1.0000</td>
+                <td className={`${tdRight} tabular-nums text-neutral-400`}>1.0000</td>
                 <td className={td}>The ledger and every report</td>
                 <td className={td}></td>
               </tr>
@@ -74,7 +74,7 @@ export default async function CurrenciesPage() {
                 const rate = current.get(code);
                 return (
                   <tr key={code}>
-                    <td className={`${td} font-medium text-slate-900`}>
+                    <td className={`${td} font-medium text-neutral-900`}>
                       {currencyLabel(code)}
                     </td>
                     <td className={`${tdRight} tabular-nums`}>
@@ -87,11 +87,11 @@ export default async function CurrenciesPage() {
               })}
             </tbody>
           </table>
-          <div className="border-t border-slate-200 px-4 py-4">
+          <div className="border-t border-neutral-200 px-4 py-4">
             {isOwner ? (
               <AddCurrencyForm options={addable} />
             ) : (
-              <p className="text-sm text-slate-500">Only owners and accountants can add or remove currencies.</p>
+              <p className="text-sm text-neutral-500">Only owners and accountants can add or remove currencies.</p>
             )}
           </div>
         </Card>
@@ -99,15 +99,15 @@ export default async function CurrenciesPage() {
         {ctx.foreign.length > 0 && (
           <>
             <Card>
-              <div className="border-b border-slate-200 px-4 py-3">
+              <div className="border-b border-neutral-200 px-4 py-3">
                 <div className="text-sm font-semibold">Exchange rates</div>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-neutral-500">
                   How many {ctx.base} one unit of the currency is worth. New documents propose the latest rate on or before
                   their date; documents already posted keep the rate they were booked at.
                 </p>
               </div>
               {canWrite && (
-                <div className="border-b border-slate-200 px-4 py-4">
+                <div className="border-b border-neutral-200 px-4 py-4">
                   <RateForm currencies={ctx.foreign} baseCurrency={ctx.base} today={today} />
                 </div>
               )}
@@ -115,7 +115,7 @@ export default async function CurrenciesPage() {
                 <EmptyState title="No rates yet">{canWrite && "Add a rate for each currency before posting documents in it."}</EmptyState>
               ) : (
                 <table className="w-full">
-                  <thead className="bg-slate-50">
+                  <thead className="border-b border-neutral-200">
                     <tr>
                       <th className={th}>From date</th>
                       <th className={th}>Currency</th>
@@ -123,11 +123,11 @@ export default async function CurrenciesPage() {
                       <th className={th}></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-100">
                     {rates.map((r) => (
                       <tr key={r.id}>
                         <td className={td}>{formatDate(r.date)}</td>
-                        <td className={`${td} font-medium text-slate-900`}>
+                        <td className={`${td} font-medium text-neutral-900`}>
                           {r.currency} {current.get(r.currency)?.id === r.id && <Badge tone="green">In force</Badge>}
                         </td>
                         <td className={`${tdRight} tabular-nums`}>{formatRate(r.rate)}</td>
@@ -145,7 +145,7 @@ export default async function CurrenciesPage() {
 
             <Card className="p-5">
               <h2 className="text-base font-semibold">Exchange accounts</h2>
-              <p className="mb-4 mt-1 max-w-2xl text-sm text-slate-600">
+              <p className="mb-4 mt-1 max-w-2xl text-sm text-neutral-600">
                 Where exchange differences are posted. Unrealised differences come from a{" "}
                 <Link href="/revaluation" className="underline">
                   revaluation
@@ -159,7 +159,7 @@ export default async function CurrenciesPage() {
                   unrealisedId={ctx.fxUnrealisedAccountId}
                 />
               ) : (
-                <p className="text-sm text-slate-500">Only owners and accountants can change these accounts.</p>
+                <p className="text-sm text-neutral-500">Only owners and accountants can change these accounts.</p>
               )}
             </Card>
           </>

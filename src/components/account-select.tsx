@@ -39,7 +39,7 @@ export function AccountSelect({
           </option>
         ))}
       </select>
-      {help && <p className="mt-1 text-xs text-slate-500">{help}</p>}
+      {help && <p className="mt-1 text-xs text-neutral-500">{help}</p>}
     </div>
   );
 }

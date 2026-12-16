@@ -45,13 +45,13 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         }
       />
       {hasCredit && (
-        <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <div className="mb-4 rounded-md border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-navy-900">
           {inCurrency(p.unusedCredit, p.currency)} of this payment is not applied to any invoice. It is held as customer credit
           (in Accounts Receivable) until you apply it to an invoice or refund it.
         </div>
       )}
 
-      <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+      <div className="mb-4 rounded-md border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
         {p.journalEntry && (
           <>
             Posted as{" "}
@@ -77,7 +77,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
       <Card className="mb-6">
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Customer</dt>
+            <dt className="text-xs text-neutral-500">Customer</dt>
             <dd className="mt-0.5">
               <Link href={`/customers/${p.customerId}`} className="hover:underline">
                 {p.customerName}
@@ -85,17 +85,17 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date received</dt>
+            <dt className="text-xs text-neutral-500">Date received</dt>
             <dd className="mt-0.5">{formatDate(p.paymentDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Deposited to</dt>
+            <dt className="text-xs text-neutral-500">Deposited to</dt>
             <dd className="mt-0.5">
               {p.depositAccount.code} · {p.depositAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Method / reference</dt>
+            <dt className="text-xs text-neutral-500">Method / reference</dt>
             <dd className="mt-0.5">
               {PAYMENT_METHOD_LABELS[p.method]}
               {p.reference && ` · ${p.reference}`}
@@ -103,35 +103,35 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
           </div>
         </dl>
         {p.currency && (
-          <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-1 gap-4 border-t border-neutral-200 p-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dt className="text-xs text-neutral-500">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
                 1 {p.currency} = {formatRate(p.exchangeRate)} {company.baseCurrency}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Worth in {company.baseCurrency}</dt>
+              <dt className="text-xs text-neutral-500">Worth in {company.baseCurrency}</dt>
               <dd className="mt-0.5 tabular-nums">{formatMoney(p.baseAmount)}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dt className="text-xs text-neutral-500">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={exchangeGain.toFixed(4)} />{" "}
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-neutral-500">
                   the difference between this payment&apos;s rate and the rates its invoices were booked at
                 </span>
               </dd>
             </div>
           </dl>
         )}
-        {p.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{p.notes}</p>}
+        {p.notes && <p className="whitespace-pre-line border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{p.notes}</p>}
       </Card>
 
       <Card className="overflow-x-auto">
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Applied to</h2>
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Applied to</h2>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Invoice</th>
               <th className={th}>Applied on</th>
@@ -140,7 +140,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
               {p.currency && <th className={thRight}>Gain / (loss) in {company.baseCurrency}</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {p.allocations.map((a, i) => (
               <tr key={i}>
                 <td className={td}>
@@ -178,23 +178,23 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
                 <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
                 <td className={tdRight} />
                 <td className={tdRight}>
-                  <Amount currency={p.currency} value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                  <Amount currency={p.currency} value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
                 </td>
                 {p.currency && <td className={tdRight} />}
               </tr>
             ))}
             {p.allocations.length === 0 && p.refunds.length === 0 && (
               <tr>
-                <td colSpan={p.currency ? 5 : 4} className={`${td} text-slate-500`}>
+                <td colSpan={p.currency ? 5 : 4} className={`${td} text-neutral-500`}>
                   Not applied to any invoice yet.
                 </td>
               </tr>
             )}
           </tbody>
-          <tfoot className="border-t border-slate-200">
+          <tfoot className="border-t border-neutral-200">
             {p.status === "posted" && (
               <tr>
-                <td colSpan={3} className={`${tdRight} text-slate-500`}>
+                <td colSpan={3} className={`${tdRight} text-neutral-500`}>
                   Unused credit
                 </td>
                 <td className={tdRight}>
@@ -224,12 +224,12 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         <Card className="mt-6 p-4">
           <h2 className="text-sm font-semibold">Void this payment</h2>
           {postedRefunds.length > 0 ? (
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-neutral-500">
               {inCurrency(p.refunded, p.currency)} of this payment was refunded. To void the payment, void its refunds first.
             </p>
           ) : (
             <>
-              <p className="mb-3 mt-1 text-sm text-slate-500">
+              <p className="mb-3 mt-1 text-sm text-neutral-500">
                 Payments cannot be edited or deleted. Voiding posts a reversing entry and the invoices become unpaid
                 again.
               </p>

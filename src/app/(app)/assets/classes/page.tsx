@@ -42,7 +42,7 @@ export default async function AssetClassesPage({ searchParams }: PageProps<"/ass
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Class</th>
                 <th className={thRight}>Rate a year</th>
@@ -54,10 +54,10 @@ export default async function AssetClassesPage({ searchParams }: PageProps<"/ass
                 <th className={th}></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {classes.map((c) =>
                 c.id === editId ? (
-                  <tr key={c.id} className="bg-slate-50">
+                  <tr key={c.id} className="bg-neutral-50">
                     <td className={td} colSpan={8}>
                       <AssetClassForm
                         assetAccounts={assetAccounts}
@@ -77,7 +77,7 @@ export default async function AssetClassesPage({ searchParams }: PageProps<"/ass
                   </tr>
                 ) : (
                   <tr key={c.id}>
-                    <td className={`${td} font-medium text-slate-900`}>{c.name}</td>
+                    <td className={`${td} font-medium text-neutral-900`}>{c.name}</td>
                     <td className={`${tdRight} tabular-nums`}>{formatTaxRate(c.rate)}</td>
                     <td className={td}>{accountLabel(c.assetAccountId)}</td>
                     <td className={td}>{accountLabel(c.accumulatedAccountId)}</td>
@@ -97,15 +97,15 @@ export default async function AssetClassesPage({ searchParams }: PageProps<"/ass
             </tbody>
           </table>
         )}
-        <div className="border-t border-slate-200 px-4 py-4">
+        <div className="border-t border-neutral-200 px-4 py-4">
           {canSetUp ? (
             <AssetClassForm assetAccounts={assetAccounts} expenseAccounts={expenseAccounts} />
           ) : (
-            <p className="text-sm text-slate-500">Only owners and accountants can add or change asset classes.</p>
+            <p className="text-sm text-neutral-500">Only owners and accountants can add or change asset classes.</p>
           )}
         </div>
       </Card>
-      <p className="mt-4 max-w-3xl text-sm text-slate-500">
+      <p className="mt-4 max-w-3xl text-sm text-neutral-500">
         Accumulated depreciation is an asset account with a credit balance. If the chart has none yet, add one under{" "}
         <Link href="/accounts" className="underline">
           Chart of Accounts

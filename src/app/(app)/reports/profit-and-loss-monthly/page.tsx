@@ -9,9 +9,9 @@ export const metadata = { title: "Profit & loss by month" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Fourteen columns: tighter cells than the other statements, and the card scrolls sideways on a narrow screen.
-const head = "px-3 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-slate-500";
-const cell = "whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-slate-900";
-const name = "px-4 py-2 text-sm text-slate-700";
+const head = "px-3 py-2.5 text-right text-xs font-medium text-neutral-500";
+const cell = "whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-neutral-900";
+const name = "px-4 py-2 text-sm text-neutral-700";
 
 function Figures({ months, total, className = "" }: { months: string[]; total: string; className?: string }) {
   return (
@@ -21,7 +21,7 @@ function Figures({ months, total, className = "" }: { months: string[]; total: s
           <Amount value={m} blankZero />
         </td>
       ))}
-      <td className={`${cell} ${className} border-l border-slate-200 font-medium`}>
+      <td className={`${cell} ${className} border-l border-neutral-200 font-medium`}>
         <Amount value={total} />
       </td>
     </>
@@ -30,15 +30,15 @@ function Figures({ months, total, className = "" }: { months: string[]; total: s
 
 function SectionRows({ section, href }: { section: MonthlySection; href: (accountId: number) => string }) {
   return (
-    <tbody className="border-t border-slate-200">
-      <tr className="bg-slate-50">
-        <td className={`${name} font-semibold text-slate-900`} colSpan={14}>
+    <tbody className="border-t border-neutral-200">
+      <tr className="bg-neutral-50">
+        <td className={`${name} font-semibold text-neutral-900`} colSpan={14}>
           {section.title}
         </td>
       </tr>
       {section.groups.length === 0 && (
         <tr>
-          <td className={`${name} pl-8 text-slate-400`} colSpan={14}>
+          <td className={`${name} pl-8 text-neutral-400`} colSpan={14}>
             Nothing in this year
           </td>
         </tr>
@@ -52,7 +52,7 @@ function SectionRows({ section, href }: { section: MonthlySection; href: (accoun
       })}
       <tr className="font-semibold">
         <td className={name}>Total {section.title.toLowerCase()}</td>
-        <Figures months={section.months} total={section.total} className="border-t border-slate-300" />
+        <Figures months={section.months} total={section.total} className="border-t border-neutral-300" />
       </tr>
     </tbody>
   );
@@ -71,16 +71,16 @@ function GroupRows({
     <>
       {heading && (
         <tr>
-          <td className={`${name} pl-8 font-medium text-slate-600`} colSpan={14}>
+          <td className={`${name} pl-8 font-medium text-neutral-600`} colSpan={14}>
             {heading}
           </td>
         </tr>
       )}
       {group.lines.map((l) => (
-        <tr key={l.accountId} className="hover:bg-slate-50">
+        <tr key={l.accountId} className="hover:bg-neutral-50">
           <td className={`${name} ${heading ? "pl-12" : "pl-8"} whitespace-nowrap`}>
             <Link href={href(l.accountId)} className="hover:underline">
-              <span className="mr-2 tabular-nums text-slate-400">{l.code}</span>
+              <span className="mr-2 tabular-nums text-neutral-400">{l.code}</span>
               {l.name}
             </Link>
           </td>
@@ -89,8 +89,8 @@ function GroupRows({
       ))}
       {heading && group.lines.length > 1 && (
         <tr>
-          <td className={`${name} pl-8 text-slate-500`}>Total {heading.toLowerCase()}</td>
-          <Figures months={group.months} total={group.total} className="text-slate-600" />
+          <td className={`${name} pl-8 text-neutral-500`}>Total {heading.toLowerCase()}</td>
+          <Figures months={group.months} total={group.total} className="text-neutral-600" />
         </tr>
       )}
     </>
@@ -100,12 +100,12 @@ function GroupRows({
 function ResultRow({ label: text, result, double = false }: { label: string; result: MonthlyResult; double?: boolean }) {
   return (
     <tbody>
-      <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+      <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
         <td className={name}>{text}</td>
         <Figures
           months={result.months}
           total={result.total}
-          className={double ? "border-b-4 border-double border-slate-400" : ""}
+          className={double ? "border-b-4 border-double border-neutral-400" : ""}
         />
       </tr>
     </tbody>
@@ -139,15 +139,15 @@ export default async function ProfitAndLossByMonthPage({ searchParams }: PagePro
       </form>
       <Card>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
-              <th className="px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-slate-500">Account</th>
+              <th className="px-4 py-2.5 text-left text-xs font-medium text-neutral-500">Account</th>
               {MONTHS.map((m) => (
                 <th key={m} className={head}>
                   {m}
                 </th>
               ))}
-              <th className={`${head} border-l border-slate-200`}>Total</th>
+              <th className={`${head} border-l border-neutral-200`}>Total</th>
             </tr>
           </thead>
           <SectionRows section={pl.income} href={href} />

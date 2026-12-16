@@ -28,14 +28,14 @@ export default async function ReceiptsPage() {
         {receipts.length === 0 ? (
           <EmptyState title="No receipts yet">
             {canWrite && (
-              <Link href="/inventory/receipts/new" className="font-medium text-slate-900 underline">
+              <Link href="/inventory/receipts/new" className="font-medium text-navy-800 underline decoration-navy-200 hover:decoration-navy-800">
                 Receive your first delivery
               </Link>
             )}
           </EmptyState>
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-neutral-200">
               <tr>
                 <th className={th}>Number</th>
                 <th className={th}>Date</th>
@@ -46,18 +46,18 @@ export default async function ReceiptsPage() {
                 <th className={thRight}>Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {receipts.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
+                <tr key={r.id} className="hover:bg-neutral-50">
                   <td className={td}>
-                    <Link href={`/inventory/receipts/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link href={`/inventory/receipts/${r.id}`} className="font-medium text-navy-800 hover:underline">
                       {r.receiptNumber ? r.label : "Draft"}
                     </Link>
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(r.receiptDate)}</td>
                   <td className={td}>{r.supplierName}</td>
-                  <td className={`${td} text-slate-500`}>{r.locationName}</td>
-                  <td className={`${td} text-slate-500`}>{r.reference}</td>
+                  <td className={`${td} text-neutral-500`}>{r.locationName}</td>
+                  <td className={`${td} text-neutral-500`}>{r.reference}</td>
                   <td className={td}>
                     <ReceiptStatusBadge status={r.status} />
                   </td>

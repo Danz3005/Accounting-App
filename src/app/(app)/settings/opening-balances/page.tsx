@@ -23,7 +23,7 @@ export const metadata = { title: "Opening balances" };
 function DocumentsTable({ rows, base }: { rows: OpeningDocumentRow[]; base: string }) {
   return (
     <table className="w-full">
-      <thead className="bg-slate-50">
+      <thead className="border-b border-neutral-200">
         <tr>
           <th className={th}>Document</th>
           <th className={th}>For</th>
@@ -34,14 +34,14 @@ function DocumentsTable({ rows, base }: { rows: OpeningDocumentRow[]; base: stri
           <th className={thRight}>Still open</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100">
+      <tbody className="divide-y divide-neutral-100">
         {rows.map((r) => (
-          <tr key={`${r.kind}-${r.id}`} className={r.status === "void" ? "text-slate-400" : ""}>
+          <tr key={`${r.kind}-${r.id}`} className={r.status === "void" ? "text-neutral-400" : ""}>
             <td className={td}>
-              <Link href={r.href} className="font-medium text-slate-900 hover:underline">
+              <Link href={r.href} className="font-medium text-navy-800 hover:underline">
                 {r.label}
               </Link>
-              <span className="ml-2 text-xs text-slate-500">{OPENING_KIND_LABELS[r.kind]}</span>
+              <span className="ml-2 text-xs text-neutral-500">{OPENING_KIND_LABELS[r.kind]}</span>
               {r.status === "void" && (
                 <span className="ml-2">
                   <Badge>Void</Badge>
@@ -94,14 +94,14 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
 
       <div className="space-y-6">
         <Card className="p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Opening balance account</h2>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+          <h2 className="text-sm font-semibold text-neutral-900">Opening balance account</h2>
+          <p className="mt-1 max-w-3xl text-sm text-neutral-500">
             Everything entered here is posted against one equity account. Your old books balanced, so when everything is in,
             this account is back to zero.
           </p>
           {account ? (
-            <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-700">
-              <Link href={`/accounts/${account.id}`} className="font-medium text-slate-900 hover:underline">
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-700">
+              <Link href={`/accounts/${account.id}`} className="font-medium text-navy-800 hover:underline">
                 {account.code} · {account.name}
               </Link>
               {money(balance).isZero() ? (
@@ -119,7 +119,7 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
           )}
           {canWrite && (
             <details className="mt-3" open={!account}>
-              <summary className="cursor-pointer text-sm text-slate-600 hover:text-slate-900">
+              <summary className="cursor-pointer text-sm text-neutral-600 hover:text-neutral-900">
                 {account ? "Use another account" : "Choose the account"}
               </summary>
               <div className="mt-3">
@@ -128,7 +128,7 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
             </details>
           )}
           {account && !money(balance).isZero() && (
-            <p className="mt-3 max-w-3xl text-xs text-slate-500">
+            <p className="mt-3 max-w-3xl text-xs text-neutral-500">
               A balance left here usually means something is not entered yet: an account balance, an unpaid invoice or bill,
               stock, or the retained earnings of earlier years.
             </p>
@@ -140,8 +140,8 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
                 <div className="max-w-3xl">
-                  <h2 className="text-sm font-semibold text-slate-900">1. Account balances</h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <h2 className="text-sm font-semibold text-neutral-900">1. Account balances</h2>
+                  <p className="mt-1 text-sm text-neutral-500">
                     The closing trial balance of your old system: bank, equipment, loans, tax owed, capital and so on. Leave
                     out Accounts Receivable, Accounts Payable{inventory ? " and Inventory" : ""}: they come from the steps
                     below.
@@ -154,8 +154,8 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                 )}
               </div>
               {entries.length > 0 && (
-                <table className="w-full border-t border-slate-200">
-                  <thead className="bg-slate-50">
+                <table className="w-full border-t border-neutral-200">
+                  <thead className="border-b border-neutral-200">
                     <tr>
                       <th className={th}>Opening date</th>
                       <th className={th}>Journal entry</th>
@@ -164,15 +164,15 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                       <th className={th}></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-100">
                     {entries.map((e) => (
-                      <tr key={e.id} className={e.status === "void" ? "text-slate-400" : ""}>
+                      <tr key={e.id} className={e.status === "void" ? "text-neutral-400" : ""}>
                         <td className={td}>{formatDate(e.openingDate)}</td>
                         <td className={td}>
-                          <Link href={`/journal/${e.journalEntryId}`} className="font-medium text-slate-900 hover:underline">
+                          <Link href={`/journal/${e.journalEntryId}`} className="font-medium text-navy-800 hover:underline">
                             #{e.entryNumber}
                           </Link>
-                          <span className="ml-2 text-xs text-slate-500">{e.accounts} lines</span>
+                          <span className="ml-2 text-xs text-neutral-500">{e.accounts} lines</span>
                         </td>
                         <td className={td}>{e.notes}</td>
                         <td className={tdRight}>
@@ -183,7 +183,7 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                             <Badge>Void</Badge>
                           ) : canWrite ? (
                             <details className="inline-block text-left">
-                              <summary className="cursor-pointer text-sm text-slate-500 hover:text-slate-900">Void…</summary>
+                              <summary className="cursor-pointer text-sm text-neutral-500 hover:text-neutral-900">Void…</summary>
                               <VoidForm
                                 action={voidOpeningBalancesAction.bind(null, e.id)}
                                 defaultDate={e.openingDate}
@@ -203,8 +203,8 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
                 <div className="max-w-3xl">
-                  <h2 className="text-sm font-semibold text-slate-900">2. What customers owe</h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <h2 className="text-sm font-semibold text-neutral-900">2. What customers owe</h2>
+                  <p className="mt-1 text-sm text-neutral-500">
                     One entry for each invoice that was still unpaid, for the amount still open, so payments can be applied to
                     it and it ages by its real due date. Money a customer had paid in advance comes over as customer credit.
                   </p>
@@ -226,10 +226,10 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                 </div>
               </div>
               {customerDocs.length > 0 && (
-                <div className="border-t border-slate-200">
+                <div className="border-t border-neutral-200">
                   <DocumentsTable rows={customerDocs} base={company.baseCurrency} />
-                  <p className="border-t border-slate-100 px-4 py-2 text-right text-sm text-slate-600">
-                    Brought over into Accounts Receivable: <Amount value={receivable.toFixed(4)} className="font-medium text-slate-900" />{" "}
+                  <p className="border-t border-neutral-100 px-4 py-2 text-right text-sm text-neutral-600">
+                    Brought over into Accounts Receivable: <Amount value={receivable.toFixed(4)} className="font-medium text-neutral-900" />{" "}
                     {company.baseCurrency}
                   </p>
                 </div>
@@ -239,8 +239,8 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
             <Card>
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
                 <div className="max-w-3xl">
-                  <h2 className="text-sm font-semibold text-slate-900">3. What you owe suppliers</h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <h2 className="text-sm font-semibold text-neutral-900">3. What you owe suppliers</h2>
+                  <p className="mt-1 text-sm text-neutral-500">
                     One entry for each bill that was still unpaid, for the amount still open. Money you had paid a supplier in
                     advance, or a credit note not yet used, comes over as supplier credit.
                   </p>
@@ -262,10 +262,10 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                 </div>
               </div>
               {supplierDocs.length > 0 && (
-                <div className="border-t border-slate-200">
+                <div className="border-t border-neutral-200">
                   <DocumentsTable rows={supplierDocs} base={company.baseCurrency} />
-                  <p className="border-t border-slate-100 px-4 py-2 text-right text-sm text-slate-600">
-                    Brought over into Accounts Payable: <Amount value={payable.toFixed(4)} className="font-medium text-slate-900" />{" "}
+                  <p className="border-t border-neutral-100 px-4 py-2 text-right text-sm text-neutral-600">
+                    Brought over into Accounts Payable: <Amount value={payable.toFixed(4)} className="font-medium text-neutral-900" />{" "}
                     {company.baseCurrency}
                   </p>
                 </div>
@@ -276,8 +276,8 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
               <Card>
                 <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
                   <div className="max-w-3xl">
-                    <h2 className="text-sm font-semibold text-slate-900">4. Stock on hand</h2>
-                    <p className="mt-1 text-sm text-slate-500">
+                    <h2 className="text-sm font-semibold text-neutral-900">4. Stock on hand</h2>
+                    <p className="mt-1 text-sm text-neutral-500">
                       Quantities and their cost per item and location, as opening stock balanced against {account.code} ·{" "}
                       {account.name}.
                     </p>
@@ -298,7 +298,7 @@ export default async function OpeningBalancesPage({ searchParams }: PageProps<"/
                 </EmptyState>
               </Card>
             )}
-            <p className="max-w-3xl text-sm text-slate-500">
+            <p className="max-w-3xl text-sm text-neutral-500">
               Opening invoices, bills and credit carry no tax and don&apos;t appear on the tax report: their tax was reported
               in the old system. A mistake is fixed by voiding the document or the opening entry and entering it again.
             </p>

@@ -119,11 +119,11 @@ export function BalancesForm({
     >
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-6">
         <div className="sm:col-span-2">
           <label className={label} htmlFor="opening-date">Opening date</label>
           <input id="opening-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-          <p className="mt-1 text-xs text-slate-500">The day your books start here, or the day before. Its period must be open.</p>
+          <p className="mt-1 text-xs text-neutral-500">The day your books start here, or the day before. Its period must be open.</p>
         </div>
         <div className="sm:col-span-4">
           <label className={label} htmlFor="opening-notes">Note</label>
@@ -138,16 +138,16 @@ export function BalancesForm({
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="rounded-lg border border-neutral-200 bg-white p-4">
         <label className={label} htmlFor="trial-balance-file">Fill in from a CSV file (optional)</label>
         <input
           id="trial-balance-file"
           type="file"
           accept=".csv,.txt,text/csv,text/plain"
           onChange={(e) => void fill(e.target.files?.[0])}
-          className="block text-sm text-slate-700 file:mr-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+          className="block text-sm text-neutral-700 file:mr-3 file:rounded-md file:border file:border-neutral-300 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-neutral-700 hover:file:bg-neutral-50"
         />
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-neutral-500">
           The old system&apos;s trial balance with a Code column (the account codes used here) and Debit and Credit columns, or one
           Balance column. It only fills in the boxes below; check them, then post.
         </p>
@@ -165,7 +165,7 @@ export function BalancesForm({
               </p>
             )}
             {fromFile.excluded && fromFile.excluded.length > 0 && (
-              <p className="text-slate-500">
+              <p className="text-neutral-500">
                 Left out because they come over as documents or stock: {fromFile.excluded.join(", ")}.
               </p>
             )}
@@ -173,9 +173,9 @@ export function BalancesForm({
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={th}>Account</th>
               <th className={`${thRight} w-40`}>Debit ({base})</th>
@@ -183,9 +183,9 @@ export function BalancesForm({
             </tr>
           </thead>
           {groups.map((g) => (
-            <tbody key={g.type} className="divide-y divide-slate-100 border-t border-slate-200">
-              <tr className="bg-slate-50/60">
-                <td className={`${td} text-xs font-semibold uppercase tracking-wide text-slate-500`} colSpan={3}>
+            <tbody key={g.type} className="divide-y divide-neutral-100 border-t border-neutral-200">
+              <tr className="bg-neutral-50/60">
+                <td className={`${td} text-xs font-semibold text-neutral-500`} colSpan={3}>
                   {TYPE_LABELS[g.type] ?? g.type}
                 </td>
               </tr>
@@ -195,9 +195,9 @@ export function BalancesForm({
                 return (
                   <tr key={a.id}>
                     <td className={td}>
-                      <span className="font-medium text-slate-900">{a.code}</span> · {a.name}
+                      <span className="font-medium text-neutral-900">{a.code}</span> · {a.name}
                       {a.currency && (
-                        <span className="ml-3 inline-flex items-center gap-2 text-xs text-slate-500">
+                        <span className="ml-3 inline-flex items-center gap-2 text-xs text-neutral-500">
                           <label htmlFor={`f-${a.id}`}>Balance in {a.currency}</label>
                           <input
                             id={`f-${a.id}`}
@@ -228,7 +228,7 @@ export function BalancesForm({
               })}
             </tbody>
           ))}
-          <tfoot className="border-t-2 border-slate-300 bg-slate-50 text-sm">
+          <tfoot className="border-t-2 border-neutral-300 bg-neutral-50 text-sm">
             <tr>
               <td className={`${td} font-semibold`}>Total typed</td>
               <td className={`${tdRight} font-semibold tabular-nums`}>{formatMoney(totalDebit)}</td>
@@ -237,7 +237,7 @@ export function BalancesForm({
             <tr>
               <td className={td}>
                 {openingAccount.code} · {openingAccount.name}
-                <span className="ml-2 text-xs text-slate-500">
+                <span className="ml-2 text-xs text-neutral-500">
                   {difference.isZero() ? "nothing left over: the balances agree" : "takes the difference"}
                 </span>
               </td>
@@ -249,7 +249,7 @@ export function BalancesForm({
       </div>
 
       {excluded.length > 0 && (
-        <p className="max-w-3xl text-sm text-slate-500">
+        <p className="max-w-3xl text-sm text-neutral-500">
           Not typed here: {excluded.map((a) => `${a.code} ${a.name}`).join(", ")}. They are built from the unpaid invoices and
           bills and the opening stock you enter, which post against {openingAccount.code} {openingAccount.name} too. Once those
           are in, the difference above is cancelled out.

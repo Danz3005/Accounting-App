@@ -34,9 +34,9 @@ function compute(profit: string, inputs: EstimateInputs): { result: EstimateResu
 
 function Line({ name, children, strong = false }: { name: React.ReactNode; children: React.ReactNode; strong?: boolean }) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm ${strong ? "bg-slate-50 font-semibold text-slate-900" : "text-slate-700"}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm ${strong ? "bg-neutral-50 font-semibold text-neutral-900" : "text-neutral-700"}`}>
       <span>{name}</span>
-      <span className="text-right text-slate-900">{children}</span>
+      <span className="text-right text-neutral-900">{children}</span>
     </div>
   );
 }
@@ -94,7 +94,7 @@ export function TaxEstimateForm({
       )}
 
       <Card>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-neutral-100">
           <Line name={`${loss ? "Loss" : "Profit"} before zakat and tax, ${year}`}>
             <Amount value={profit} />
           </Line>
@@ -125,9 +125,9 @@ export function TaxEstimateForm({
       </Card>
 
       <Card>
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">A. Tax reliefs of a resident individual</h2>
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">A. Tax reliefs of a resident individual</h2>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-neutral-200">
             <tr>
               <th className={`${th} w-10`}>#</th>
               <th className={th}>Relief</th>
@@ -136,22 +136,22 @@ export function TaxEstimateForm({
               <th className={thRight}>Relief ({currency})</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {RELIEFS.map((r, i) => {
               const l = line(r.key);
               const firstOfItem = i === 0 || RELIEFS[i - 1].item !== r.item;
               return (
                 <tr key={r.key}>
-                  <td className={`${td} tabular-nums text-slate-400`}>{firstOfItem ? r.item : ""}</td>
+                  <td className={`${td} tabular-nums text-neutral-400`}>{firstOfItem ? r.item : ""}</td>
                   <td className={td}>
                     <label htmlFor={`relief-${r.key}`}>{r.label}</label>
-                    {r.option && <span className="ml-2 text-xs text-slate-500">option ({r.option === "a" ? "i" : "ii"})</span>}
+                    {r.option && <span className="ml-2 text-xs text-neutral-500">option ({r.option === "a" ? "i" : "ii"})</span>}
                     {l?.note && <span className="ml-2 text-xs text-amber-700">{l.note}</span>}
                   </td>
-                  <td className={`${tdRight} whitespace-nowrap text-slate-500`}>{limitText(r)}</td>
+                  <td className={`${tdRight} whitespace-nowrap text-neutral-500`}>{limitText(r)}</td>
                   <td className={tdRight}>
                     {r.kind === "fixed" ? (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-neutral-400">—</span>
                     ) : (
                       <input
                         id={`relief-${r.key}`}
@@ -173,7 +173,7 @@ export function TaxEstimateForm({
             })}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+            <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
               <td className={td} colSpan={4}>
                 Total reliefs
               </td>
@@ -183,7 +183,7 @@ export function TaxEstimateForm({
             </tr>
           </tfoot>
         </table>
-        <p className="border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
+        <p className="border-t border-neutral-200 px-4 py-3 text-xs text-neutral-500">
           Item 2 is claimed one way or the other: the option worth more counts. {RELIEF_POOLS.medical.label} are limited to{" "}
           {formatMoney(RELIEF_POOLS.medical.limit)}. For the mother and father, type how many people claim the relief: it is
           shared equally.
@@ -191,12 +191,12 @@ export function TaxEstimateForm({
       </Card>
 
       <Card>
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">B. Tax</h2>
-        <div className="divide-y divide-slate-100">
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">B. Tax</h2>
+        <div className="divide-y divide-neutral-100">
           <Line name="Chargeable income, before zakat (profit less reliefs)" strong>
             <Amount value={result?.chargeableIncome ?? "0"} />
           </Line>
-          <div className="px-4 py-3 text-sm text-slate-600">
+          <div className="px-4 py-3 text-sm text-neutral-600">
             {noTax ? (
               <p>There is no chargeable income, so no tax to work out.</p>
             ) : (
@@ -205,7 +205,7 @@ export function TaxEstimateForm({
                 year, so they are not kept here.
               </p>
             )}
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-neutral-500">
               How: find the band the chargeable income falls in. With 78,000 in a band that starts at 70,000, where the first
               70,000 is charged 4,400 and the rest 21%: 4,400 + 8,000 × 21% = 4,400 + 1,680 = 6,080.
             </p>
@@ -226,8 +226,8 @@ export function TaxEstimateForm({
       </Card>
 
       <Card>
-        <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">C. Zakat rebate</h2>
-        <div className="divide-y divide-slate-100">
+        <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">C. Zakat rebate</h2>
+        <div className="divide-y divide-neutral-100">
           <Line name="Tax charged">
             <Amount value={result?.taxCharged ?? "0"} />
           </Line>
@@ -255,7 +255,7 @@ export function TaxEstimateForm({
             {pending ? "Saving…" : "Save"}
           </button>
           {state?.ok && !dirty && !pending && <span className="text-sm text-emerald-700">Saved.</span>}
-          {dirty && <span className="text-sm text-slate-500">Not saved yet.</span>}
+          {dirty && <span className="text-sm text-neutral-500">Not saved yet.</span>}
         </div>
       )}
     </form>
