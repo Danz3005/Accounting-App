@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { getSupplierRefund } from "@/lib/purchasing";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
 import { voidSupplierRefundAction } from "@/app/actions/supplier-credits";
@@ -39,7 +39,7 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
             <Link href={`/journal/${r.journalEntry.id}`} className="font-medium underline">
               entry #{r.journalEntry.entryNumber}
             </Link>
-            {` on ${r.createdAt.toLocaleString("en-US")}`}
+            {` on ${formatDateTime(r.createdAt)}`}
             {r.createdByName && ` by ${r.createdByName}`}.
           </>
         )}
@@ -49,7 +49,7 @@ export default async function SupplierRefundPage({ params }: PageProps<"/supplie
             <Link href={`/journal/${r.voidEntry.id}`} className="font-medium underline">
               entry #{r.voidEntry.entryNumber}
             </Link>
-            {r.voidedAt && ` on ${r.voidedAt.toLocaleString("en-US")}`}
+            {r.voidedAt && ` on ${formatDateTime(r.voidedAt)}`}
             {r.voidedByName && ` by ${r.voidedByName}`}.
           </>
         )}

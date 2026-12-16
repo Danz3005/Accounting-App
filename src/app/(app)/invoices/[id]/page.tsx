@@ -12,7 +12,7 @@ import {
 } from "@/lib/invoicing";
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
@@ -168,7 +168,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             </Link>
             {inv.issuedAt && (
               <>
-                {" "}on {inv.issuedAt.toLocaleString("en-US")}
+                {" "}on {formatDateTime(inv.issuedAt)}
                 {inv.issuedBy && ` by ${inv.issuedBy}`}
               </>
             )}
@@ -179,7 +179,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                 <Link href={`/journal/${inv.voidEntry.id}`} className="font-medium underline">
                   entry #{inv.voidEntry.entryNumber}
                 </Link>
-                {inv.voidedAt && ` on ${inv.voidedAt.toLocaleString("en-US")}`}.
+                {inv.voidedAt && ` on ${formatDateTime(inv.voidedAt)}`}.
               </>
             )}
           </div>

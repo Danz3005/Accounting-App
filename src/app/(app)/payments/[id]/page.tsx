@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { getPayment, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money, sum } from "@/lib/money";
 import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
@@ -58,7 +58,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             <Link href={`/journal/${p.journalEntry.id}`} className="font-medium underline">
               entry #{p.journalEntry.entryNumber}
             </Link>
-            {` on ${p.createdAt.toLocaleString("en-US")}`}
+            {` on ${formatDateTime(p.createdAt)}`}
             {p.createdByName && ` by ${p.createdByName}`}.
           </>
         )}
@@ -68,7 +68,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             <Link href={`/journal/${p.voidEntry.id}`} className="font-medium underline">
               entry #{p.voidEntry.entryNumber}
             </Link>
-            {p.voidedAt && ` on ${p.voidedAt.toLocaleString("en-US")}`}
+            {p.voidedAt && ` on ${formatDateTime(p.voidedAt)}`}
             {p.voidedByName && ` by ${p.voidedByName}`}.
           </>
         )}

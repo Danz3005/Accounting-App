@@ -7,7 +7,7 @@ import { findBillForEntry, findSupplierCreditForEntry, findSupplierPaymentForEnt
 import { findOpeningBalanceForEntry } from "@/lib/opening";
 import { findDepreciationRunForEntry } from "@/lib/assets";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
 import { Amount, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
@@ -212,12 +212,12 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
           </div>
           <div>
             <dt className="text-xs text-neutral-500">Posted</dt>
-            <dd className="mt-0.5 font-medium">{e.postedAt ? e.postedAt.toLocaleString("en-US") : "—"}</dd>
+            <dd className="mt-0.5 font-medium">{e.postedAt ? formatDateTime(e.postedAt) : "—"}</dd>
             {e.postedBy && <dd className="text-xs text-neutral-500">by {e.postedBy.name}</dd>}
           </div>
           <div>
             <dt className="text-xs text-neutral-500">Created</dt>
-            <dd className="mt-0.5 font-medium">{e.createdAt.toLocaleString("en-US")}</dd>
+            <dd className="mt-0.5 font-medium">{formatDateTime(e.createdAt)}</dd>
             {e.createdBy && <dd className="text-xs text-neutral-500">by {e.createdBy.name}</dd>}
           </div>
         </dl>

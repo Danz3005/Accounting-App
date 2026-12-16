@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { ledgerContext } from "@/lib/context";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
@@ -96,7 +96,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
           </Link>
           {sc.postedAt && (
             <>
-              {" "}on {sc.postedAt.toLocaleString("en-US")}
+              {" "}on {formatDateTime(sc.postedAt)}
               {sc.postedByName && ` by ${sc.postedByName}`}
             </>
           )}
@@ -107,7 +107,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
               <Link href={`/journal/${sc.voidEntry.id}`} className="font-medium underline">
                 entry #{sc.voidEntry.entryNumber}
               </Link>
-              {sc.voidedAt && ` on ${sc.voidedAt.toLocaleString("en-US")}`}
+              {sc.voidedAt && ` on ${formatDateTime(sc.voidedAt)}`}
               {sc.voidedByName && ` by ${sc.voidedByName}`}.
             </>
           )}

@@ -1,15 +1,23 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { importedMessage } from "@/lib/imports/fields";
-import { listCustomers } from "@/lib/invoicing";
-import { Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, th } from "@/components/ui";
+import { listCustomers, listInvoices } from "@/lib/invoicing";
+import { todayIso } from "@/lib/dates";
+import { money } from "@/lib/money";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const imported = importedMessage("customers", await searchParams);
-  const customers = await listCustomers(db, companyId);
+  const [customers, unpaid] = await Promise.all([
+    listCustomers(db, companyId),
+    listInvoices(db, companyId, { filter: "unpaid", today: todayIso(), limit: 100_000 }),
+  ]);
+  // What is still owed on issued invoices, in the customer's currency (unused credit is on the customer's page).
+  const owed = new Map<number, ReturnType<typeof money>>();
+  for (const i of unpaid) owed.set(i.customerId, (owed.get(i.customerId) ?? money(0)).plus(i.balance));
   return (
     <>
       <PageHeader
@@ -54,6 +62,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                 <th className={th}>Phone</th>
                 {multiCurrency && <th className={th}>Currency</th>}
                 <th className={th}>Status</th>
+                <th className={thRight}>Owes you</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
@@ -68,6 +77,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                   <td className={`${td} text-neutral-500`}>{c.phone}</td>
                   {multiCurrency && <td className={td}>{c.currency ?? company.baseCurrency}</td>}
                   <td className={td}>{c.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                  <td className={tdRight}>
+                    <Amount value={(owed.get(c.id) ?? money(0)).toFixed(4)} currency={c.currency} blankZero />
+                  </td>
                 </tr>
               ))}
             </tbody>

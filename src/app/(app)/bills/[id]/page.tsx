@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoicing/payments";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatRate } from "@/lib/currency/convert";
@@ -137,7 +137,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
           </Link>
           {bill.postedAt && (
             <>
-              {" "}on {bill.postedAt.toLocaleString("en-US")}
+              {" "}on {formatDateTime(bill.postedAt)}
               {bill.postedByName && ` by ${bill.postedByName}`}
             </>
           )}
@@ -148,7 +148,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
               <Link href={`/journal/${bill.voidEntry.id}`} className="font-medium underline">
                 entry #{bill.voidEntry.entryNumber}
               </Link>
-              {bill.voidedAt && ` on ${bill.voidedAt.toLocaleString("en-US")}`}.
+              {bill.voidedAt && ` on ${formatDateTime(bill.voidedAt)}`}.
             </>
           )}
         </div>
