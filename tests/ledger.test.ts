@@ -400,6 +400,19 @@ describe("fiscal periods", () => {
     expect(audit.map((a) => a.action)).toEqual(["create", "close", "reopen"]);
   });
 
+  it("adds a year before the books start only when confirmed", async () => {
+    const { companyId } = await freshCompany(); // books start in 2026
+    const err = await expectLedgerError(createFiscalYear(db, companyId, 2016), "VALIDATION");
+    expect(err.message).toBe("2016 is before your books start (2026). Confirm to add it anyway.");
+    expect(await findPeriodForDate(db, companyId, "2016-06-15")).toBeUndefined();
+
+    const added = await createFiscalYear(db, companyId, 2025, { beforeBooks: true });
+    expect(added).toHaveLength(12);
+    // The books now start in 2025; a later year needs no confirmation.
+    await expectLedgerError(createFiscalYear(db, companyId, 2024), "VALIDATION");
+    expect(await createFiscalYear(db, companyId, 2027)).toHaveLength(12);
+  });
+
   it("will not close another company's period", async () => {
     const { companyId } = await freshCompany();
     const other = await freshCompany();
