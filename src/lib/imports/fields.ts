@@ -174,6 +174,7 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
       help: "Operating, Investing or Financing. Blank is chosen from the type and name.",
     },
     { key: "description", label: "Description", hint: /desc|notes?$/i },
+    { ...active, help: "yes or no. Blank means yes. An account that is here already keeps its own." },
   ],
   invoices: [
     {

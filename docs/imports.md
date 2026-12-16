@@ -20,7 +20,7 @@ For account balances and stock from another system see [Opening balances](openin
   | Customers | Name, Email, Phone, Address, Tax ID, Active, Currency |
   | Suppliers | Name, Email, Phone, Address, Tax ID, Payment terms (days), Active, Currency |
   | Products & services | SKU, Name, Description, Sale price, Unit, Tax code, Tax %, Revenue account, Track stock, Reorder level, Active |
-  | Chart of accounts | Code, Name, Type, Parent code, Header, Cash flow, Description |
+  | Chart of accounts | Code, Name, Type, Parent code, Header, Cash flow, Description, Active |
 
   - **Currency** is only offered to a company with a foreign currency; blank means the company's own.
   - **Tax code** is the code of one of the company's tax codes (`VAT20`); **Revenue account** is the code of an income account (`4000`). Both must exist already. *Tax %* is used when the row has no tax code.
@@ -41,7 +41,8 @@ A new company starts with a starter chart. A company moving in from another syst
 - **Parent code** is the code of a header account, one already here or one in the file. Rows can be in any order: parents are saved first. **Header** (yes / no) marks an account that only groups others; blank means an ordinary account.
 - **Cash flow** is Operating, Investing or Financing, for asset, liability and equity accounts. Blank is chosen from the type and name, as the form does.
 - **A code that is already here is skipped**, and the account here is never changed. When its name differs from the file's, the check lists both names so you can see which account the code means. When it is here as **another type**, or as a header against an account you post to, the import stops: give the row another code. Left alone, balances loaded by code afterwards would land in the wrong kind of account.
-- **Not read:** the *Active* column of the export (for accounts only), balances, and foreign-currency accounts. Starter accounts that are not in the file stay; make the ones you don't use inactive on their page. No setting changes (receivable, payable, tax and the other accounts chosen in Settings stay as they are).
+- **Active** (yes / no, blank is yes) is read for the accounts the import creates: they are made inactive, as on their page, once every row is in, so a header can be inactive with accounts filed under it. An account that is already here keeps its own flag, even when the file says otherwise (it is skipped, like everything else about it). If the opening trial balance later has a balance on an inactive account, make it active first.
+- **Not read:** balances and foreign-currency accounts. Starter accounts that are not in the file stay; make the ones you don't use inactive on their page. No setting changes (receivable, payable, tax and the other accounts chosen in Settings stay as they are).
 - **Then the balances.** Once the accounts are in, the opening trial balance can be filled in from a file by account code. See [Opening balances](opening-balances.md).
 
 ## Documents

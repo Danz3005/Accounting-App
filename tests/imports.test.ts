@@ -30,7 +30,7 @@ import {
   updateCustomer,
   voidInvoice,
 } from "@/lib/invoicing";
-import { createAccount, createEntry, getEntry, LedgerError, listAccounts, listEntries, postEntry } from "@/lib/ledger";
+import { createAccount, createEntry, getEntry, LedgerError, listAccounts, listEntries, postEntry, updateAccount } from "@/lib/ledger";
 import { listOpeningDocuments } from "@/lib/opening";
 import { createBill, createSupplier, getBill, listBills, listSuppliers, payablesCheck, postBill, updateSupplier } from "@/lib/purchasing";
 import { createTaxCode, listTaxCodes } from "@/lib/tax/codes";
@@ -280,7 +280,7 @@ describe("importing the chart of accounts", () => {
     return new Map(
       all.map((a) => [
         a.code,
-        { name: a.name, type: a.type, parent: a.parentId ? codeOf.get(a.parentId) : null, header: !a.isPostable, cashFlow: a.cashFlowCategory, description: a.description },
+        { name: a.name, type: a.type, parent: a.parentId ? codeOf.get(a.parentId) : null, header: !a.isPostable, cashFlow: a.cashFlowCategory, description: a.description, active: a.isActive },
       ]),
     );
   };
@@ -300,7 +300,7 @@ describe("importing the chart of accounts", () => {
       hasHeader: true,
       decimal: ".",
       dateFormat: "ymd",
-      columns: { code: 0, name: 1, type: 2, parentCode: 3, header: 4, cashFlow: 5, description: 6 },
+      columns: { code: 0, name: 1, type: 2, parentCode: 3, header: 4, cashFlow: 5, description: 6, active: 7 },
     });
     // Starred column names, and "Account" for the name next to a number column.
     expect(guessImportMapping(fields, [["*Code", "*Name", "*Type", "Description"]]).columns).toMatchObject({ code: 0, name: 1, type: 2, description: 3 });
@@ -343,12 +343,12 @@ describe("importing the chart of accounts", () => {
     const after = await chart(companyId);
     expect(after.size).toBe(before.size + 6);
     // The same defaults as an account typed into the form.
-    expect(after.get("1300")).toEqual({ name: "Prepayments", type: "asset", parent: "1000", header: true, cashFlow: "operating", description: null });
-    expect(after.get("1310")).toEqual({ name: "Prepaid Insurance", type: "asset", parent: "1300", header: false, cashFlow: "operating", description: "Paid a year ahead" });
+    expect(after.get("1300")).toEqual({ name: "Prepayments", type: "asset", parent: "1000", header: true, cashFlow: "operating", description: null, active: true });
+    expect(after.get("1310")).toEqual({ name: "Prepaid Insurance", type: "asset", parent: "1300", header: false, cashFlow: "operating", description: "Paid a year ahead", active: true });
     expect(after.get("2600")).toMatchObject({ type: "liability", parent: "2000", header: false, cashFlow: "financing" });
     expect(after.get("1600")).toMatchObject({ type: "asset", cashFlow: "investing" });
     expect(after.get("1610")).toMatchObject({ cashFlow: "investing" });
-    expect(after.get("6000")).toEqual({ name: "Marketing", type: "expense", parent: null, header: false, cashFlow: null, description: null });
+    expect(after.get("6000")).toEqual({ name: "Marketing", type: "expense", parent: null, header: false, cashFlow: null, description: null, active: true });
     // Nothing that was there has changed.
     expect(after.get("1010")).toEqual(before.get("1010"));
     expect(after.get("5100")).toEqual(before.get("5100"));
@@ -418,6 +418,9 @@ describe("importing the chart of accounts", () => {
   it("exports the chart so that another company can import it", async () => {
     const from = await freshCompany();
     await importRecords(db, from.companyId, "accounts", { text, mapping: mappingFor(text) });
+    // Inactive accounts: a header with an account under it, an ordinary one, and one of the starter chart.
+    const fromChart = await listAccounts(db, from.companyId);
+    for (const code of ["1300", "1600", "5100"]) await updateAccount(db, from.companyId, fromChart.find((a) => a.code === code)!.id, { isActive: false });
     const file = await buildExport("accounts", {
       db,
       companyId: from.companyId,
@@ -432,6 +435,7 @@ describe("importing the chart of accounts", () => {
     expect(lines).toContain("1000,Assets,Asset,,yes,Operating,,yes");
     expect(lines).toContain("1310,Prepaid Insurance,Asset,1300,no,Operating,Paid a year ahead,yes");
     expect(lines).toContain("6000,Marketing,Expense,,no,,,yes");
+    expect(lines).toContain("1600,Vehicles,Asset,1000,no,Investing,,no");
 
     // As the browser hands it over: decoded, without the byte order mark.
     const exported = decodeTextFile(new TextEncoder().encode(file.csv).buffer as ArrayBuffer);
@@ -439,8 +443,21 @@ describe("importing the chart of accounts", () => {
     const mapping = mappingFor(exported);
     const starter = (await chart(to.companyId)).size;
     expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toEqual({ imported: 6, skipped: starter, errors: [], notes: [] });
-    expect(await chart(to.companyId)).toEqual(await chart(from.companyId));
+    // The accounts it created keep the file's active flag, the header 1300 too (its 1310 is still filed under it).
+    // 5100 was here already, so it stays active: an import never changes an account that is here.
+    const expected = await chart(from.companyId);
+    expected.set("5100", { ...expected.get("5100")!, active: true });
+    expect(await chart(to.companyId)).toEqual(expected);
+    expect(expected.get("1300")).toMatchObject({ header: true, active: false });
+    expect(expected.get("1310")).toMatchObject({ parent: "1300", active: true });
     expect(await importRecords(db, to.companyId, "accounts", { text: exported, mapping })).toMatchObject({ imported: 0, skipped: starter + 6 });
+
+    // Active is yes or no; blank means yes.
+    const bad = "Code,Name,Type,Active\n7100,Old Fees,Expense,maybe\n7200,New Fees,Expense,\n";
+    expect(await importRecords(db, to.companyId, "accounts", { text: bad, mapping: mappingFor(bad) }, { dryRun: true })).toMatchObject({
+      imported: 1,
+      errors: [{ row: 2, message: 'Active "maybe" must be yes or no.' }],
+    });
   });
 });
 
