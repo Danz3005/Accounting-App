@@ -260,6 +260,13 @@
       "when": 1797313406904,
       "tag": "0036_company_document_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1797388736571,
+      "tag": "0037_period_triggers",
+      "breakpoints": true
     }
   ]
 }

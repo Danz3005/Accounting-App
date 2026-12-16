@@ -23,6 +23,18 @@ export async function createFiscalYear(db: Executor, companyId: number, year: nu
   }
   await runTx(db, async (tx) => {
     await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId)).for("update");
+    const [existing] = await tx
+      .select({ id: fiscalPeriods.id })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.companyId, companyId),
+          lte(fiscalPeriods.startDate, `${year}-12-31`),
+          gte(fiscalPeriods.endDate, `${year}-01-01`),
+        ),
+      )
+      .limit(1);
+    if (existing) throw new LedgerError("CONFLICT", `Fiscal year ${year} already exists.`);
     for (let m = 1; m <= 12; m++) {
       const startDate = `${year}-${String(m).padStart(2, "0")}-01`;
       const [{ id }] = await tx

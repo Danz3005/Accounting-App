@@ -133,6 +133,73 @@ describe("database guards", () => {
     );
   });
 
+  it("refuses to delete a fiscal period", async () => {
+    const { companyId } = await freshCompany();
+    await rawFails("DELETE FROM fiscal_periods WHERE company_id = ? AND start_date = '2026-05-01'", [companyId], /cannot be deleted/);
+  });
+
+  it("refuses credit applied in a closed period directly", async () => {
+    const { companyId, cash, revenue, acct } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Closed Month Ltd" });
+    const inv = await createInvoice(
+      db,
+      companyId,
+      {
+        customerId: customer.id,
+        issueDate: "2026-04-10",
+        dueDate: "2026-04-10",
+        lines: [{ description: "Work", quantity: "1", unitPrice: "100", revenueAccountId: revenue }],
+      },
+      { issue: true },
+    );
+    const p = await recordPayment(db, companyId, {
+      customerId: customer.id,
+      paymentDate: "2026-04-12",
+      depositAccountId: cash,
+      amount: "100",
+      allocations: [],
+    });
+    const supplier = await createSupplier(db, companyId, { name: "Closed Month Supplies" });
+    const b = await createBill(
+      db,
+      companyId,
+      {
+        supplierId: supplier.id,
+        billDate: "2026-04-10",
+        dueDate: "2026-04-10",
+        supplierReference: "CM-1",
+        lines: [{ description: "Service", accountId: acct("5300"), quantity: "1", unitPrice: "100" }],
+      },
+      { post: true },
+    );
+    const sp = await recordSupplierPayment(db, companyId, {
+      supplierId: supplier.id,
+      paymentDate: "2026-04-12",
+      paidFromAccountId: cash,
+      method: "bank_transfer",
+      amount: "100",
+      allocations: [],
+    });
+    await pool().query("UPDATE fiscal_periods SET status = 'closed' WHERE company_id = ? AND start_date = '2026-04-01'", [
+      companyId,
+    ]);
+    await rawFails(
+      "INSERT INTO payment_allocations (payment_id, invoice_id, amount, base_amount, source_base_amount, applied_date) VALUES (?, ?, 50, 50, 50, '2026-04-20')",
+      [p.id, inv.id],
+      /applied date is not in an open fiscal period/,
+    );
+    await rawFails(
+      "INSERT INTO supplier_payment_allocations (payment_id, bill_id, amount, base_amount, source_base_amount, applied_date) VALUES (?, ?, 50, 50, 50, '2026-04-20')",
+      [sp.id, b.id],
+      /applied date is not in an open fiscal period/,
+    );
+    // The same allocation in an open month is fine.
+    await pool().query(
+      "INSERT INTO payment_allocations (payment_id, invoice_id, amount, base_amount, source_base_amount, applied_date) VALUES (?, ?, 50, 50, 50, '2026-05-02')",
+      [p.id, inv.id],
+    );
+  });
+
   it("keeps the cash flow category on balance sheet accounts only", async () => {
     const { cash, revenue } = await freshCompany();
     await rawFails("UPDATE accounts SET cash_flow_category = NULL WHERE id = ?", [cash], /accounts_cash_flow_chk/);

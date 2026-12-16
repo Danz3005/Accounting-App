@@ -18,7 +18,7 @@ npm run dev
 
 That is the whole setup: it creates `.env`, installs packages, starts the database in Docker, applies migrations, starts the app and opens the browser. Register an account and set up a company to get an empty set of books. Details and fixes for common problems are in the [README](README.md#quick-start).
 
-Want data to look at? After setting up a company **with inventory switched on**, run `npm run db:seed-demo -- <your email>` for about six months of realistic activity. Running it again later adds only the parts your company does not have yet. `npm run db:reset` takes you back to an empty database.
+Want data to look at? After setting up a company, run `npm run db:seed-demo -- <your email>` for about six months of realistic activity (it turns inventory on for the company if it is off). Running it again later adds only the parts your company does not have yet. `npm run db:reset` takes you back to an empty database.
 
 ## 2. Where things live
 
