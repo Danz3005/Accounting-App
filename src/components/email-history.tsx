@@ -1,4 +1,5 @@
 import { Badge, Card } from "./ui";
+import { formatDateTime } from "@/lib/dates";
 
 interface EmailLogRow {
   id: number;
@@ -23,7 +24,7 @@ export function EmailHistory({ emails }: { emails: EmailLogRow[] }) {
               {e.status === "sent" ? <Badge tone="green">Sent</Badge> : <Badge tone="red">Failed</Badge>}
               <span className="text-neutral-900">{e.toAddresses}</span>
               <span className="text-neutral-500">
-                · {e.createdAt.toLocaleString("en-US")}
+                · {formatDateTime(e.createdAt)}
                 {e.sentByName && ` by ${e.sentByName}`}
               </span>
             </div>

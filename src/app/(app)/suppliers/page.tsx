@@ -79,7 +79,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
                   {multiCurrency && <td className={td}>{s.currency ?? company.baseCurrency}</td>}
                   <td className={td}>{s.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
                   <td className={tdRight}>
-                    <Amount value={(owed.get(s.id) ?? money(0)).toFixed(4)} blankZero />
+                    <Amount value={(owed.get(s.id) ?? money(0)).toFixed(4)} currency={s.currency} blankZero />
                   </td>
                 </tr>
               ))}

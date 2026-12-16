@@ -32,6 +32,20 @@ export function formatDate(iso: string): string {
   });
 }
 
+/**
+ * A moment (posted, voided, sent...) in the same style as formatDate, to the
+ * minute: "Dec 16, 2026, 10:03 AM". In the server's local time zone.
+ */
+export function formatDateTime(at: Date): string {
+  return at.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /** iso plus a number of days (negative goes back). */
 export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);

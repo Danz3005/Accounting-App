@@ -161,3 +161,15 @@ Stack that will be used for this software is, node.js, next.js and MariaDB for t
 - Docs: `README.md` is setup and commands only; each area has a guide in `docs/` (update it when behaviour changes); `CONTRIBUTING.md` is the workflow for contributors.
 - Next.js 16 with Cache Components: pages read the DB via `ledgerContext()` (calls `connection()`), and each route folder has a `loading.tsx` Suspense boundary.
 - Forms with controlled fields submit through `submitWithoutReset(action)` (`src/components/action-form.tsx`), not `<form action>`, so React's post-action reset doesn't blank their selects.
+
+Testing & Safety Rules:
+- Always maintain a fast, reliable test suite covering critical user flows and core business logic.
+- Test user-visible behavior and real outcomes, not internal implementation details or brittle CSS selectors.
+- Never delete, skip, or weaken existing test assertions just to make a failing test pass. If an existing test fails after a change, explain why before modifying the test.
+- Keep tests independent with clean setup/teardown so they pass in any order.
+- After implementing a feature or fix, run the test suite and fix any regressions before finishing.
+
+Inspect this codebase and set up the simplest, fastest testing framework suited for this stack. 
+Create an initial "smoke" test suite covering the 3 to 5 most critical user journeys or core features currently working in the app. 
+Add a single command (e.g., `npm test` or `pytest`) to run the suite quickly, run it now, and confirm everything passes.
+

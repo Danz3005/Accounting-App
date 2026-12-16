@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { emailDefaults, emailsForDocument, getCreditNote } from "@/lib/invoicing";
 import { mailConfigured } from "@/lib/mail";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteCreditNoteDraftAction, issueCreditNoteAction, voidCreditNoteAction } from "@/app/actions/credits";
@@ -103,7 +103,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           </Link>
           {cn.issuedAt && (
             <>
-              {" "}on {cn.issuedAt.toLocaleString("en-US")}
+              {" "}on {formatDateTime(cn.issuedAt)}
               {cn.issuedBy && ` by ${cn.issuedBy}`}
             </>
           )}
@@ -114,7 +114,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
               <Link href={`/journal/${cn.voidEntry.id}`} className="font-medium underline">
                 entry #{cn.voidEntry.entryNumber}
               </Link>
-              {cn.voidedAt && ` on ${cn.voidedAt.toLocaleString("en-US")}`}
+              {cn.voidedAt && ` on ${formatDateTime(cn.voidedAt)}`}
               {cn.voidedBy && ` by ${cn.voidedBy}`}.
             </>
           )}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { inventoryContext } from "@/lib/context";
 import { formatQty, getReceipt } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
-import { formatDate, todayIso } from "@/lib/dates";
+import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency } from "@/lib/money";
 import { findBillForReceipt } from "@/lib/purchasing";
@@ -79,7 +79,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
           <Link href={`/journal/${r.journalEntry.id}`} className="font-medium underline">
             entry #{r.journalEntry.entryNumber}
           </Link>
-          {r.postedAt && ` on ${r.postedAt.toLocaleString("en-US")}`}
+          {r.postedAt && ` on ${formatDateTime(r.postedAt)}`}
           {r.postedByName && ` by ${r.postedByName}`}.
           {r.voidEntry && (
             <>
@@ -87,7 +87,7 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
               <Link href={`/journal/${r.voidEntry.id}`} className="font-medium underline">
                 entry #{r.voidEntry.entryNumber}
               </Link>
-              {r.voidedAt && ` on ${r.voidedAt.toLocaleString("en-US")}`}.
+              {r.voidedAt && ` on ${formatDateTime(r.voidedAt)}`}.
             </>
           )}
           {bill && (
