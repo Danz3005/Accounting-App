@@ -7,7 +7,8 @@ import { formatMoney, isValidAmount, money, normalizeAmountText, sum } from "@/l
 import { formatRate, toBase } from "@/lib/currency/convert";
 import { FormError, submitWithoutReset } from "./action-form";
 import { tableRate, type FxData } from "./rate-field";
-import { btn, input, label } from "./ui";
+import { btn, input, label, BoxTitle } from "./ui";
+import { ModalCancel, ModalFromField } from "@/components/route-modal";
 
 export interface AccountOption {
   id: number;
@@ -182,138 +183,145 @@ export function JournalEntryForm({
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <ModalFromField />
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-[10rem_minmax(0,1fr)_10rem]">
-        <div>
-          <label className={label} htmlFor={`${formId}-date`}>Date</label>
-          <input
-            id={`${formId}-date`}
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={input}
-          />
+      <section>
+        <BoxTitle>Entry details</BoxTitle>
+        <div className="grid grid-cols-1 gap-4 rounded-[10px] border border-slate-300 bg-white p-4 sm:grid-cols-6">
+          <div className="sm:col-span-1">
+            <label className={label} htmlFor={`${formId}-date`}>Date</label>
+            <input
+              id={`${formId}-date`}
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={input}
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <label className={label} htmlFor={`${formId}-desc`}>Description</label>
+            <input
+              id={`${formId}-desc`}
+              required
+              maxLength={500}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What happened?"
+              className={input}
+            />
+          </div>
+          <div className="sm:col-span-1">
+            <label className={label} htmlFor={`${formId}-ref`}>Reference</label>
+            <input
+              id={`${formId}-ref`}
+              maxLength={100}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Optional"
+              className={input}
+            />
+          </div>
         </div>
-        <div>
-          <label className={label} htmlFor={`${formId}-desc`}>Description</label>
-          <input
-            id={`${formId}-desc`}
-            required
-            maxLength={500}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="What happened?"
-            className={input}
-          />
-        </div>
-        <div>
-          <label className={label} htmlFor={`${formId}-ref`}>Reference</label>
-          <input
-            id={`${formId}-ref`}
-            maxLength={100}
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            placeholder="Optional"
-            className={input}
-          />
-        </div>
-      </div>
+      </section>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full min-w-[720px]">
-          <thead className="border-b border-neutral-200">
-            <tr className="text-left text-xs font-medium text-neutral-500">
-              <th className="w-[38%] px-3 py-2">Account</th>
-              <th className="px-3 py-2">Memo</th>
-              <th className="w-36 px-3 py-2 text-right">Debit</th>
-              <th className="w-36 px-3 py-2 text-right">Credit</th>
-              <th className="w-10 px-2 py-2" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {lines.map((l, i) => {
-              const problem = serverLineErrors[i] ?? (state?.error ? rowProblems[i] : null);
-              return (
-                <tr key={l.key} className="align-top">
-                  <td className="px-3 py-2">
-                    <select
-                      aria-label={`Line ${i + 1} account`}
-                      value={l.accountId}
-                      onChange={(e) => update(l.key, { accountId: e.target.value })}
-                      className={input}
-                    >
-                      <option value="">Select account…</option>
-                      {grouped.map((g) => (
-                        <optgroup key={g.type} label={TYPE_LABEL[g.type]}>
-                          {g.items.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.code} · {a.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                    {problem && <p className="mt-1 text-xs text-red-700">{problem}</p>}
-                    <ForeignAmount line={l} index={i} currency={currencyOf(l)} fx={fx} date={date} onChange={(t) => changeForeign(l, t)} />
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      aria-label={`Line ${i + 1} memo`}
-                      value={l.memo}
-                      maxLength={500}
-                      onChange={(e) => update(l.key, { memo: e.target.value })}
-                      className={input}
-                    />
-                  </td>
-                  {(["debit", "credit"] as const).map((side) => (
-                    <td key={side} className="px-3 py-2">
+      <section>
+        <BoxTitle>Lines</BoxTitle>
+        <div className="overflow-x-auto rounded-[10px] border border-slate-300 bg-white">
+          <table className="w-full min-w-[720px]">
+            <thead className="bg-slate-50">
+              <tr className="text-left text-[13px] font-medium text-slate-600">
+                <th className="w-[38%] px-3 py-2">Account</th>
+                <th className="px-3 py-2">Memo</th>
+                <th className="w-36 px-3 py-2 text-right">Debit</th>
+                <th className="w-36 px-3 py-2 text-right">Credit</th>
+                <th className="w-10 px-2 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {lines.map((l, i) => {
+                const problem = serverLineErrors[i] ?? (state?.error ? rowProblems[i] : null);
+                return (
+                  <tr key={l.key} className="align-top">
+                    <td className="px-3 py-2">
+                      <select
+                        aria-label={`Line ${i + 1} account`}
+                        aria-describedby={problem ? `${formId}-line-${l.key}-problem` : undefined}
+                        value={l.accountId}
+                        onChange={(e) => update(l.key, { accountId: e.target.value })}
+                        className={input}
+                      >
+                        <option value="">Select account…</option>
+                        {grouped.map((g) => (
+                          <optgroup key={g.type} label={TYPE_LABEL[g.type]}>
+                            {g.items.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.code} · {a.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                      {problem && <p id={`${formId}-line-${l.key}-problem`} className="mt-1 text-xs text-red-700">{problem}</p>}
+                      <ForeignAmount line={l} index={i} currency={currencyOf(l)} fx={fx} date={date} onChange={(t) => changeForeign(l, t)} />
+                    </td>
+                    <td className="px-3 py-2">
                       <input
-                        aria-label={`Line ${i + 1} ${side}`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={l[side]}
-                        onChange={(e) => update(l.key, { [side]: e.target.value })}
-                        onDoubleClick={() => fillDifference(l.key)}
-                        title="Double-click to fill the amount that balances the entry"
-                        placeholder="0.00"
-                        className={`${input} text-right tabular-nums ${
-                          amountOk(l[side]) ? "" : "border-red-400 focus:border-red-500 focus:ring-red-500"
-                        }`}
+                        aria-label={`Line ${i + 1} memo`}
+                        value={l.memo}
+                        maxLength={500}
+                        onChange={(e) => update(l.key, { memo: e.target.value })}
+                        className={input}
                       />
                     </td>
-                  ))}
-                  <td className="px-2 py-2 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setLines((ls) => (ls.length > 2 ? ls.filter((x) => x.key !== l.key) : ls))}
-                      disabled={lines.length <= 2}
-                      className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:invisible"
-                      aria-label={`Remove line ${i + 1}`}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot className="border-t-2 border-neutral-200 bg-neutral-50">
-            <tr>
-              <td className="px-3 py-2" colSpan={2}>
-                <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
-                  + Add line
-                </button>
-              </td>
-              <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums">{formatMoney(totalDebit)}</td>
-              <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums">{formatMoney(totalCredit)}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+                    {(["debit", "credit"] as const).map((side) => (
+                      <td key={side} className="px-3 py-2">
+                        <input
+                          aria-label={`Line ${i + 1} ${side}`}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={l[side]}
+                          onChange={(e) => update(l.key, { [side]: e.target.value })}
+                          onDoubleClick={() => fillDifference(l.key)}
+                          title="Double-click to fill the amount that balances the entry"
+                          placeholder="0.00"
+                          aria-invalid={!amountOk(l[side]) || undefined}
+                          className={`${input} text-right tabular-nums`}
+                        />
+                      </td>
+                    ))}
+                    <td className="px-2 py-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setLines((ls) => (ls.length > 2 ? ls.filter((x) => x.key !== l.key) : ls))}
+                        disabled={lines.length <= 2}
+                        className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:invisible"
+                        aria-label={`Remove line ${i + 1}`}
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="border-t-2 border-slate-200 bg-slate-50">
+              <tr>
+                <td className="px-3 py-2" colSpan={2}>
+                  <button type="button" onClick={() => setLines((ls) => [...ls, blankLine()])} className={btn.ghost}>
+                    + Add line
+                  </button>
+                </td>
+                <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums">{formatMoney(totalDebit)}</td>
+                <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums">{formatMoney(totalCredit)}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="text-sm">
@@ -329,6 +337,7 @@ export function JournalEntryForm({
           )}
         </div>
         <div className="flex gap-2">
+          <ModalCancel className={btn.secondary} />
           <button type="submit" name="intent" value="draft" disabled={!canSaveDraft || pending} className={btn.secondary}>
             Save draft
           </button>
@@ -384,7 +393,8 @@ function ForeignAmount({
         value={line.foreign}
         onChange={(e) => onChange(e.target.value)}
         placeholder="0.00"
-        className={`${input} w-36 text-right tabular-nums ${line.foreign.trim() !== "" && !foreign ? "border-red-400" : ""}`}
+        aria-invalid={(line.foreign.trim() !== "" && !foreign) || undefined}
+        className={`${input} w-36 text-right tabular-nums`}
       />
       <span className="text-xs text-neutral-500">
         {foreign && foreign.gt(0) && base.gt(0)

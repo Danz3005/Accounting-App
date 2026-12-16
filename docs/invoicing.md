@@ -8,13 +8,14 @@ Customers, invoices, payments, customer credit, credit notes, customer statement
 
 ## Invoices
 
-- **Customers** hold name, email, phone, billing address and tax ID. Inactive customers keep their invoices but can't be invoiced.
+- **Customers** hold name, email, phone, billing address and tax ID. Inactive customers keep their invoices but can't be invoiced. The Customers list is laid out like the invoice list: what customers owe and their unused credit, Active / Inactive chips, search, and each customer's overdue, owed and credit amounts. New customer opens as a pop-up.
 - **Drafts** can be saved, edited and deleted freely. They have no number and post nothing.
 - **Issuing** assigns the next gapless number (INV-0001, ...) and, in the same transaction, posts **Dr Accounts Receivable / Cr revenue (per line account) / Cr Taxes Payable**, dated on the issue date. The issue date must be in an open fiscal period. If posting fails, nothing is issued and no number is used.
 - **Issued invoices are frozen** (service layer and triggers in `drizzle/0004_invoice_triggers.sql`). To cancel one, **void** it: a reversing entry is posted and the invoice stays on file, marked void, with its number. Its journal entry can't be reversed directly.
 - **Amounts:** line = qty x unit price, tax = line x rate %, each rounded half up to cents. Totals add up the rounded lines, so the posted entry always balances.
 - **Tax:** each line picks a tax code (Settings → Tax codes) or No tax; the code sets the rate. See [Sales tax](tax.md).
-- **Stored invoices:** the Invoices page lists everything with status filters (draft, issued, unpaid, paid, overdue, void), search by number, customer or reference, and outstanding and overdue totals. Each invoice has a printable view and a PDF download.
+- **Stored invoices:** the Invoices page lists everything, 25 per page, with status chips (All, Draft, Sent = issued and still owed, Overdue, Paid; void invoices show under All), an issue-date period (this month, last month, this quarter, this year, all time), search by number, customer or reference, and outstanding and overdue totals. Each row's "..." menu opens the invoice, edits a draft or downloads the PDF; issuing, voiding and payments stay on the invoice page. Export CSV downloads every row matching the filters, not just the page. Each invoice has a printable view and a PDF download.
+- **Pop-ups on the list:** "New invoice" and the gear next to the title open the new-invoice form and invoice settings as pop-ups over the list (intercepted routes in `src/app/(app)/invoices/@modal`, dialog in `src/components/route-modal.tsx`). The URL changes; Escape, X, Cancel or Back close them, and clicking the dimmed background does nothing. In the pop-up, **Save draft** returns to the list and **Save & issue** opens the issued invoice. Opened directly (a link, a refresh), `/invoices/new` and `/invoices/settings` are ordinary pages and behave as before. Every other list and form works the same way: see [lists-and-pop-ups.md](lists-and-pop-ups.md).
 - **Settings:** choose the receivable (asset) and sales tax (liability) accounts. New companies default to 1100 and 2100.
 - **Settings:** also the default deposit account for payments (1020 Bank Account for new companies).
 
@@ -34,6 +35,7 @@ Customers, invoices, payments, customer credit, credit notes, customer statement
 - **Applying credit** (Apply credit on the payment, credit note, invoice or customer page) chooses a date and amounts for the customer's open invoices.
   - It posts **nothing**: the credit and the invoice are both in Accounts Receivable. It records which invoices were settled, and from when.
   - The date must be on or after both the credit's date and the invoice's, in an open period.
+- **Lists in pairs.** Payments (*Received* / *Made*), Refunds (*Given* / *Received*) and Credit notes (*Customer* / *Supplier*) each show the customer and supplier side as two tabs of one page; each tab keeps its own address (`/payments` and `/supplier-payments`, ...). Payment and refund lists filter by method.
 - **Refunds** (Refund on the payment or credit note) pay unused credit back: gapless number (RFD-0001, ...), **Dr Accounts Receivable / Cr cash or bank**, never more than what is unused. Void to correct.
 - A source's unused credit = its amount − what was applied − posted refunds.
 
@@ -64,7 +66,7 @@ Customers, invoices, payments, customer credit, credit notes, customer statement
 
 ## Recurring invoices
 
-- **A schedule** (Sales → Recurring Invoices) has a customer, lines, a start date, how often (every N weeks, months, quarters or years), an optional end date and payment terms.
+- **A schedule** (**Recurring invoices** in the sidebar) has a customer, lines, a start date, how often (every N weeks, months, quarters or years), an optional end date and payment terms.
 - **Dates are counted from the start**, so monthly from 31 January gives 28 February, then 31 March.
 - **Creating due invoices** makes one **draft** per date up to today, at most 24 per schedule at a time, and never the same date twice. You review and issue each draft; nothing is posted before that.
   - From the **Create due invoices** button (the dashboard shows when schedules are due), or `npm run recurring` from cron for every company.

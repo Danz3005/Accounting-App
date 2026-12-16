@@ -4,7 +4,9 @@ import { importedMessage } from "@/lib/imports/fields";
 import { listItems } from "@/lib/catalog/items";
 import { formatQty } from "@/lib/inventory/moves";
 import { formatMoney, money } from "@/lib/money";
-import { Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { RowMenu } from "@/components/list-controls";
+import { ListCard, ListFooter, listHead, ListTable, ListToolbar, listUrl, menuCell, menuHead, slicePage } from "@/components/list-page";
+import { Badge, btn, EmptyState, ExportLink, Notice, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink } from "@/components/ui";
 
 export const metadata = { title: "Products & Services" };
 
@@ -12,8 +14,10 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
   const { db, companyId, inventory, canWrite } = await catalogContext();
   const sp = await searchParams;
   const imported = importedMessage("items", sp);
-  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
-  const rows = await listItems(db, companyId, { search: q });
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
+  const all = await listItems(db, companyId, { search: q });
+  const { rows, total, page, pages } = slicePage(all, Math.max(1, Math.floor(Number(sp.page)) || 1));
+  const url = (p?: number) => listUrl("/items", { q, page: p });
 
   return (
     <>
@@ -22,7 +26,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         subtitle="Things you sell. Pick them on invoices to fill in the description, price, tax and revenue account."
         actions={
           <>
-            <ExportLink href={`/export/items${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
+            <ExportLink href={url().replace("/items", "/export/items")} />
             {canWrite && (
               <>
                 <Link href="/items/import" className={btn.secondary}>
@@ -36,18 +40,8 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
           </>
         }
       />
-      {imported && (
-        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          {imported}
-        </p>
-      )}
-      <form action="/items" className="mb-4 flex gap-2">
-        <input type="search" name="q" defaultValue={q} placeholder="Search name or SKU" aria-label="Search items" className={`${input} w-72`} />
-        <button type="submit" className={btn.secondary}>
-          Search
-        </button>
-      </form>
-      <Card>
+      {imported && <Notice className="mb-5">{imported}</Notice>}
+      <ListCard toolbar={<ListToolbar action="/items" search={{ placeholder: "Search name or SKU", label: "Search items", value: q }} />}>
         {rows.length === 0 ? (
           <EmptyState title={q ? "No items match" : "No items yet"}>
             {!q && canWrite && (
@@ -57,48 +51,60 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
             )}
           </EmptyState>
         ) : (
-          <table className="w-full">
-            <thead className="border-b border-neutral-200">
-              <tr>
-                <th className={th}>Item</th>
-                <th className={th}>SKU</th>
-                <th className={thRight}>Price</th>
-                {inventory && <th className={thRight}>On hand</th>}
-                <th className={th}>Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {rows.map((i) => (
-                <tr key={i.id} className="hover:bg-neutral-50">
-                  <td className={td}>
-                    <Link href={`/items/${i.id}`} className="font-medium text-navy-800 hover:underline">
-                      {i.name}
-                    </Link>
-                    {i.description && <div className="text-xs text-neutral-500">{i.description}</div>}
-                  </td>
-                  <td className={`${td} text-neutral-500`}>{i.sku}</td>
-                  <td className={tdRight}>
-                    <span className="tabular-nums">{formatMoney(i.salePrice)}</span>
-                    <span className="text-xs text-neutral-500"> / {i.unit}</span>
-                  </td>
-                  {inventory && (
-                    <td className={tdRight}>
-                      {i.trackStock ? (
-                        <span className={`tabular-nums ${i.reorderLevel !== null && money(i.quantityOnHand).lte(i.reorderLevel) ? "font-medium text-amber-700" : ""}`}>
-                          {formatQty(i.quantityOnHand)}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-neutral-400">not stocked</span>
-                      )}
-                    </td>
-                  )}
-                  <td className={td}>{i.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
+          <>
+            <ListTable>
+              <thead className={listHead}>
+                <tr>
+                  <th className={`${th} w-full`}>Item</th>
+                  <th className={th}>SKU</th>
+                  <th className={thRight}>Price</th>
+                  {inventory && <th className={thRight}>On hand</th>}
+                  <th className={th}>Status</th>
+                  <th className={menuHead}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((i) => (
+                  <tr key={i.id} className={rowClickable}>
+                    <td className={td}>
+                      <Link href={`/items/${i.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                        {i.name}
+                      </Link>
+                      {i.description && <div className="text-xs text-slate-500">{i.description}</div>}
+                    </td>
+                    <td className={`${td} whitespace-nowrap text-slate-500`}>{i.sku}</td>
+                    <td className={tdRight}>
+                      <span className="tabular-nums">{formatMoney(i.salePrice)}</span>
+                      <span className="text-xs text-slate-500"> / {i.unit}</span>
+                    </td>
+                    {inventory && (
+                      <td className={tdRight}>
+                        {i.trackStock ? (
+                          <span className={`tabular-nums ${i.reorderLevel !== null && money(i.quantityOnHand).lte(i.reorderLevel) ? "font-medium text-amber-700" : ""}`}>
+                            {formatQty(i.quantityOnHand)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">not stocked</span>
+                        )}
+                      </td>
+                    )}
+                    <td className={td}>{i.isActive ? <Badge tone="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                    <td className={menuCell}>
+                      <RowMenu
+                        label={i.name}
+                        items={[{ href: `/items/${i.id}`, label: canWrite ? "View and edit" : "View" }]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ListTable>
+            <ListFooter total={total} page={page} pages={pages} shown={rows.length} href={url} />
+          </>
         )}
-      </Card>
+      </ListCard>
     </>
   );
 }

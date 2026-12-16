@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { cashFlow, type CashFlowSection } from "@/lib/ledger";
+import { cashFlow, previousPeriod, type CashFlowSection } from "@/lib/ledger";
+import { PeriodStat, StatStrip } from "@/components/stats";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
 import { StatementResult } from "@/components/statement";
-import { Amount, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { Amount, btn, Card, checkboxLabel, EmptyState, ExportLink, input, label, PageHeader, rowGroup, rowSubtotal, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Cash flow" };
 
@@ -15,7 +17,12 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
   let to = typeof sp.to === "string" && isIsoDate(sp.to) ? sp.to : today;
   if (from > to) [from, to] = [to, from];
   const compare = sp.compare === "1";
-  const cf = await cashFlow(db, companyId, { from, to, compare });
+  // The stat cards always compare with the previous period, whether or not the table shows it.
+  const [cf, prior] = await Promise.all([
+    cashFlow(db, companyId, { from, to, compare }),
+    cashFlow(db, companyId, previousPeriod(from, to)),
+  ]);
+  const period = `${formatDate(from)} – ${formatDate(to)}`;
   const query = new URLSearchParams({ from, to, ...(compare ? { compare: "1" } : {}) }).toString();
   const href = (id: number) => `/accounts/${id}?from=${from}&to=${to}`;
   const cols = compare ? 3 : 2;
@@ -27,7 +34,7 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
         subtitle={`${company.name} · ${formatDate(from)} to ${formatDate(to)} · ${company.baseCurrency}`}
         actions={<ExportLink href={`/export/cash-flow?${query}`} />}
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm stretch action="/reports/cash-flow">
         <div>
           <label className={label} htmlFor="from">From</label>
           <input id="from" name="from" type="date" defaultValue={from} className={input} />
@@ -36,13 +43,10 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
           <label className={label} htmlFor="to">To</label>
           <input id="to" name="to" type="date" defaultValue={to} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
+        <label className={checkboxLabel}>
           <input type="checkbox" name="compare" value="1" defaultChecked={compare} /> Compare with previous period
         </label>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
+      </FilterForm>
 
       {cf.cashAccounts.length === 0 ? (
         <Card>
@@ -60,11 +64,27 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
         </Card>
       ) : (
         <>
-          <Card>
-            <table className="w-full">
-              <thead className="border-b border-neutral-200">
+          <StatStrip even>
+            <PeriodStat title="Net cash from operating" period={period} now={cf.operating.total} before={prior.operating.total} />
+            <PeriodStat title="Net cash from investing" period={period} now={cf.investing.total} before={prior.investing.total} />
+            <PeriodStat title="Net cash from financing" period={period} now={cf.financing.total} before={prior.financing.total} />
+            <PeriodStat
+              title="Cash at the end"
+              period={`On ${formatDate(to)}`}
+              now={cf.closingCash.amount}
+              before={prior.closingCash.amount}
+              against="the end of the previous period"
+            />
+          </StatStrip>
+          <BoxTitle>Cash movements</BoxTitle>
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[480px]">
+              <caption className="sr-only">Cash flow statement</caption>
+              <thead>
                 <tr>
-                  <th className={th} />
+                  <th className={th}>
+                    <span className="sr-only">Line</span>
+                  </th>
                   <th className={`${thRight} w-40`}>
                     {formatDate(from)} – {formatDate(to)}
                   </th>
@@ -94,14 +114,14 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
                 amount={cf.netChange.amount}
                 compare={compare ? cf.netChange.compare : undefined}
               />
-              <tbody>
+              <tbody className="divide-y divide-slate-200">
                 <tr>
                   <td className={td}>Cash at the start</td>
                   <td className={tdRight}>
                     <Amount value={cf.openingCash.amount} />
                   </td>
                   {compare && (
-                    <td className={`${tdRight} text-neutral-500`}>
+                    <td className={`${tdRight} text-slate-600`}>
                       <Amount value={cf.openingCash.compare ?? "0"} />
                     </td>
                   )}
@@ -125,23 +145,22 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
             </table>
           </Card>
 
-          <h2 className="mb-2 mt-8 text-sm font-semibold text-neutral-900">Cash and bank accounts</h2>
-          <Card className="max-w-2xl overflow-x-auto">
+          <Card className="mt-5 max-w-2xl overflow-x-auto">
+            <h2 className="px-4 pt-4 pb-2 text-[15px] font-semibold">Cash and bank accounts</h2>
             <table className="w-full">
-              <thead className="border-b border-neutral-200">
+              <thead>
                 <tr>
                   <th className={th}>Account</th>
                   <th className={thRight}>At the start</th>
                   <th className={thRight}>At the end</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-100">
+              <tbody className="divide-y divide-slate-200">
                 {cf.cashAccounts.map((a) => (
-                  <tr key={a.accountId} className="hover:bg-neutral-50">
+                  <tr key={a.accountId} className={rowClickable}>
                     <td className={td}>
-                      <Link href={href(a.accountId)} className="hover:underline">
-                        <span className="mr-2 tabular-nums text-neutral-400">{a.code}</span>
-                        {a.name}
+                      <Link href={href(a.accountId)} className={`hover:underline ${rowLink}`}>
+                        <span className="tabular-nums text-slate-600">{a.code}</span> · {a.name}
                       </Link>
                     </td>
                     <td className={tdRight}>
@@ -152,12 +171,12 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
                     </td>
                   </tr>
                 ))}
-                <tr className="font-semibold">
+                <tr className={rowSubtotal}>
                   <td className={td}>Total cash</td>
-                  <td className={`${tdRight} border-t border-neutral-300`}>
+                  <td className={tdRight}>
                     <Amount value={cf.openingCash.amount} />
                   </td>
-                  <td className={`${tdRight} border-t border-neutral-300`}>
+                  <td className={tdRight}>
                     <Amount value={cf.closingCash.amount} />
                   </td>
                 </tr>
@@ -169,7 +188,7 @@ export default async function CashFlowPage({ searchParams }: PageProps<"/reports
               </p>
             )}
           </Card>
-          <p className="mt-4 max-w-3xl text-sm text-neutral-500">
+          <p className="mt-4 max-w-3xl text-[13px] text-slate-600">
             Indirect method: net profit, adjusted for the change in every other balance sheet account. Each account sits under
             operating, investing or financing; change that on the account&apos;s page. Amounts in brackets reduce cash.
           </p>
@@ -195,16 +214,16 @@ function SectionRows({
 }) {
   const cols = compare ? 3 : 2;
   return (
-    <tbody className="border-t border-neutral-200">
-      <tr className="bg-neutral-50">
-        <td className={`${td} font-semibold text-neutral-900`} colSpan={cols}>
+    <tbody className="divide-y divide-slate-200 border-t border-slate-200">
+      <tr className={rowGroup}>
+        <td className={td} colSpan={cols}>
           {section.title}
         </td>
       </tr>
       {first && (
-        <tr className="hover:bg-neutral-50">
-          <td className={`${td} pl-8 font-medium text-neutral-900`}>
-            <Link href={first.href} className="hover:underline">
+        <tr className={rowClickable}>
+          <td className={`${td} pl-8 font-medium text-slate-900`}>
+            <Link href={first.href} className={`hover:underline ${rowLink}`}>
               {first.label}
             </Link>
           </td>
@@ -212,7 +231,7 @@ function SectionRows({
             <Amount value={first.amount} />
           </td>
           {compare && (
-            <td className={`${tdRight} text-neutral-500`}>
+            <td className={`${tdRight} text-slate-600`}>
               <Amount value={first.compare ?? "0"} />
             </td>
           )}
@@ -220,22 +239,22 @@ function SectionRows({
       )}
       {first && adjustmentsLabel && section.lines.length > 0 && (
         <tr>
-          <td className={`${td} pl-8 text-neutral-500`} colSpan={cols}>
+          <td className={`${td} pl-8 text-slate-600`} colSpan={cols}>
             {adjustmentsLabel}
           </td>
         </tr>
       )}
       {!first && section.lines.length === 0 && (
         <tr>
-          <td className={`${td} pl-8 text-neutral-400`} colSpan={cols}>
+          <td className={`${td} pl-8 text-slate-600`} colSpan={cols}>
             Nothing in this period
           </td>
         </tr>
       )}
       {section.lines.map((l) => (
-        <tr key={l.accountId} className="hover:bg-neutral-50">
+        <tr key={l.accountId} className={rowClickable}>
           <td className={`${td} ${first ? "pl-12" : "pl-8"}`}>
-            <Link href={href(l.accountId)} className="hover:underline">
+            <Link href={href(l.accountId)} className={`hover:underline ${rowLink}`}>
               {l.label}
             </Link>
           </td>
@@ -243,19 +262,19 @@ function SectionRows({
             <Amount value={l.amount} />
           </td>
           {compare && (
-            <td className={`${tdRight} text-neutral-500`}>
+            <td className={`${tdRight} text-slate-600`}>
               <Amount value={l.compare ?? "0"} />
             </td>
           )}
         </tr>
       ))}
-      <tr className="font-semibold">
+      <tr className={rowSubtotal}>
         <td className={td}>Net cash from {section.title.toLowerCase()}</td>
-        <td className={`${tdRight} border-t border-neutral-300`}>
+        <td className={tdRight}>
           <Amount value={section.total} />
         </td>
         {compare && (
-          <td className={`${tdRight} border-t border-neutral-300 text-neutral-500`}>
+          <td className={`${tdRight} text-slate-600`}>
             <Amount value={section.compareTotal ?? "0"} />
           </td>
         )}

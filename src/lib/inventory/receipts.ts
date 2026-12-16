@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, or, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, likePattern, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -465,13 +466,42 @@ export async function getReceipt(db: Executor, companyId: number, receiptId: num
 }
 export type ReceiptDetail = Awaited<ReturnType<typeof getReceipt>>;
 
+export interface ReceiptListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  status?: ReceiptStatus;
+  /** Receipt number (RCV-0001), supplier or reference. */
+  search?: string;
+}
+
+function listReceiptsConds(companyId: number, opts: ReceiptListOptions): SQL[] {
+  const conds: SQL[] = [eq(stockReceipts.companyId, companyId)];
+  if (opts.status) conds.push(eq(stockReceipts.status, opts.status));
+  const search = opts.search?.trim();
+  if (search) {
+    const n = Number(search.replace(/^rcv-?/i, ""));
+    const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(stockReceipts.receiptNumber, n)] : [];
+    conds.push(or(like(suppliers.name, likePattern(search)), like(stockReceipts.reference, likePattern(search)), ...byNumber)!);
+  }
+  conds.push(...dateWithin(stockReceipts.receiptDate, opts));
+  return conds;
+}
+
+/** How many rows listReceipts would return with no limit. */
+export async function countReceipts(db: Executor, companyId: number, opts: ReceiptListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(stockReceipts)
+    .innerJoin(suppliers, eq(suppliers.id, stockReceipts.supplierId))
+    .innerJoin(locations, eq(locations.id, stockReceipts.locationId))
+    .where(and(...listReceiptsConds(companyId, opts)));
+  return Number(row.n);
+}
+
 export async function listReceipts(
   db: Executor,
   companyId: number,
-  opts: { status?: ReceiptStatus; limit?: number } = {},
+  opts: ReceiptListOptions & ListWindow = {},
 ) {
-  const conds: SQL[] = [eq(stockReceipts.companyId, companyId)];
-  if (opts.status) conds.push(eq(stockReceipts.status, opts.status));
+  const conds = listReceiptsConds(companyId, opts);
   const rows = await db
     .select({
       id: stockReceipts.id,
@@ -490,6 +520,7 @@ export async function listReceipts(
     .innerJoin(locations, eq(locations.id, stockReceipts.locationId))
     .where(and(...conds))
     .orderBy(desc(stockReceipts.receiptDate), desc(stockReceipts.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({ ...r, label: docNumber("RCV", r.receiptNumber) }));
 }

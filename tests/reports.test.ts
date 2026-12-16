@@ -4,6 +4,7 @@ import { buildExport, EXPORT_NAMES, ExportNotFound } from "@/lib/exports";
 import {
   agedReceivables,
   agingBucket,
+  owedOnInvoices,
   createCustomer,
   createInvoice,
   recordPayment,
@@ -371,6 +372,17 @@ describe("aged receivables", () => {
     });
     expect(ar.total).toBe("510.0000");
     expect(ar.matches).toBe(true);
+  });
+
+  it("gives the invoice list's Outstanding and Overdue as of the date, for the stat cards", async () => {
+    const r = await receivables();
+    await r.issue(r.acme.id, "2026-06-30"); // due that day: outstanding, not overdue
+    const partly = await r.issue(r.acme.id, "2026-05-01");
+    await r.issue(r.zeta.id, "2026-08-01", "70", "2026-07-15"); // issued after the date: left out
+    await r.pay(r.acme.id, partly.id, "40", "2026-06-10");
+
+    const owed = owedOnInvoices(await agedReceivables(db, r.companyId, { asOf: "2026-06-30" }));
+    expect(owed).toEqual({ outstanding: "160.0000", outstandingCount: 2, overdue: "60.0000", overdueCount: 1 });
   });
 
   it("rebuilds an earlier date: later payments and voids don't count yet", async () => {

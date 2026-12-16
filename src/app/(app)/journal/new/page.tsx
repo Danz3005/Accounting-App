@@ -1,28 +1,20 @@
-import { writeContext } from "@/lib/context";
-import { fxFormData } from "@/lib/currency/form-data";
-import { listAccounts } from "@/lib/ledger";
-import { todayIso } from "@/lib/dates";
-import { JournalEntryForm } from "@/components/journal-entry-form";
-import { PageHeader } from "@/components/ui";
+import { RouteModal } from "@/components/route-modal";
+import ListPage from "../page";
+import FormPage from "./form-page";
 
 export const metadata = { title: "New journal entry" };
 
-export default async function NewEntryPage() {
-  const ctx = await writeContext();
-  const { db, companyId } = ctx;
-  const accounts = await listAccounts(db, companyId, { activeOnly: true, postableOnly: true });
+/**
+ * New journal entry has no page of its own: its address (a link, the + New menu, a reload) shows the list with the
+ * form in a pop-up over it, the same pop-up the list opens (@modal). Closing it leaves the list.
+ */
+export default async function NewJournalEntryRoute() {
   return (
     <>
-      <PageHeader
-        back={{ href: "/journal", label: "Journal" }}
-        title="New journal entry"
-        subtitle="Save as a draft to finish later, or post it to the ledger once debits equal credits."
-      />
-      <JournalEntryForm
-        accounts={accounts.map(({ id, code, name, type, currency }) => ({ id, code, name, type, currency }))}
-        fx={await fxFormData(db, ctx)}
-        defaultDate={todayIso()}
-      />
+      <ListPage params={Promise.resolve({})} searchParams={Promise.resolve({})} />
+      <RouteModal title="New journal entry" size="lg" closeTo="/journal">
+        <FormPage />
+      </RouteModal>
     </>
   );
 }

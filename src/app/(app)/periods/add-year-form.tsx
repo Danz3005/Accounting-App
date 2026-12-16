@@ -34,7 +34,7 @@ export function AddYearForm({ nextYear, firstYear }: { nextYear: number; firstYe
           {pending ? "Adding…" : "Add fiscal year"}
         </button>
       </div>
-      {state?.error && <p className="text-xs text-red-700">{state.error}</p>}
+      {state?.error && <p role="alert" className="text-xs text-red-700">{state.error}</p>}
     </form>
   );
 }

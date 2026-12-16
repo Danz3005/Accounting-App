@@ -28,7 +28,7 @@ A company keeps its books in one **base currency**. It can also invoice, be bill
 - **Stock receipts** from a foreign supplier have unit costs in their currency and are valued in base at the receipt's rate. They always go on Accounts Payable (they become a bill) and are paid with a supplier payment.
 - **Foreign cash accounts** (`setAccountCurrency` in `src/lib/currency/currencies.ts`; there is no screen for it while currencies are off): a postable, non-control asset account other than Accounts Receivable, with no entries yet. It becomes a cash account, and every line on it keeps the foreign amount next to its base value.
   - In a journal entry, a line on a foreign account has an extra *Amount in EUR* field. A transfer between currencies is one entry with both amounts.
-- **Revaluation** (Accounting → Revaluation → New), usually at month end: per currency it shows the foreign balance, the rate, the value in the books and the adjustment.
+- **Revaluation** (**Revaluation** in the sidebar → New), usually at month end: per currency it shows the foreign balance, the rate, the value in the books and the adjustment.
   - Open receivables and payables are adjusted against the unrealised account on the date and **undone the next day**, so documents keep their booked rates and settlement gains stay exact.
   - Foreign cash accounts are adjusted and not undone: the balance keeps its new value. Their revaluation lines name the account (`fx_revaluation_lines.account_id`; the stored kind is still `bank`).
   - Both dates need an open period. A revaluation is dated after the last one, and only the latest can be voided.

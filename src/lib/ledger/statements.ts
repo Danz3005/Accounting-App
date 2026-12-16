@@ -1,9 +1,10 @@
 import { and, eq } from "drizzle-orm";
-import type Decimal from "decimal.js";
+import Decimal from "decimal.js";
 import type { Executor } from "@/db";
 import { accounts, companies } from "@/db/schema";
 import { isIsoDate, lastDayOfMonth } from "@/lib/dates";
 import { money, sum, toDbAmount } from "@/lib/money";
+import { trend, type Trend } from "@/lib/trend";
 import { LedgerError } from "./errors";
 import { accountBalances, type AccountBalance } from "./reports";
 
@@ -210,6 +211,47 @@ export async function profitAndLoss(
       amount: diff(income.total, costOfSales.total, expenses.total),
       compare: compareOf ? diff(income.compareTotal!, costOfSales.compareTotal, expenses.compareTotal) : null,
     },
+  };
+}
+
+/** One profit and loss figure for two periods, and how it moved (percent null when the earlier figure is zero). */
+export interface PeriodFigure {
+  now: string;
+  before: string;
+  trend: Trend;
+}
+
+export interface PeriodComparison {
+  income: PeriodFigure;
+  /** Cost of sales and expenses together. */
+  expenses: PeriodFigure;
+  netProfit: PeriodFigure;
+  /**
+   * Gross profit as a percentage of income in the later period, one decimal
+   * rounded half up. Null when it has no cost of sales section (every sale
+   * would read 100%) or no income.
+   */
+  grossMargin: string | null;
+}
+
+/** Two profit and loss statements side by side, for the dashboard's this month against last month. */
+export function comparePeriods(now: ProfitAndLoss, before: ProfitAndLoss): PeriodComparison {
+  const expenses = (pl: ProfitAndLoss) => toDbAmount(money(pl.costOfSales.total).plus(pl.expenses.total));
+  const figure = (a: string, b: string): PeriodFigure => ({
+    now: toDbAmount(money(a)),
+    before: toDbAmount(money(b)),
+    trend: trend(a, b),
+  });
+  const income = money(now.income.total);
+  const grossMargin =
+    now.grossProfit && income.gt(0)
+      ? money(now.grossProfit.amount).div(income).times(100).toDecimalPlaces(1, Decimal.ROUND_HALF_UP).toFixed(1)
+      : null;
+  return {
+    income: figure(now.income.total, before.income.total),
+    expenses: figure(expenses(now), expenses(before)),
+    netProfit: figure(now.netProfit.amount, before.netProfit.amount),
+    grossMargin,
   };
 }
 

@@ -8,7 +8,7 @@ A calculator for a sole proprietor in Malaysia: the year's profit, zakat, person
 
 It is **an estimate only**. It posts nothing, no report reads it, and it is not a tax return. It has nothing to do with sales tax (see [Sales tax](tax.md)).
 
-Reports → Tax & Zakat Estimate, for a calendar year:
+**Tax & zakat estimate** in the sidebar, for a calendar year:
 
 1. **Profit before zakat and tax** is the year's net profit from the profit & loss (1 January to 31 December). It is read from the books every time, never saved.
 2. **Zakat due** = profit × the rate you type, rounded half up to cents. A loss gives no zakat.

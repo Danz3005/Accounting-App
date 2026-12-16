@@ -1,5 +1,6 @@
 "use server";
 
+import { afterSave } from "@/lib/after-save";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { CATALOG_ENABLED, CATALOG_OFF_MESSAGE } from "@/lib/catalog/enabled";
@@ -144,7 +145,7 @@ export async function createItemAction(_: ActionState, form: FormData): Promise<
     return { ...fail(err), values: { ...itemValues(input), taxCodeId: text(form, "taxCodeId") } };
   }
   revalidateBooks();
-  redirect(`/items/${itemId}`);
+  afterSave(form, `/items/${itemId}`, "/items");
 }
 
 export async function updateItemAction(itemId: number, _: ActionState, form: FormData): Promise<ActionState> {
@@ -208,7 +209,7 @@ export async function saveReceiptAction(receiptId: number | null, _: ActionState
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/inventory/receipts/${savedId}`);
+  afterSave(form, `/inventory/receipts/${savedId}`, post ? `/inventory/receipts/${savedId}` : "/inventory/receipts");
 }
 
 export async function postReceiptAction(receiptId: number, _: ActionState): Promise<ActionState> {
@@ -250,7 +251,7 @@ export async function postAdjustmentAction(_: ActionState, form: FormData): Prom
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/inventory/adjustments/${adjustmentId}`);
+  afterSave(form, `/inventory/adjustments/${adjustmentId}`);
 }
 
 export async function postStockCountAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -262,7 +263,7 @@ export async function postStockCountAction(_: ActionState, form: FormData): Prom
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/inventory/adjustments/${adjustmentId}`);
+  afterSave(form, `/inventory/adjustments/${adjustmentId}`);
 }
 
 export async function postTransferAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -274,5 +275,5 @@ export async function postTransferAction(_: ActionState, form: FormData): Promis
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/inventory/transfers/${transferId}`);
+  afterSave(form, `/inventory/transfers/${transferId}`);
 }

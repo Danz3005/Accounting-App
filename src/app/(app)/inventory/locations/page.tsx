@@ -1,6 +1,6 @@
 import { inventoryContext } from "@/lib/context";
 import { listLocations } from "@/lib/inventory";
-import { Card, PageHeader, ViewOnly } from "@/components/ui";
+import { Card, PageHeader, BoxTitle, ViewOnly } from "@/components/ui";
 import { InventoryTabs } from "../subnav";
 import { LocationRow, NewLocationForm } from "./locations-forms";
 
@@ -14,11 +14,15 @@ export default async function LocationsPage() {
       <PageHeader title="Locations" subtitle="Warehouses, shops, vans: anywhere you keep stock." />
       <InventoryTabs current="/inventory/locations" />
       {canWrite && (
-        <Card className="mb-6 p-4">
-          <NewLocationForm />
-        </Card>
+        <section>
+          <BoxTitle>New location</BoxTitle>
+          <Card className="mb-6 p-4">
+            <NewLocationForm />
+          </Card>
+        </section>
       )}
-      <Card className="divide-y divide-neutral-100">
+      <BoxTitle count={locations.length}>All locations</BoxTitle>
+      <Card className="divide-y divide-slate-100">
         {locations.map((l) => (
           <ViewOnly key={`${l.id}-${l.name}-${l.isActive}`} when={!canWrite}>
             <LocationRow location={l} />

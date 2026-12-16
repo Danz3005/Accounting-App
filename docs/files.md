@@ -1,29 +1,39 @@
 # File storage
 
-The company's documents: past invoices, receipts, statements and other papers uploaded on the **Documents** page and kept with the books. The same storage can also attach a file to one record (journal entry, invoice, credit note, bill, customer or supplier) through the API; no screen does that for now.
+Files kept with the books: the company's own documents (past invoices, receipts, statements and other papers) on the **Documents** page, and attachments on records: receipts on journal entries and bills, purchase orders on invoices, contracts on customers and suppliers.
 
-**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers), `src/app/(app)/documents` (the Documents page), `src/components/attachments.tsx` and `attachments-panel.tsx` (its list of files)
+**Code:** `src/lib/files` (rules and storage), `src/app/api/files` (JSON API), `src/lib/api.ts` (shared API helpers), `src/components/file-uploads.tsx` (the browser's upload steps, shared), `src/components/attachments.tsx` and `attachment-list.tsx` (the Attachments card, reads in `src/lib/attachments.ts`), `src/app/(app)/documents` (the Documents page: `documents-workspace.tsx`)
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
 The bytes of each file live in S3-compatible storage: Garage in development, Amazon S3 or another S3-compatible service in production. The `files` table holds what the books need to know: the record the file is attached to, its name, type and size, the storage key, its status and who uploaded or removed it.
 
 - **Owned by the company or attached to one of its records** (`FILE_ENTITY_TYPES`): `company` (the Documents page; `entity_id` is the company's id), or a journal entry, invoice, credit note, bill, customer or supplier.
-- **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB. The type the browser announces is checked against the file's first bytes when the upload is confirmed, so a program renamed to `.pdf` is refused.
+- **What can be uploaded:** PDF, PNG or JPEG, up to 10 MB; CSV too, but only as a company document (the Documents page). The type the browser announces is checked against the file's first bytes when the upload is confirmed, so a program renamed to `.pdf` is refused. CSV has no header of its own, so its first bytes must be text (no control bytes other than tab, line ends, form feed and the old end-of-file mark).
 - **Storage keys** look like `companies/<company id>/<random id>`. They never contain the file name, so two files called `receipt.pdf` never clash.
 - **Uploads and downloads go straight between the browser and storage** with links that work for 5 minutes. File bytes never pass through the Next.js server.
 
-## In the app
+## The Attachments card
 
-**Accounting → Documents** (`/documents`) holds the company's own documents. Uploading one posts nothing and changes no report.
+Every journal entry, invoice, credit note and bill shows an **Attachments** card right under the document; customers and suppliers show it in the side column, under Details. The card is `src/components/attachments.tsx` (reads the files on the server) and `src/components/attachment-list.tsx` (the browser side, doing the three requests in [Uploading from a page](#uploading-from-a-page)).
 
-- **Attach files** picks one or more PDF, PNG or JPEG files (10 MB each) and uploads them one after another through the API below. A wrong type or size is refused before anything is sent; the server checks again.
-- **The file name** downloads the file. Each row shows its size, the day it was uploaded and who uploaded it. The search box filters the list by file name.
-- **Remove** is always offered: company documents are never locked (only files on a posted or issued record are).
-- **Viewers** see the list and can download, nothing else. The list is left out when printing.
-- **Without storage** (the `S3_` lines in `.env` empty, `fileStorageAvailable()` in `src/lib/files/config.ts`) the page says so instead of offering the upload button.
+- **Attach file** opens the file picker (several files at once), and files can be dropped anywhere on the card. Each upload gets its own row with a progress bar, then "Checking the file…", then joins the list. A wrong type, an empty file or one over 10 MB is refused in the browser before anything is sent; anything the API refuses shows its message in the row, with Try again and Dismiss.
+- **Clicking a file name downloads it** (`/api/files/:id/download`). Each row shows the size, the day it was added and who added it.
+- **Remove** asks first, and only appears while the record is a draft (or is a customer or supplier). A page passes `lockedAs` ("posted bill", "issued invoice"...) once its record is posted, issued or void: the card then offers no Remove and says the files stay as evidence; attaching more is still allowed.
+- **Viewers** see the list and can download, nothing else; on a record with no files they see no card at all.
+- **Without storage settings** (the `S3_` lines in `.env`, `fileStorageAvailable()` in `src/lib/files/config.ts`), the card says file storage isn't set up instead of offering a button that can only fail.
+- The card is hidden when an invoice is printed.
 
-The page renders `Attachments` (`entityType="company"`, `entityId` = the company's id), a server component that reads `attachmentsFor`: the ready files with the uploader's name, and whether they are locked. After an upload or a removal it refreshes the page. Record pages have no file card: files attached to records earlier stay in the table, untouched, and the API still lists and downloads them.
+## The Documents page
+
+**Accounting → Documents** (`/documents`) holds the company's own documents. Uploading one posts nothing and changes no report. The page (`documents-workspace.tsx`, on the same upload steps as the Attachments card, `file-uploads.tsx`) has three boxes:
+
+- **Upload (top, full width):** drag PDF, CSV, PNG or JPEG files onto it, or use Choose files. Viewers don't see it; without storage settings it says file storage isn't set up.
+- **Files (bottom left, a third of the width):** the documents, with uploads in progress on top (progress bar, then "Checking the file…"; a refusal shows its message with Try again and Dismiss). A search box filters by file name ("3 of 12" in the title). Each row shows size, day added and who added it, with Download and Remove (asks first; company documents are never locked). Clicking a row opens it in the viewer.
+- **Viewer (bottom right, two thirds):** empty until a file is chosen; the icon at its top right enlarges it over the page (Esc or a click outside shrinks it; Download is in the list). A PDF is drawn page by page by pdf.js (`pdf-view.tsx`, `pdfjs-dist`, loaded only when a PDF is opened; first 50 pages) on a light background, instead of the browser's own dark PDF viewer; an image as is, and a CSV as a table (delimiter detected, first 1,000 rows; Windows-1252 text read correctly, `decodeTextFile`). It reads the file through `/api/files/:id/download?view=1`, a link that shows the file instead of saving it (`inline`, with the stored type). A CSV is fetched by the browser, so the bucket's CORS must allow GET from the app's address (`scripts/garage-cors.ts`).
+- On narrow screens the boxes stack: upload, list, viewer.
+
+The page reads `attachmentsFor` in `src/lib/attachments.ts` (`entity_type` `company`, `entity_id` the company's id), which maps `attachmentsFor` in `src/lib/files` (the ready files with the uploader's name; nothing for a record of another company).
 
 ## The API
 
@@ -34,7 +44,7 @@ Every request needs a signed-in member of the company. A request without a sessi
 | `POST /api/files` | `{ entityType, entityId, fileName, fileSize, mimeType }` | `201 { id, storageKey, uploadUrl }`: the file is `pending` |
 | `POST /api/files/:id/confirm` | none | `200` the file, now `ready`, once storage has it with the announced size and its bytes are really that type |
 | `GET /api/files?entityType=bill&entityId=12` | query string | `200` the `ready` files on that record, oldest first |
-| `GET /api/files/:id/download` | none | `302` redirect to a 5-minute download link; works as a plain `<a href>` |
+| `GET /api/files/:id/download` | none | `302` redirect to a 5-minute download link; works as a plain `<a href>`. `?view=1`: a link that shows the file in the page (the Documents viewer) |
 | `DELETE /api/files/:id` | none | `200 { removed: id }`, or `409` if the file supports a posted or issued record |
 
 ## Uploading from a page
@@ -72,6 +82,7 @@ Removing a file is a soft delete: the row and the stored object are kept, and th
 | A posted journal entry or bill | No (409) |
 | An issued or void invoice or credit note | No (409) |
 | A customer or supplier | Yes |
+| The company's own documents (the Documents page) | Yes |
 | Anything, when the upload was never confirmed | Yes |
 
 Files on posted or issued records are the evidence behind the books, so they stay. Attaching more files to such a record is allowed. `removeFile` locks the company row first, like posting and issuing do, so a record can't be posted halfway through the check.

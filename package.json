@@ -36,6 +36,7 @@
     "mysql2": "^3.26.1",
     "next": "16.5.0",
     "nodemailer": "^10.6.3",
+    "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

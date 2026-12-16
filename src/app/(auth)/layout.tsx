@@ -2,17 +2,18 @@ import type { ReactNode } from "react";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-12">
       <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg bg-navy-800 text-sm font-semibold text-white">L</span>
-          <div>
-            <div className="text-xl font-semibold tracking-tight text-neutral-950">Ledger</div>
-            <div className="text-sm text-neutral-500">Double-entry accounting</div>
-          </div>
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <svg width="32" height="32" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="26" height="26" stroke="#71717A" />
+            <path d="M1 1L27 27M27 1L1 27" stroke="#71717A" />
+          </svg>
+          <div className="text-2xl font-semibold text-slate-900">Ledger</div>
+          <div className="text-slate-600">Double-entry accounting</div>
         </div>
-        <div className="rounded-xl border border-neutral-200 bg-white p-6 sm:p-8">{children}</div>
+        <div className="rounded-[10px] border border-slate-300 bg-white p-6">{children}</div>
       </div>
-    </div>
+    </main>
   );
 }

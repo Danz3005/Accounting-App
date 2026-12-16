@@ -1,4 +1,5 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, like, or, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, likePattern, type ListWindow } from "@/lib/list-query";
 import { alias } from "drizzle-orm/mysql-core";
 import type Decimal from "decimal.js";
 import { z } from "zod";
@@ -150,7 +151,32 @@ export async function getTransfer(db: Executor, companyId: number, id: number) {
   return { ...r.t, label: docNumber("TRF", r.t.transferNumber), fromName: r.fromName, toName: r.toName, lines };
 }
 
-export async function listTransfers(db: Executor, companyId: number, opts: { limit?: number } = {}) {
+export interface TransferListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  /** Transfer number (TRF-0001) or notes. */
+  search?: string;
+}
+
+function listTransfersConds(companyId: number, opts: TransferListOptions): SQL[] {
+  const conds: SQL[] = [eq(stockTransfers.companyId, companyId), ...dateWithin(stockTransfers.transferDate, opts)];
+  const search = opts.search?.trim();
+  if (search) {
+    const n = Number(search.replace(/^trf-?/i, ""));
+    const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(stockTransfers.transferNumber, n)] : [];
+    conds.push(or(like(stockTransfers.notes, likePattern(search)), ...byNumber)!);
+  }
+  return conds;
+}
+
+/** How many rows listTransfers would return with no limit. */
+export async function countTransfers(db: Executor, companyId: number, opts: TransferListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(stockTransfers)
+    .where(and(...listTransfersConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listTransfers(db: Executor, companyId: number, opts: TransferListOptions & ListWindow = {}) {
   const rows = await db
     .select({
       id: stockTransfers.id,
@@ -163,8 +189,9 @@ export async function listTransfers(db: Executor, companyId: number, opts: { lim
     .from(stockTransfers)
     .innerJoin(fromLoc, eq(fromLoc.id, stockTransfers.fromLocationId))
     .innerJoin(toLoc, eq(toLoc.id, stockTransfers.toLocationId))
-    .where(eq(stockTransfers.companyId, companyId))
+    .where(and(...listTransfersConds(companyId, opts)))
     .orderBy(desc(stockTransfers.transferDate), desc(stockTransfers.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({ ...r, label: docNumber("TRF", r.transferNumber) }));
 }

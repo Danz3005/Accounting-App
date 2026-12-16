@@ -7,10 +7,9 @@ const LINKS = [
   { href: "/inventory/adjustments", label: "Adjustments" },
   { href: "/inventory/count", label: "Stock count" },
   { href: "/inventory/locations", label: "Locations" },
-  { href: "/inventory/settings", label: "Settings" },
 ];
 
-/** Tabs across the inventory pages. `current` is the active tab's href. */
+/** Tabs across the inventory pages. `current` is the active tab's href. Settings is the gear by the Inventory title. */
 export function InventoryTabs({ current }: { current: string }) {
   return (
     <nav className="-mt-2 mb-6 flex flex-wrap gap-1 border-b border-neutral-200 text-sm">
@@ -18,10 +17,10 @@ export function InventoryTabs({ current }: { current: string }) {
         <Link
           key={l.href}
           href={l.href}
-          className={`-mb-px border-b-2 px-3 py-2 ${
+          className={`-mb-px flex min-h-11 items-center border-b-2 px-3.5 ${
             l.href === current
-              ? "border-navy-800 font-medium text-navy-800"
-              : "border-transparent text-neutral-500 hover:text-neutral-950"
+              ? "border-slate-900 font-semibold text-slate-900"
+              : "border-transparent text-slate-600 hover:text-slate-900"
           }`}
         >
           {l.label}

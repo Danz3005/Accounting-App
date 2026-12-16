@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, or, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, likePattern, type ListWindow } from "@/lib/list-query";
 import type Decimal from "decimal.js";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
@@ -376,7 +377,32 @@ export async function getAdjustment(db: Executor, companyId: number, id: number)
   };
 }
 
-export async function listAdjustments(db: Executor, companyId: number, opts: { limit?: number } = {}) {
+export interface AdjustmentListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  /** Adjustment number (ADJ-0001) or reason. */
+  search?: string;
+}
+
+function listAdjustmentsConds(companyId: number, opts: AdjustmentListOptions): SQL[] {
+  const conds: SQL[] = [eq(stockAdjustments.companyId, companyId), ...dateWithin(stockAdjustments.adjustmentDate, opts)];
+  const search = opts.search?.trim();
+  if (search) {
+    const n = Number(search.replace(/^adj-?/i, ""));
+    const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(stockAdjustments.adjustmentNumber, n)] : [];
+    conds.push(or(like(stockAdjustments.reason, likePattern(search)), ...byNumber)!);
+  }
+  return conds;
+}
+
+/** How many rows listAdjustments would return with no limit. */
+export async function countAdjustments(db: Executor, companyId: number, opts: AdjustmentListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(stockAdjustments)
+    .where(and(...listAdjustmentsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listAdjustments(db: Executor, companyId: number, opts: AdjustmentListOptions & ListWindow = {}) {
   const rows = await db
     .select({
       id: stockAdjustments.id,
@@ -389,9 +415,10 @@ export async function listAdjustments(db: Executor, companyId: number, opts: { l
     })
     .from(stockAdjustments)
     .innerJoin(locations, eq(locations.id, stockAdjustments.locationId))
-    .where(eq(stockAdjustments.companyId, companyId))
+    .where(and(...listAdjustmentsConds(companyId, opts)))
     .orderBy(desc(stockAdjustments.adjustmentDate), desc(stockAdjustments.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({ ...r, label: docNumber("ADJ", r.adjustmentNumber) }));
 }
 

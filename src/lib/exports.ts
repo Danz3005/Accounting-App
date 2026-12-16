@@ -5,7 +5,7 @@ import { CATALOG_ENABLED } from "@/lib/catalog/enabled";
 import { listItems } from "@/lib/catalog/items";
 import { csvMoney, csvQty, toCsv, type CsvValue } from "@/lib/csv";
 import { currencyContext } from "@/lib/currency/currencies";
-import { isIsoDate, todayIso } from "@/lib/dates";
+import { dateRangeBounds, isIsoDate, parseDateRange, todayIso } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { inventoryValuation } from "@/lib/inventory/reports";
 import { listLocations } from "@/lib/inventory/locations";
@@ -32,7 +32,7 @@ import {
 import { CASH_FLOW_LABELS } from "@/lib/ledger/cash-flow-category";
 import { AUDIT_ENTITY_LABELS, formatAuditDetails, listAuditLog, type AuditEntityType } from "@/lib/ledger/audit";
 import { agedPayables } from "@/lib/purchasing/aging";
-import { billLinesForExport, listBills, type BillFilter } from "@/lib/purchasing/bills";
+import { billLinesForExport, listBills, parseDueWindow, type BillFilter } from "@/lib/purchasing/bills";
 import { listSupplierRefunds } from "@/lib/purchasing/credits";
 import { listSupplierCredits, type SupplierCreditFilter } from "@/lib/purchasing/supplier-credits";
 import { listSupplierPayments } from "@/lib/purchasing/supplier-payments";
@@ -76,6 +76,11 @@ export interface ExportFile {
 
 /** Thrown for exports this user may not have; the route answers 404. */
 export class ExportNotFound extends Error {}
+
+/** The list page's period (?range=this_month...) as from/to dates, so an export matches what's on screen. */
+function periodOf(params: URLSearchParams) {
+  return dateRangeBounds(parseDateRange(params.get("range")), todayIso());
+}
 
 const date = (p: URLSearchParams, key: string) => {
   const v = p.get(key);
@@ -542,11 +547,13 @@ const EXPORTS: Record<string, Exporter> = {
   invoices: async (ctx) => {
     const { db, companyId, params } = ctx;
     const status = (params.get("status") ?? "all") as InvoiceFilter;
-    const allowed = ["all", "draft", "issued", "void", "overdue", "unpaid", "paid"];
+    const today = todayIso();
+    const allowed = ["all", "draft", "issued", "void", "overdue", "unpaid", "paid", "unsent"];
     const list = await listInvoices(db, companyId, {
       filter: allowed.includes(status) ? status : "all",
       search: params.get("q") ?? undefined,
-      today: todayIso(),
+      today,
+      ...dateRangeBounds(parseDateRange(params.get("range")), today),
       limit: 100_000,
     });
     return {
@@ -636,7 +643,7 @@ const EXPORTS: Record<string, Exporter> = {
 
   payments: async (ctx) => {
     const { db, companyId, params } = ctx;
-    const list = await listPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    const list = await listPayments(db, companyId, { search: params.get("q") ?? undefined, ...periodOf(params), limit: 100_000 });
     return {
       name: "payments",
       headers: ["Payment", "Status", "Date", "Customer", "Method", "Reference", "Amount", "Unused credit", ...fxHeaders(ctx, "Base amount")],
@@ -661,6 +668,7 @@ const EXPORTS: Record<string, Exporter> = {
     const list = await listCreditNotes(db, companyId, {
       filter: allowed.includes(status) ? status : "all",
       search: params.get("q") ?? undefined,
+      ...periodOf(params),
       limit: 100_000,
     });
     return {
@@ -682,7 +690,7 @@ const EXPORTS: Record<string, Exporter> = {
 
   refunds: async (ctx) => {
     const { db, companyId, params } = ctx;
-    const list = await listRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    const list = await listRefunds(db, companyId, { search: params.get("q") ?? undefined, ...periodOf(params), limit: 100_000 });
     return {
       name: "refunds",
       headers: ["Refund", "Status", "Date", "Customer", "Credit from", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],
@@ -736,10 +744,15 @@ const EXPORTS: Record<string, Exporter> = {
     const { db, companyId, params } = ctx;
     const status = (params.get("status") ?? "all") as BillFilter;
     const allowed = ["all", "draft", "posted", "void", "overdue", "unpaid", "paid"];
+    const today = todayIso();
+    const due = parseDueWindow(params.get("due"), today);
     const list = await listBills(db, companyId, {
-      filter: allowed.includes(status) ? status : "all",
+      filter: due ? "unpaid" : allowed.includes(status) ? status : "all",
       search: params.get("q") ?? undefined,
-      today: todayIso(),
+      today,
+      dueFrom: due?.from,
+      dueTo: due?.to,
+      ...periodOf(params),
       limit: 100_000,
     });
     return {
@@ -825,7 +838,7 @@ const EXPORTS: Record<string, Exporter> = {
 
   "supplier-payments": async (ctx) => {
     const { db, companyId, params } = ctx;
-    const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    const list = await listSupplierPayments(db, companyId, { search: params.get("q") ?? undefined, ...periodOf(params), limit: 100_000 });
     return {
       name: "supplier-payments",
       headers: ["Payment", "Status", "Date", "Supplier", "Method", "Reference", "Amount", "Unused", ...fxHeaders(ctx, "Base amount")],
@@ -850,6 +863,7 @@ const EXPORTS: Record<string, Exporter> = {
     const list = await listSupplierCredits(db, companyId, {
       filter: allowed.includes(status) ? status : "all",
       search: params.get("q") ?? undefined,
+      ...periodOf(params),
       limit: 100_000,
     });
     return {
@@ -881,7 +895,7 @@ const EXPORTS: Record<string, Exporter> = {
 
   "supplier-refunds": async (ctx) => {
     const { db, companyId, params } = ctx;
-    const list = await listSupplierRefunds(db, companyId, { search: params.get("q") ?? undefined, limit: 100_000 });
+    const list = await listSupplierRefunds(db, companyId, { search: params.get("q") ?? undefined, ...periodOf(params), limit: 100_000 });
     return {
       name: "supplier-refunds",
       headers: ["Refund", "Status", "Date", "Supplier", "Credit from", "Method", "Reference", "Amount", ...fxHeaders(ctx, "Base amount")],

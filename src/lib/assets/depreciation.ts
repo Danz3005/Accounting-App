@@ -104,6 +104,27 @@ function checkRunDate(date: string, lastRunDate: string | null) {
   }
 }
 
+/**
+ * Depreciation not yet posted up to the end of last month: the month end, the
+ * last posted run and what a run to it would charge. Null when runs are up to
+ * date or nothing is due (no assets, all fully depreciated or disposed of).
+ * Changes nothing; the dashboard asks for the run.
+ */
+export async function depreciationBehind(
+  db: Executor,
+  companyId: number,
+  today: string,
+): Promise<{ upTo: string; lastRunDate: string | null; amount: string; assets: number } | null> {
+  if (!isIsoDate(today)) throw new LedgerError("VALIDATION", "Enter a valid date.");
+  const [y, m] = today.split("-").map(Number);
+  const upTo = m === 1 ? lastDayOfMonth(y - 1, 12) : lastDayOfMonth(y, m - 1);
+  const last = await lastPostedRun(db, companyId);
+  if (last && last.runDate >= upTo) return null;
+  const preview = await previewDepreciation(db, companyId, upTo);
+  if (money(preview.total).isZero()) return null;
+  return { upTo, lastRunDate: preview.lastRunDate, amount: preview.total, assets: preview.lines.length };
+}
+
 /** What a run to `date` would charge, asset by asset, and the entry it would post. Changes nothing. */
 export async function previewDepreciation(db: Executor, companyId: number, date: string): Promise<DepreciationPreview> {
   const last = await lastPostedRun(db, companyId);

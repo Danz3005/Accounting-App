@@ -17,7 +17,7 @@ import {
   type InvoiceStatus,
 } from "@/db/schema";
 import type Decimal from "decimal.js";
-import { isIsoDate } from "@/lib/dates";
+import { addDays, isIsoDate } from "@/lib/dates";
 import { hasFeature } from "@/lib/features";
 import { costOut } from "@/lib/inventory/costing";
 import { assertActiveLocation } from "@/lib/inventory/locations";
@@ -34,7 +34,7 @@ import { applyTaxCodes, assertTaxCodeRates } from "@/lib/tax/codes";
 import { recordDocumentTax, reverseDocumentTax } from "@/lib/tax/transactions";
 import { formatCreditNoteNumber, formatInvoiceNumber, invoiceTotals, lineAmounts, parseInvoiceNumber, parseQuantityLike } from "./calc";
 import { invoicePaidSql } from "./payments";
-import { invoiceSettledBaseSql } from "./settled";
+import { invoiceSettledBaseSql, invoiceSettledSql } from "./settled";
 
 // ---------------------------------------------------------------------------
 // Input validation
@@ -914,14 +914,25 @@ export interface InvoiceSummary {
   overdue: boolean;
 }
 
-export type InvoiceFilter = InvoiceStatus | "overdue" | "unpaid" | "paid" | "all";
+/** "unsent": issued, still owed and never emailed (no `sent` row in document_emails); opening invoices aren't counted. */
+export type InvoiceFilter = InvoiceStatus | "overdue" | "unpaid" | "paid" | "unsent" | "all";
 
-/** Lists invoices, newest first. Search matches invoice number, customer and reference. */
-export async function listInvoices(
-  db: Executor,
-  companyId: number,
-  opts: { filter?: InvoiceFilter; search?: string; customerId?: number; today: string; limit?: number },
-): Promise<InvoiceSummary[]> {
+/** No email of this invoice ever went out (correlated on `invoices.id`). */
+const neverEmailedSql = sql`NOT EXISTS (SELECT 1 FROM document_emails de WHERE de.invoice_id = ${invoices.id} AND de.status = 'sent')`;
+
+export interface InvoiceListOptions {
+  filter?: InvoiceFilter;
+  search?: string;
+  customerId?: number;
+  /** Issue date on/after (YYYY-MM-DD). */
+  from?: string;
+  /** Issue date on/before (YYYY-MM-DD). */
+  to?: string;
+  today: string;
+}
+
+/** The WHERE conditions shared by listInvoices and countInvoices (the query joins customers). */
+function invoiceListConds(companyId: number, opts: InvoiceListOptions): SQL[] {
   const conds: SQL[] = [eq(invoices.companyId, companyId)];
   const filter = opts.filter ?? "all";
   const owing = sql`${invoices.total} > ${invoicePaidSql}`;
@@ -931,10 +942,14 @@ export async function listInvoices(
     conds.push(eq(invoices.status, "issued"), owing);
   } else if (filter === "paid") {
     conds.push(eq(invoices.status, "issued"), sql`${invoices.total} <= ${invoicePaidSql}`);
+  } else if (filter === "unsent") {
+    conds.push(eq(invoices.status, "issued"), owing, eq(invoices.isOpening, false), neverEmailedSql);
   } else if (filter !== "all") {
     conds.push(eq(invoices.status, filter));
   }
   if (opts.customerId) conds.push(eq(invoices.customerId, opts.customerId));
+  if (opts.from && isIsoDate(opts.from)) conds.push(sql`${invoices.issueDate} >= ${opts.from}`);
+  if (opts.to && isIsoDate(opts.to)) conds.push(sql`${invoices.issueDate} <= ${opts.to}`);
   const search = opts.search?.trim();
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -947,6 +962,26 @@ export async function listInvoices(
       )!,
     );
   }
+  return conds;
+}
+
+/** How many invoices listInvoices would return with no limit. */
+export async function countInvoices(db: Executor, companyId: number, opts: InvoiceListOptions): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<string>`COUNT(*)` })
+    .from(invoices)
+    .innerJoin(customers, eq(customers.id, invoices.customerId))
+    .where(and(...invoiceListConds(companyId, opts)));
+  return Number(row.n);
+}
+
+/** Lists invoices, newest first. Search matches invoice number, customer and reference. */
+export async function listInvoices(
+  db: Executor,
+  companyId: number,
+  opts: InvoiceListOptions & { limit?: number; offset?: number },
+): Promise<InvoiceSummary[]> {
+  const conds = invoiceListConds(companyId, opts);
   const rows = await db
     .select({
       id: invoices.id,
@@ -967,7 +1002,8 @@ export async function listInvoices(
     .innerJoin(customers, eq(customers.id, invoices.customerId))
     .where(and(...conds))
     .orderBy(desc(invoices.issueDate), desc(invoices.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => {
     const balance = r.status === "issued" ? money(r.total).minus(r.paid) : money(0);
     return {
@@ -982,6 +1018,8 @@ export async function listInvoices(
 
 export interface InvoiceStats {
   drafts: number;
+  /** What the drafts add up to. Only base-currency drafts: a foreign one has no base value until it is issued. */
+  draftsTotal: string;
   outstandingCount: number;
   outstanding: string;
   overdueCount: number;
@@ -993,6 +1031,7 @@ export async function invoiceStats(db: Executor, companyId: number, today: strin
   const [row] = await db
     .select({
       drafts: sql<string>`COALESCE(SUM(${invoices.status} = 'draft'), 0)`,
+      draftsTotal: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'draft' AND ${invoices.currency} IS NULL THEN ${invoices.total} END), 0)`,
       outstandingCount: sql<string>`COALESCE(SUM(${invoices.status} = 'issued' AND ${invoices.total} > ${invoicePaidSql}), 0)`,
       // Amounts are in base currency (foreign invoices at their booked value), so currencies can be added up.
       outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${invoices.status} = 'issued' THEN ${invoices.baseTotal} - ${invoiceSettledBaseSql} END), 0)`,
@@ -1003,11 +1042,70 @@ export async function invoiceStats(db: Executor, companyId: number, today: strin
     .where(eq(invoices.companyId, companyId));
   return {
     drafts: Number(row.drafts),
+    draftsTotal: toDbAmount(money(row.draftsTotal)),
     outstandingCount: Number(row.outstandingCount),
     outstanding: toDbAmount(money(row.outstanding)),
     overdueCount: Number(row.overdueCount),
     overdue: toDbAmount(money(row.overdue)),
   };
+}
+
+/**
+ * Issued invoices still owed that were never emailed (the list's "unsent"
+ * filter): how many, and what is still owed on them in base currency.
+ */
+export async function unsentInvoices(db: Executor, companyId: number, today: string): Promise<{ count: number; total: string }> {
+  const [row] = await db
+    .select({
+      n: sql<string>`COUNT(*)`,
+      total: sql<string>`COALESCE(SUM(${invoices.baseTotal} - ${invoiceSettledBaseSql}), 0)`,
+    })
+    .from(invoices)
+    .innerJoin(customers, eq(customers.id, invoices.customerId))
+    .where(and(...invoiceListConds(companyId, { filter: "unsent", today })));
+  return { count: Number(row.n), total: toDbAmount(money(row.total)) };
+}
+
+/**
+ * How long customers take to pay: over the invoices settled in full in the
+ * `days` up to today, the average number of days from the invoice date to the
+ * day the last payment or credit that settled it was applied, rounded to whole
+ * days (half up). Opening invoices are left out (their date is when they were
+ * brought over), and so are invoices settled by credit notes alone (cancelled,
+ * not paid). averageDays is null when there are none.
+ */
+export async function daysToGetPaid(
+  db: Executor,
+  companyId: number,
+  today: string,
+  days = 90,
+): Promise<{ invoices: number; averageDays: number | null }> {
+  if (!isIsoDate(today)) throw new LedgerError("VALIDATION", "Enter a valid date.");
+  const since = addDays(today, -days);
+  const paidBy = sql`(SELECT MAX(pa.applied_date) FROM payment_allocations pa
+      JOIN customer_payments cp ON cp.id = pa.payment_id
+      WHERE pa.invoice_id = invoices.id AND cp.status = 'posted')`;
+  const creditedBy = sql`(SELECT MAX(ca.applied_date) FROM credit_note_allocations ca
+      JOIN credit_notes cn ON cn.id = ca.credit_note_id
+      WHERE ca.invoice_id = invoices.id AND cn.status = 'issued')`;
+  const [rows] = (await db.execute(sql`
+    SELECT COUNT(*) AS n, COALESCE(SUM(DATEDIFF(t.settled_on, t.issue_date)), 0) AS days
+      FROM (
+        SELECT invoices.issue_date, GREATEST(${paidBy}, COALESCE(${creditedBy}, '1000-01-01')) AS settled_on
+          FROM invoices
+         WHERE invoices.company_id = ${companyId}
+           AND invoices.status = 'issued'
+           AND NOT invoices.is_opening
+           AND invoices.total > 0
+           AND invoices.total <= ${invoiceSettledSql}
+           AND ${paidBy} IS NOT NULL
+      ) t
+     WHERE t.settled_on BETWEEN ${since} AND ${today}`)) as unknown as [Array<{ n: string | number; days: string | number }>];
+  const n = Number(rows[0]?.n ?? 0);
+  if (n === 0) return { invoices: 0, averageDays: null };
+  // Whole days: the integer division rounded half up, without floating point.
+  const total = Number(rows[0].days);
+  return { invoices: n, averageDays: Math.floor((2 * total + n) / (2 * n)) };
 }
 
 /** The invoice a journal entry was posted for (on issue or void), if any. */

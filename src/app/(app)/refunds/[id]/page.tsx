@@ -7,7 +7,7 @@ import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, money } from "@/lib/money";
 import { voidRefundAction } from "@/app/actions/credits";
 import { VoidForm } from "@/components/void-form";
-import { Amount, Badge, Card, PageHeader } from "@/components/ui";
+import { Amount, Badge, Card, PageHeader, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Refund" };
 
@@ -25,7 +25,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
         title={
           <span className="flex items-center gap-3">
             Refund {r.label}
-            {r.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
+            {r.status === "void" ? <Badge>Void</Badge> : <Badge tone="ok">Posted</Badge>}
           </span>
         }
         subtitle={`${r.customerName} · ${r.currency ?? company.baseCurrency} ${formatMoney(r.amount)}`}
@@ -54,10 +54,11 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
         )}
       </div>
 
+      <BoxTitle>Details</BoxTitle>
       <Card>
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-neutral-500">Customer</dt>
+            <dt className="text-[13px] text-slate-600">Customer</dt>
             <dd className="mt-0.5">
               <Link href={`/customers/${r.customerId}`} className="hover:underline">
                 {r.customerName}
@@ -65,7 +66,7 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Credit from</dt>
+            <dt className="text-[13px] text-slate-600">Credit from</dt>
             <dd className="mt-0.5">
               <Link href={sourceHref} className="font-medium hover:underline">
                 {r.source.type === "payment" ? "Payment" : "Credit note"} {r.source.label}
@@ -73,23 +74,23 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Amount refunded</dt>
+            <dt className="text-[13px] text-slate-600">Amount refunded</dt>
             <dd className="mt-0.5 font-semibold tabular-nums">
               {r.currency ?? company.baseCurrency} {formatMoney(r.amount)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Date paid</dt>
+            <dt className="text-[13px] text-slate-600">Date paid</dt>
             <dd className="mt-0.5">{formatDate(r.refundDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Paid from</dt>
+            <dt className="text-[13px] text-slate-600">Paid from</dt>
             <dd className="mt-0.5">
               {r.paidFromAccount.code} · {r.paidFromAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Method / reference</dt>
+            <dt className="text-[13px] text-slate-600">Method / reference</dt>
             <dd className="mt-0.5">
               {PAYMENT_METHOD_LABELS[r.method]}
               {r.reference && ` · ${r.reference}`}
@@ -99,17 +100,17 @@ export default async function RefundPage({ params }: PageProps<"/refunds/[id]">)
         {r.currency && (
           <dl className="grid grid-cols-1 gap-4 border-t border-neutral-200 p-4 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-xs text-neutral-500">Exchange rate</dt>
+              <dt className="text-[13px] text-slate-600">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
                 1 {r.currency} = {formatRate(r.exchangeRate)} {company.baseCurrency}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-500">Paid out in {company.baseCurrency}</dt>
+              <dt className="text-[13px] text-slate-600">Paid out in {company.baseCurrency}</dt>
               <dd className="mt-0.5 tabular-nums">{formatMoney(r.baseAmount)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-500">Exchange gain / (loss)</dt>
+              <dt className="text-[13px] text-slate-600">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={money(r.sourceBaseAmount).minus(r.baseAmount).toFixed(4)} />{" "}
                 <span className="text-xs text-neutral-500">against the rate the credit was booked at</span>

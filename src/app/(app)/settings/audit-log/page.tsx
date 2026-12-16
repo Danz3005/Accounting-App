@@ -12,7 +12,8 @@ import {
   type AuditEntityType,
 } from "@/lib/ledger/audit";
 import { isIsoDate } from "@/lib/dates";
-import { btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, th } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, th, TableScroll, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 import { SettingsTabs } from "../subnav";
 
 export const metadata = { title: "Audit log" };
@@ -53,7 +54,17 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
         actions={<ExportLink href={`/export/audit-log?${filters}`} />}
       />
       <SettingsTabs current="/settings/audit-log" role={role} />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm
+        action="/settings/audit-log"
+        submitLabel="Filter"
+        after={
+          filters.size > 0 && (
+            <Link href="/settings/audit-log" className={btn.ghost}>
+              Clear
+            </Link>
+          )
+        }
+      >
         <div>
           <label className={label} htmlFor="type">Record</label>
           <select id="type" name="type" defaultValue={entityType} className={input}>
@@ -86,55 +97,50 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/setting
           <label className={label} htmlFor="to">To</label>
           <input id="to" name="to" type="date" defaultValue={to} className={input} />
         </div>
-        <button type="submit" className={btn.secondary}>
-          Filter
-        </button>
-        {filters.size > 0 && (
-          <Link href="/settings/audit-log" className={btn.ghost}>
-            Clear
-          </Link>
-        )}
-      </form>
+      </FilterForm>
+      <BoxTitle>Changes</BoxTitle>
       <Card>
         {page.rows.length === 0 ? (
           <EmptyState title="No changes match these filters" />
         ) : (
-          <table className="w-full">
-            <thead className="border-b border-neutral-200">
-              <tr>
-                <th className={`${th} w-44`}>When</th>
-                <th className={th}>User</th>
-                <th className={th}>Action</th>
-                <th className={th}>Record</th>
-                <th className={th}>Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {page.rows.map((r) => {
-                const href = auditEntityHref(r.entityType, r.entityId);
-                const what = `${AUDIT_ENTITY_LABELS[r.entityType as AuditEntityType] ?? r.entityType} #${r.entityId}`;
-                return (
-                  <tr key={r.id} className="align-top hover:bg-neutral-50">
-                    <td className={`${td} whitespace-nowrap text-neutral-500`}>{time.format(r.createdAt)}</td>
-                    <td className={td}>{r.actor ?? <span className="text-neutral-400">System</span>}</td>
-                    <td className={`${td} whitespace-nowrap`}>{r.action.replaceAll("_", " ")}</td>
-                    <td className={`${td} whitespace-nowrap`}>
-                      {href ? (
-                        <Link href={href} className="hover:underline">
-                          {what}
-                        </Link>
-                      ) : (
-                        what
-                      )}
-                    </td>
-                    <td className={`${td} max-w-md break-words text-xs text-neutral-500`}>
-                      {formatAuditDetails(r.details)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TableScroll>
+            <table className="w-full">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={`${th} w-44`}>When</th>
+                  <th className={th}>User</th>
+                  <th className={th}>Action</th>
+                  <th className={th}>Record</th>
+                  <th className={th}>Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {page.rows.map((r) => {
+                  const href = auditEntityHref(r.entityType, r.entityId);
+                  const what = `${AUDIT_ENTITY_LABELS[r.entityType as AuditEntityType] ?? r.entityType} #${r.entityId}`;
+                  return (
+                    <tr key={r.id} className={`align-top ${rowClickable}`}>
+                      <td className={`${td} whitespace-nowrap text-slate-500`}>{time.format(r.createdAt)}</td>
+                      <td className={td}>{r.actor ?? <span className="text-slate-400">System</span>}</td>
+                      <td className={`${td} whitespace-nowrap`}>{r.action.replaceAll("_", " ")}</td>
+                      <td className={`${td} whitespace-nowrap`}>
+                        {href ? (
+                          <Link href={href} className={`hover:underline ${rowLink}`}>
+                            {what}
+                          </Link>
+                        ) : (
+                          what
+                        )}
+                      </td>
+                      <td className={`${td} max-w-md break-words text-xs text-slate-500`}>
+                        {formatAuditDetails(r.details)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
         )}
       </Card>
       <div className="mt-4 flex justify-between text-sm">

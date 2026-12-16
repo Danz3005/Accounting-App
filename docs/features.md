@@ -9,7 +9,12 @@ Everything the app does today, and what is not built yet. Each area has a guide 
 - [x] Journal entries: drafts can be edited or deleted; posting needs debits equal to credits and assigns gapless entry numbers; posted entries are corrected with a reversing entry.
 - [x] Fiscal years and periods. Posting into a closed period is blocked.
 - [x] Trial balance for any date, plus each account's ledger with a date filter.
-- [x] Dashboard: balances by account type, this year's income and net income, recent entries, drafts waiting, trial balance check.
+- [x] Dashboard for the owner, in numbers and short lists (no charts), reading only posted entries and issued or posted documents:
+  - A Needs attention box at the top, shown only when something is wrong or waiting: breaks in the books first (debits don't equal credits, receivables or payables don't match their documents, the asset register or stock doesn't match the ledger), with their figures and likely cause; then overdue invoices and bills, earlier periods of the year still open, depreciation not posted to last month end, opening balances that don't add up, and low stock (inventory on), each with a link to deal with it. Checks that pass aren't listed.
+  - Cash outlook for the next 30 days: cash today + invoices due − bills due (overdue included, only what is still open) = expected cash, as an estimate by due dates.
+  - One tabbed box (a tab per list: icon, name and a short count over one table at a time): To do · Who owes you most · Bills due soon · the period comparison (`dashboard-tabs.tsx`). A Period dropdown above it (`?period=`: 1, 3 (default), 6 or 12 months, or this year) sets how far ahead Bills due soon looks (overdue, next 7 days, 8 days to the end of the period) and which stretch the last tab compares with the same length just before it (this year: the same days of last year). To do and Who owes you most are about today and ignore it.
+  - To do (grouped Sales / Purchases / Accounting): drafts to issue or post, issued invoices never emailed (with email set up), recurring invoices due, draft journal entries, unused customer and supplier credit, each linking to the filtered list.
+  - Who owes you most (top five, with days late), bills due soon (overdue, next 7 days, then to the end of the period), the period against the one before (income, expenses, net profit, gross margin).
 - [x] Audit log of every change and who made it, with a viewer for owners (Settings → Audit log).
 - [x] Database triggers that enforce the same rules again, even for raw SQL.
 - [x] Exact money: `DECIMAL(19,4)` in the database, never JS floating-point numbers.

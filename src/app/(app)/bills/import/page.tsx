@@ -1,19 +1,15 @@
-import { writeContext } from "@/lib/context";
 import { PageHeader } from "@/components/ui";
-import { RecordImportForm } from "@/components/record-import-form";
+import { importBillsView } from "./content";
 
 export const metadata = { title: "Import bills" };
 
+/** Import bills: a pop-up over the bill list when opened from it, otherwise this page. */
 export default async function ImportBillsPage() {
-  const { multiCurrency, inventory } = await writeContext();
+  const { subtitle, form } = await importBillsView();
   return (
     <>
-      <PageHeader
-        back={{ href: "/bills", label: "Bills" }}
-        title="Import bills"
-        subtitle="A CSV file with one bill line per row. Every bill is saved as a draft for you to check and post; suppliers must be here already. Export lines on the Bills page writes this format."
-      />
-      <RecordImportForm kind="bills" has={{ multiCurrency, inventory }} />
+      <PageHeader back={{ href: "/bills", label: "Bills" }} title="Import bills" subtitle={subtitle} />
+      {form}
     </>
   );
 }

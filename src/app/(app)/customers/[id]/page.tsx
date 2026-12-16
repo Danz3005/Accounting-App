@@ -14,22 +14,9 @@ import {
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, money, sum } from "@/lib/money";
+import { Attachments } from "@/components/attachments";
 import { CustomerForm } from "@/components/customer-form";
-import {
-  Amount,
-  Badge,
-  btn,
-  Card,
-  CreditNoteStatusBadge,
-  EmptyState,
-  InvoiceStatusBadge,
-  PageHeader,
-  td,
-  tdRight,
-  th,
-  thRight,
-  ViewOnly,
-} from "@/components/ui";
+import { Amount, Badge, btn, Card, CreditNoteStatusBadge, EmptyState, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight, TableScroll, aboveRowLink, rowClickable, rowLink, ViewOnly } from "@/components/ui";
 
 export const metadata = { title: "Customer" };
 
@@ -78,27 +65,9 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           </>
         }
       />
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <ViewOnly when={!canWrite}>
-          <CustomerForm
-            customerId={c.id}
-            initial={{
-              name: c.name,
-              email: c.email ?? "",
-              phone: c.phone ?? "",
-              address: c.address ?? "",
-              taxId: c.taxId ?? "",
-              currency: c.currency,
-              isActive: c.isActive,
-            }}
-            currencies={{
-              base: company.baseCurrency,
-              foreign: foreignCurrencies,
-              locked: hasDocuments ? "Fixed: this customer already has documents in this currency." : undefined,
-            }}
-          />
-        </ViewOnly>
-        <div className="flex flex-col gap-6">
+      {/* What they owe and their documents lead; the contact details are a side panel on wide screens and come last on narrow ones. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-6">
         {owed && (
           <Card>
             <h2 className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 text-sm font-semibold">
@@ -107,11 +76,11 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                 Aged receivables →
               </Link>
             </h2>
-            <dl className="grid grid-cols-5 divide-x divide-neutral-100">
+            <dl className="grid divide-y divide-slate-100 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
               {AGING_BUCKETS.map((b) => (
-                <div key={b} className="px-4 py-3">
-                  <dt className="text-xs text-neutral-500">{AGING_BUCKET_LABELS[b]}</dt>
-                  <dd className="mt-1 text-sm font-medium">
+                <div key={b} className="flex items-baseline justify-between gap-3 px-4 py-2.5 sm:block sm:py-3">
+                  <dt className="whitespace-nowrap text-[13px] text-slate-600">{AGING_BUCKET_LABELS[b]}</dt>
+                  <dd className="text-sm font-medium sm:mt-1">
                     <Amount value={owed.buckets[b]} />
                   </dd>
                 </div>
@@ -134,41 +103,43 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                 </Link>
               )}
             </h2>
-            <table className="w-full">
-              <thead className="border-b border-neutral-200">
-                <tr>
-                  <th className={th}>From</th>
-                  <th className={th}>Date</th>
-                  <th className={thRight}>Unused</th>
-                  <th className={thRight} />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {credits.map((cr) => (
-                  <tr key={cr.key}>
-                    <td className={td}>
-                      <Link
-                        href={cr.type === "payment" ? `/payments/${cr.id}` : `/credit-notes/${cr.id}`}
-                        className="font-medium text-navy-800 hover:underline"
-                      >
-                        {cr.type === "payment" ? "Payment" : "Credit note"} {cr.label}
-                      </Link>
-                    </td>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(cr.date)}</td>
-                    <td className={tdRight}>
-                      <Amount value={cr.unused} />
-                    </td>
-                    <td className={`${tdRight} whitespace-nowrap`}>
-                      {canWrite && (
-                        <Link href={`/refunds/new?source=${cr.key}`} className="text-sm text-neutral-600 underline hover:text-neutral-900">
-                          Refund
-                        </Link>
-                      )}
-                    </td>
+            <TableScroll>
+              <table className="w-full">
+                <thead className="border-b border-slate-200">
+                  <tr>
+                    <th className={th}>From</th>
+                    <th className={th}>Date</th>
+                    <th className={thRight}>Unused</th>
+                    <th className={thRight} />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {credits.map((cr) => (
+                    <tr key={cr.key} className={rowClickable}>
+                      <td className={td}>
+                        <Link
+                          href={cr.type === "payment" ? `/payments/${cr.id}` : `/credit-notes/${cr.id}`}
+                          className={`font-medium text-slate-900 hover:underline ${rowLink}`}
+                        >
+                          {cr.type === "payment" ? "Payment" : "Credit note"} {cr.label}
+                        </Link>
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(cr.date)}</td>
+                      <td className={tdRight}>
+                        <Amount value={cr.unused} />
+                      </td>
+                      <td className={`${tdRight} whitespace-nowrap`}>
+                        {canWrite && (
+                          <Link href={`/refunds/new?source=${cr.key}`} className={`text-sm text-slate-600 underline hover:text-slate-900 ${aboveRowLink}`}>
+                            Refund
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </Card>
         )}
         <Card>
@@ -176,34 +147,36 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
           {invoices.length === 0 ? (
             <EmptyState title="No invoices for this customer yet" />
           ) : (
-            <table className="w-full">
-              <thead className="border-b border-neutral-200">
-                <tr>
-                  <th className={th}>Invoice</th>
-                  <th className={th}>Date</th>
-                  <th className={th}>Status</th>
-                  <th className={thRight}>Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {invoices.map((i) => (
-                  <tr key={i.id} className="hover:bg-neutral-50">
-                    <td className={td}>
-                      <Link href={`/invoices/${i.id}`} className="font-medium text-navy-800 hover:underline">
-                        {i.label}
-                      </Link>
-                    </td>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
-                    <td className={td}>
-                      <InvoiceStatusBadge status={i.status} overdue={i.overdue} total={i.total} balance={i.balance} />
-                    </td>
-                    <td className={tdRight}>
-                      <Amount value={i.total} />
-                    </td>
+            <TableScroll>
+              <table className="w-full">
+                <thead className="border-b border-slate-200">
+                  <tr>
+                    <th className={th}>Invoice</th>
+                    <th className={th}>Date</th>
+                    <th className={th}>Status</th>
+                    <th className={thRight}>Total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {invoices.map((i) => (
+                    <tr key={i.id} className={rowClickable}>
+                      <td className={`${td} whitespace-nowrap`}>
+                        <Link href={`/invoices/${i.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                          {i.label}
+                        </Link>
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(i.issueDate)}</td>
+                      <td className={td}>
+                        <InvoiceStatusBadge status={i.status} overdue={i.overdue} total={i.total} balance={i.balance} />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={i.total} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           )}
         </Card>
         {(creditNotes.length > 0 || refunds.length > 0) && (
@@ -216,44 +189,71 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
                 </Link>
               )}
             </h2>
-            <table className="w-full">
-              <tbody className="divide-y divide-neutral-100">
-                {creditNotes.map((n) => (
-                  <tr key={`cn${n.id}`} className="hover:bg-neutral-50">
-                    <td className={td}>
-                      <Link href={`/credit-notes/${n.id}`} className="font-medium text-navy-800 hover:underline">
-                        {n.status === "draft" ? "Draft credit note" : n.label}
-                      </Link>
-                      {n.invoiceLabel && <span className="ml-2 text-xs text-neutral-500">for {n.invoiceLabel}</span>}
-                    </td>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(n.issueDate)}</td>
-                    <td className={td}>
-                      <CreditNoteStatusBadge status={n.status} unused={n.unused} />
-                    </td>
-                    <td className={tdRight}>
-                      <Amount value={n.total} className={n.status === "void" ? "text-neutral-400 line-through" : ""} />
-                    </td>
-                  </tr>
-                ))}
-                {refunds.map((r) => (
-                  <tr key={`rf${r.id}`} className="hover:bg-neutral-50">
-                    <td className={td}>
-                      <Link href={`/refunds/${r.id}`} className="font-medium text-navy-800 hover:underline">
-                        Refund {r.label}
-                      </Link>
-                      <span className="ml-2 text-xs text-neutral-500">of {r.sourceLabel}</span>
-                    </td>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
-                    <td className={td}>{r.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Paid out</Badge>}</td>
-                    <td className={tdRight}>
-                      <Amount value={r.amount} className={r.status === "void" ? "text-neutral-400 line-through" : ""} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <TableScroll>
+              <table className="w-full">
+                <tbody className="divide-y divide-slate-100">
+                  {creditNotes.map((n) => (
+                    <tr key={`cn${n.id}`} className={rowClickable}>
+                      <td className={td}>
+                        <Link href={`/credit-notes/${n.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                          {n.status === "draft" ? "Draft credit note" : n.label}
+                        </Link>
+                        {n.invoiceLabel && <span className="ml-2 text-xs text-slate-500">for {n.invoiceLabel}</span>}
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(n.issueDate)}</td>
+                      <td className={td}>
+                        <CreditNoteStatusBadge status={n.status} unused={n.unused} />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={n.total} className={n.status === "void" ? "text-slate-400 line-through" : ""} />
+                      </td>
+                    </tr>
+                  ))}
+                  {refunds.map((r) => (
+                    <tr key={`rf${r.id}`} className={rowClickable}>
+                      <td className={td}>
+                        <Link href={`/refunds/${r.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                          Refund {r.label}
+                        </Link>
+                        <span className="ml-2 text-xs text-slate-500">of {r.sourceLabel}</span>
+                      </td>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(r.refundDate)}</td>
+                      <td className={td}>{r.status === "void" ? <Badge>Void</Badge> : <Badge tone="ok">Paid out</Badge>}</td>
+                      <td className={tdRight}>
+                        <Amount value={r.amount} className={r.status === "void" ? "text-slate-400 line-through" : ""} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </Card>
         )}
+        </div>
+        {/* The side panel: the contact details, then their files (contracts and the like). */}
+        <div className="flex min-w-0 flex-col gap-6">
+          <ViewOnly when={!canWrite}>
+            <CustomerForm
+              title="Details"
+              autoFocus={false}
+              customerId={c.id}
+              initial={{
+                name: c.name,
+                email: c.email ?? "",
+                phone: c.phone ?? "",
+                address: c.address ?? "",
+                taxId: c.taxId ?? "",
+                currency: c.currency,
+                isActive: c.isActive,
+              }}
+              currencies={{
+                base: company.baseCurrency,
+                foreign: foreignCurrencies,
+                locked: hasDocuments ? "Fixed: this customer already has documents in this currency." : undefined,
+              }}
+            />
+          </ViewOnly>
+          <Attachments db={db} companyId={companyId} on={{ type: "customer", id: c.id }} canWrite={canWrite} />
         </div>
       </div>
     </>

@@ -18,10 +18,10 @@ export function SettingsTabs({ current, role }: { current: string; role: MemberR
         <Link
           key={l.href}
           href={l.href}
-          className={`-mb-px border-b-2 px-3 py-2 ${
+          className={`-mb-px flex min-h-11 items-center border-b-2 px-3.5 ${
             l.href === current
-              ? "border-navy-800 font-medium text-navy-800"
-              : "border-transparent text-neutral-500 hover:text-neutral-950"
+              ? "border-slate-900 font-semibold text-slate-900"
+              : "border-transparent text-slate-600 hover:text-slate-900"
           }`}
         >
           {l.label}

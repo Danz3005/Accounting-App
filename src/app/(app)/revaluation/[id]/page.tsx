@@ -32,7 +32,7 @@ export default async function RevaluationPage({ params }: PageProps<"/revaluatio
         back={{ href: "/revaluation", label: "Revaluation" }}
         title={
           <span className="flex items-center gap-3">
-            {rev.label} {rev.status === "posted" ? <Badge tone="green">Posted</Badge> : <Badge>Void</Badge>}
+            {rev.label} {rev.status === "posted" ? <Badge tone="ok">Posted</Badge> : <Badge>Void</Badge>}
           </span>
         }
         subtitle={`Foreign balances on ${formatDate(rev.revaluationDate)}${rev.createdByName ? ` · posted by ${rev.createdByName}` : ""}`}

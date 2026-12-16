@@ -23,6 +23,7 @@ import {
   issueInvoice,
   lineAmounts,
   listInvoices,
+  countInvoices,
   normalizeInvoice,
   parseInvoiceNumber,
   updateCustomer,
@@ -324,6 +325,12 @@ describe("stored invoices", () => {
     expect(await labels({ today, search: "INV-0002" })).toEqual(["INV-0002"]);
     expect(await labels({ today, search: "q2" })).toEqual(["INV-0002"]);
     expect(await labels({ today, search: "100%" })).toEqual([]);
+    // Issue-date period, paging and the count agree with the list.
+    expect(await labels({ today, from: "2026-05-01", to: "2026-05-31" })).toEqual(["INV-0002"]);
+    expect(await labels({ today, to: "2026-04-30" })).toHaveLength(3);
+    expect(await labels({ today, limit: 2, offset: 2 })).toEqual((await labels({ today })).slice(2, 4));
+    expect(await countInvoices(db, companyId, { today })).toBe(4);
+    expect(await countInvoices(db, companyId, { today, filter: "unpaid", from: "2026-05-01" })).toBe(1);
 
     const rows = await listInvoices(db, companyId, { today });
     expect(rows.find((r) => r.id === paidLate.id)?.overdue).toBe(true);
@@ -331,6 +338,7 @@ describe("stored invoices", () => {
 
     expect(await invoiceStats(db, companyId, today)).toEqual({
       drafts: 1,
+      draftsTotal: "187.1700",
       outstandingCount: 2,
       outstanding: "374.3400",
       overdueCount: 1,

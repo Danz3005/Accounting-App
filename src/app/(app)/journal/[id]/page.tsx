@@ -10,7 +10,8 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso, formatDateTime } from "@/lib/dates";
 import { deleteDraftAction, postEntryAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, btn, Card, PageHeader, StatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Attachments } from "@/components/attachments";
+import { Amount, btn, Card, PageHeader, rowClickable, rowLink, StatusBadge, td, tdRight, th, thRight, TableScroll, BoxTitle } from "@/components/ui";
 import { ReverseForm } from "./reverse-form";
 
 export default async function EntryPage({ params }: PageProps<"/journal/[id]">) {
@@ -200,80 +201,91 @@ export default async function EntryPage({ params }: PageProps<"/journal/[id]">) 
         </div>
       )}
 
+      <BoxTitle>Details</BoxTitle>
       <Card className="mb-6">
         <dl className="grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs text-neutral-500">Date</dt>
+            <dt className="text-[13px] text-slate-600">Date</dt>
             <dd className="mt-0.5 font-medium">{formatDate(e.entryDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Reference</dt>
+            <dt className="text-[13px] text-slate-600">Reference</dt>
             <dd className="mt-0.5 font-medium">{e.reference || "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Posted</dt>
-            <dd className="mt-0.5 font-medium">{e.postedAt ? formatDateTime(e.postedAt) : "—"}</dd>
-            {e.postedBy && <dd className="text-xs text-neutral-500">by {e.postedBy.name}</dd>}
+            <dt className="text-[13px] text-slate-600">Posted</dt>
+            <dd className="mt-0.5 font-medium">{e.postedAt ? e.postedAt.toLocaleString("en-US") : "—"}</dd>
+            {e.postedBy && <dd className="text-xs text-slate-500">by {e.postedBy.name}</dd>}
           </div>
           <div>
-            <dt className="text-xs text-neutral-500">Created</dt>
-            <dd className="mt-0.5 font-medium">{formatDateTime(e.createdAt)}</dd>
-            {e.createdBy && <dd className="text-xs text-neutral-500">by {e.createdBy.name}</dd>}
+            <dt className="text-[13px] text-slate-600">Created</dt>
+            <dd className="mt-0.5 font-medium">{e.createdAt.toLocaleString("en-US")}</dd>
+            {e.createdBy && <dd className="text-xs text-slate-500">by {e.createdBy.name}</dd>}
           </div>
         </dl>
       </Card>
 
+      <BoxTitle>Lines</BoxTitle>
       <Card>
-        <table className="w-full">
-          <thead className="border-b border-neutral-200">
-            <tr>
-              <th className={th}>Account</th>
-              <th className={th}>Memo</th>
-              <th className={thRight}>Debit</th>
-              <th className={thRight}>Credit</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {e.lines.map((l) => (
-              <tr key={l.id}>
-                <td className={td}>
-                  <Link href={`/accounts/${l.accountId}`} className="hover:underline">
-                    <span className="tabular-nums text-neutral-500">{l.accountCode}</span>{" "}
-                    <span className={Number(l.credit) > 0 ? "pl-6" : ""}>{l.accountName}</span>
-                  </Link>
-                </td>
-                <td className={`${td} text-neutral-500`}>
-                  {l.memo}
-                </td>
-                {(["debit", "credit"] as const).map((side) => (
-                  <td key={side} className={tdRight}>
-                    <Amount value={l[side]} blankZero />
-                    {/* A foreign line also shows the amount in its own currency. */}
-                    {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
-                      <div className="text-xs text-neutral-500">
-                        <Amount value={l.foreignAmount} currency={l.currency} />
-                      </div>
-                    )}
-                  </td>
-                ))}
+        <TableScroll>
+          <table className="w-full">
+            <thead className="border-b border-slate-200">
+              <tr>
+                <th className={th}>Account</th>
+                <th className={th}>Memo</th>
+                <th className={thRight}>Debit</th>
+                <th className={thRight}>Credit</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot className="border-t-2 border-neutral-200 bg-neutral-50 font-semibold">
-            <tr>
-              <td className={td} colSpan={2}>
-                Total
-              </td>
-              <td className={tdRight}>
-                <Amount value={e.totalDebit} />
-              </td>
-              <td className={tdRight}>
-                <Amount value={e.totalCredit} />
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {e.lines.map((l) => (
+                <tr key={l.id} className={rowClickable}>
+                  <td className={td}>
+                    <Link href={`/accounts/${l.accountId}`} className={`hover:underline ${rowLink}`}>
+                      <span className="tabular-nums text-slate-500">{l.accountCode}</span>{" "}
+                      <span className={Number(l.credit) > 0 ? "pl-6" : ""}>{l.accountName}</span>
+                    </Link>
+                  </td>
+                  <td className={`${td} text-slate-500`}>{l.memo}</td>
+                  {(["debit", "credit"] as const).map((side) => (
+                    <td key={side} className={tdRight}>
+                      <Amount value={l[side]} blankZero />
+                      {/* A foreign line also shows the amount in its own currency. */}
+                      {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
+                        <div className="text-xs text-slate-500">
+                          <Amount value={l.foreignAmount} currency={l.currency} />
+                        </div>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+              <tr>
+                <td className={td} colSpan={2}>
+                  Total
+                </td>
+                <td className={tdRight}>
+                  <Amount value={e.totalDebit} />
+                </td>
+                <td className={tdRight}>
+                  <Amount value={e.totalCredit} />
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </TableScroll>
       </Card>
+
+      <Attachments
+        db={db}
+        companyId={companyId}
+        on={{ type: "journal_entry", id: e.id }}
+        canWrite={canWrite}
+        lockedAs={e.status === "draft" ? null : "posted journal entry"}
+        className="mt-6"
+      />
 
       {e.status === "posted" && !e.reversedBy && !e.reversalOf && !invoice && !stockDoc && !payment && !bill && !supplierPayment && !creditNote && !refund && !supplierCredit && !supplierRefund && !opening && !depreciation && canWrite && (
         <Card className="mt-6 p-4">

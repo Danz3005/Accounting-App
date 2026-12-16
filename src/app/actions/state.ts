@@ -11,6 +11,30 @@ export type ActionState = {
   values?: Record<string, string>;
 } | null;
 
+/** A customer saved from a form's side panel, handed back to that form (see createCustomerInPlaceAction). */
+export interface CreatedCustomer {
+  id: number;
+  name: string;
+  /** Null = the base currency. */
+  currency: string | null;
+}
+
+/** What the customer form's actions return: ActionState, plus the new customer when saved in place. */
+export type CustomerFormState = (NonNullable<ActionState> & { customer?: CreatedCustomer }) | null;
+
+/** A supplier saved from a form's side panel, handed back to that form (see createSupplierInPlaceAction). */
+export interface CreatedSupplier {
+  id: number;
+  name: string;
+  /** Sets the due date of their bills. */
+  paymentTermsDays: number;
+  /** Null = the base currency. */
+  currency: string | null;
+}
+
+/** What the supplier form's actions return: ActionState, plus the new supplier when saved in place. */
+export type SupplierFormState = (NonNullable<ActionState> & { supplier?: CreatedSupplier }) | null;
+
 /**
  * Turns expected failures (business rules, auth, validation) into form
  * state. Anything else, including Next.js redirects, is rethrown.

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { afterSave } from "@/lib/after-save";
 import { importedHref, importRecords, isImportKind, type ImportKind, type RecordImportResult } from "@/lib/imports";
 import { CATALOG_ENABLED, CATALOG_OFF_MESSAGE } from "@/lib/catalog/enabled";
 import { LedgerError } from "@/lib/ledger/errors";
@@ -60,5 +60,6 @@ export async function importRecordsAction(kind: ImportKind, _: ActionState, form
     return toState(err);
   }
   revalidatePath("/", "layout");
-  redirect(importedHref(kind, result));
+  // From a pop-up (from=modal) the list replaces it in history, so Back does not reopen an empty import.
+  afterSave(form, importedHref(kind, result));
 }

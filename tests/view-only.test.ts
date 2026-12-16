@@ -9,14 +9,24 @@ import { describe, expect, it } from "vitest";
 
 const APP = path.resolve(__dirname, "../src/app/(app)");
 
-/** Every route with a page, as its folder under the app ("" is the dashboard). */
+/** Every route with a page, as its folder under the app ("" is the dashboard). Pop-up slots (@modal) included. */
 function routes(dir = APP, prefix = ""): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.isDirectory()) return routes(path.join(dir, e.name), prefix ? `${prefix}/${e.name}` : e.name);
     return e.name === "page.tsx" ? [prefix] : [];
   });
 }
-const source = (route: string) => readFileSync(path.join(APP, route, "page.tsx"), "utf8");
+/** A page in a pop-up slot: it shows another route's page over a list, so that page's checks are the ones that count. */
+const inSlot = (route: string) => route.split("/").some((segment) => segment.startsWith("@"));
+/**
+ * A page's source, plus the shared file it renders when the page and its pop-up share one: `content`, or
+ * `form-page` (a New form, whose own address shows its list with the form in a pop-up).
+ */
+const source = (route: string) => {
+  const page = readFileSync(path.join(APP, route, "page.tsx"), "utf8");
+  const shared = /from "(\.{1,2}\/[^"]*(?:content|form-page))"/.exec(page);
+  return shared ? page + readFileSync(path.join(APP, route, `${shared[1]}.tsx`), "utf8") : page;
+};
 
 /** Folders whose page only enters or changes something. */
 const WRITE_SEGMENTS = ["new", "edit", "import", "apply-credit", "count"];
@@ -30,18 +40,36 @@ const isWriteRoute = (route: string) => WRITE_SEGMENTS.includes(route.split("/")
 /** A link to a page that enters or changes something. */
 const WRITE_LINK = new RegExp(`href=\\{?[\`"][^\`"]*/(${[...WRITE_SEGMENTS, ...WRITE_ROUTES].join("|")})[\`"?]`);
 /** A form or action button (components are named for what they are), or a server action used directly. */
-const ACTION = /<(?!PrintButton\b)([A-Z]\w*(Form|Forms|Actions|Button)|StatementTable|Workspace)\b|@\/app\/actions\//;
+const ACTION = /<(?!PrintButton\b|FilterForm\b)([A-Z]\w*(Form|Forms|Actions|Button)|StatementTable|Workspace)\b|@\/app\/actions\//;
 /** The page looked at the role: `canWrite` from the context, or a narrower `can(role, ...)`. */
 const ROLE_CHECK = /\bcanWrite\b|\bcan\(role\b/;
 const WRITE_CONTEXT = /\b(writeContext|inventoryWriteContext|multiCurrencyWriteContext|catalogWriteContext)\(/;
 
 describe("view-only access", () => {
-  const all = routes().filter((r) => !EXEMPT.includes(r));
+  const all = routes().filter((r) => !EXEMPT.includes(r) && !inSlot(r));
+  const slots = routes().filter(inSlot);
 
   it("finds the app's pages", () => {
     expect(all.length).toBeGreaterThan(90);
     expect(all).toContain("invoices/new");
     expect(all).toContain("");
+  });
+
+  // "New ..." (or a settings gear) opened from a list is the same page in a pop-up (an intercepted `(.)new` route): it
+  // must render that page or its shared content, so the page's own checks still apply. The slot's other pages show nothing.
+  it("shows only the real page in each pop-up", () => {
+    expect(slots.length).toBeGreaterThan(20);
+    const intercepted = slots.filter((r) => r.includes("/(.)"));
+    expect(intercepted.length).toBeGreaterThan(8);
+    const wrong = intercepted.filter((r) => {
+      // "invoices/@modal/(.)recurring/new" shows "invoices/recurring/new", imported from "../../../recurring/new/page".
+      const target = r.split("/(.)")[1];
+      const up = "../".repeat(target.split("/").length + 1);
+      return !["page", "content", "form-page"].some((file) => source(r).includes(`from "${up}${target}/${file}"`));
+    });
+    expect(wrong, "these pop-ups must render the page they intercept (../../new/page, content or form-page)").toEqual([]);
+    const others = slots.filter((r) => !intercepted.includes(r)).filter((r) => !/return null;/.test(source(r)));
+    expect(others, "a pop-up slot's own pages show nothing").toEqual([]);
   });
 
   it("sends viewers away from every page that only enters or changes something", () => {

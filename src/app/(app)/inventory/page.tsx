@@ -1,8 +1,13 @@
+import Form from "next/form";
 import Link from "next/link";
 import { inventoryContext } from "@/lib/context";
 import { formatQty, inventoryValuation } from "@/lib/inventory";
 import { formatMoney, money } from "@/lib/money";
-import { Amount, Badge, btn, Card, EmptyState, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { todayIso } from "@/lib/dates";
+import { trend, trendDate } from "@/lib/trend";
+import { CheckIcon, WarningIcon } from "@/components/icons";
+import { Stat, StatPill, StatStrip, TrendNote, TrendPill } from "@/components/stats";
+import { Amount, Badge, btn, Card, EmptyState, PageHeader, SettingsGear, td, tdRight, th, thRight, SearchBox, rowClickable, rowLink, BoxTitle, listTitle } from "@/components/ui";
 import { InventoryTabs } from "./subnav";
 
 export const metadata = { title: "Inventory" };
@@ -12,7 +17,12 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const lowOnly = sp.low === "1";
-  const valuation = await inventoryValuation(db, companyId);
+  const [valuation, earlier] = await Promise.all([
+    inventoryValuation(db, companyId),
+    inventoryValuation(db, companyId, { asOf: trendDate(todayIso()) }),
+  ]);
+  const valueTrend = trend(valuation.totalValue, earlier.totalValue);
+  const accountTrend = trend(valuation.glBalance, earlier.glBalance);
   const locations = valuation.locations.filter(
     (l) => l.isActive || valuation.rows.some((r) => !money(r.byLocation[l.id] ?? 0).isZero()),
   );
@@ -25,6 +35,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
     <>
       <PageHeader
         title="Inventory"
+        titleAside={<SettingsGear href="/inventory/settings" label="Inventory settings" />}
         subtitle="Stock on hand per location, at weighted-average cost."
         actions={
           <>
@@ -46,48 +57,54 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
       />
       <InventoryTabs current="/inventory" />
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="p-4">
-          <p className="text-xs text-neutral-500">Stock value</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(valuation.totalValue)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-neutral-500">Below reorder level</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {lowCount}{" "}
-            {lowCount > 0 && (
-              <Link href="/inventory?low=1" className="text-sm font-normal text-neutral-500 underline">
-                show
+      <StatStrip>
+        <Stat
+          title="Stock value"
+          subtitle={`${valuation.rows.length} stocked item${valuation.rows.length === 1 ? "" : "s"}, at average cost`}
+          value={formatMoney(valuation.totalValue)}
+          pill={<TrendPill trend={valueTrend} />}
+          note={<TrendNote trend={valueTrend} />}
+        />
+        <Stat
+          title="Below reorder level"
+          subtitle="Items to restock"
+          value={lowCount}
+          note={
+            lowCount > 0 ? (
+              <Link href="/inventory?low=1" className="font-medium text-slate-700 underline hover:text-slate-900">
+                Show them
               </Link>
-            )}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-neutral-500">Inventory account</p>
-          <p className="mt-1 flex items-center gap-2 text-2xl font-semibold tabular-nums">
-            {formatMoney(valuation.glBalance)}
-            {valuation.reconciled ? (
-              <Badge tone="green">Matches stock</Badge>
             ) : (
-              <Badge tone="red">Off by {formatMoney(valuation.difference)}</Badge>
-            )}
-          </p>
-        </Card>
-      </div>
+              "Everything is above its reorder level"
+            )
+          }
+        />
+        <Stat
+          title="Inventory account"
+          subtitle="Balance in the ledger"
+          value={formatMoney(valuation.glBalance)}
+          pill={
+            valuation.reconciled ? (
+              <StatPill icon={<CheckIcon size={12} />}>Matches stock</StatPill>
+            ) : (
+              <StatPill icon={<WarningIcon size={12} />}>Off by {formatMoney(valuation.difference)}</StatPill>
+            )
+          }
+          note={<TrendNote trend={accountTrend} />}
+        />
+      </StatStrip>
 
-      <form className="mb-4 flex flex-wrap items-center gap-2">
-        <input name="q" defaultValue={q} placeholder="Search name or SKU" className={`${input} max-w-xs`} />
+      <Form action="/inventory" className="mb-4 flex flex-wrap items-center justify-end gap-2">
         {lowOnly && <input type="hidden" name="low" value="1" />}
-        <button type="submit" className={btn.secondary}>
-          Search
-        </button>
+        <SearchBox placeholder="Search name or SKU" label="Search stock" defaultValue={q} />
         {(q || lowOnly) && (
           <Link href="/inventory" className={btn.ghost}>
             Clear
           </Link>
         )}
-      </form>
+      </Form>
 
+      <BoxTitle count={rows.length}>{listTitle("All stocked items", lowOnly ? "Below reorder level" : null, q)}</BoxTitle>
       <Card className="overflow-x-auto">
         {valuation.rows.length === 0 ? (
           <EmptyState title="No stocked items yet">
@@ -107,7 +124,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
           <EmptyState title="Nothing matches" />
         ) : (
           <table className="w-full">
-            <thead className="border-b border-neutral-200">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Item</th>
                 {locations.map((l) => (
@@ -122,15 +139,15 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {rows.map((r) => (
-                <tr key={r.itemId} className="hover:bg-neutral-50">
+                <tr key={r.itemId} className={rowClickable}>
                   <td className={td}>
-                    <Link href={`/items/${r.itemId}`} className="font-medium text-navy-800 hover:underline">
+                    <Link href={`/items/${r.itemId}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
                       {r.name}
                     </Link>
                     {r.sku && <span className="ml-2 text-xs text-neutral-500">{r.sku}</span>}
                     {r.low && (
                       <span className="ml-2">
-                        <Badge tone="amber">Low</Badge>
+                        <Badge tone="warning">Low</Badge>
                       </span>
                     )}
                   </td>

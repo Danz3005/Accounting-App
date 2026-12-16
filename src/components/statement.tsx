@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { StatementSection } from "@/lib/ledger";
-import { Amount, td, tdRight } from "@/components/ui";
+import { Amount, rowGroup, rowSubtotal, rowTotal, td, tdRight, rowClickable, rowLink } from "@/components/ui";
 
 /** Rows of one financial-statement section: header groups, account lines, subtotals and the section total. */
 export function StatementRows({
@@ -16,15 +16,15 @@ export function StatementRows({
 }) {
   const cols = compare ? 3 : 2;
   return (
-    <tbody className="border-t border-neutral-200">
-      <tr className="bg-neutral-50">
-        <td className={`${td} font-semibold text-neutral-900`} colSpan={cols}>
+    <tbody className="divide-y divide-slate-200 border-t border-slate-200">
+      <tr className={rowGroup}>
+        <td className={td} colSpan={cols}>
           {section.title}
         </td>
       </tr>
       {section.groups.length === 0 && (
         <tr>
-          <td className={`${td} pl-8 text-neutral-400`} colSpan={cols}>
+          <td className={`${td} pl-8 text-slate-600`} colSpan={cols}>
             Nothing in this period
           </td>
         </tr>
@@ -38,13 +38,13 @@ export function StatementRows({
           compare={compare}
         />
       ))}
-      <tr className="font-semibold">
+      <tr className={rowSubtotal}>
         <td className={td}>{totalLabel ?? `Total ${section.title.toLowerCase()}`}</td>
-        <td className={`${tdRight} border-t border-neutral-300`}>
+        <td className={tdRight}>
           <Amount value={section.total} />
         </td>
         {compare && (
-          <td className={`${tdRight} border-t border-neutral-300 text-neutral-500`}>
+          <td className={`${tdRight} text-slate-600`}>
             <Amount value={section.compareTotal ?? "0"} />
           </td>
         )}
@@ -73,18 +73,17 @@ function GroupRows({
         </tr>
       )}
       {group.lines.map((l) => (
-        <tr key={l.accountId} className="hover:bg-neutral-50">
+        <tr key={l.accountId} className={rowClickable}>
           <td className={`${td} ${indent}`}>
-            <Link href={href(l.accountId)} className="hover:underline">
-              <span className="mr-2 tabular-nums text-neutral-400">{l.code}</span>
-              {l.name}
+            <Link href={href(l.accountId)} className={`hover:underline ${rowLink}`}>
+              <span className="tabular-nums text-slate-600">{l.code}</span> · {l.name}
             </Link>
           </td>
           <td className={tdRight}>
             <Amount value={l.amount} />
           </td>
           {compare && (
-            <td className={`${tdRight} text-neutral-500`}>
+            <td className={`${tdRight} text-slate-600`}>
               <Amount value={l.compare ?? "0"} />
             </td>
           )}
@@ -92,12 +91,12 @@ function GroupRows({
       ))}
       {group.name && group.lines.length > 1 && (
         <tr>
-          <td className={`${td} pl-8 text-neutral-500`}>Total {group.name.toLowerCase()}</td>
-          <td className={`${tdRight} text-neutral-600`}>
+          <td className={`${td} pl-8 text-slate-600`}>Total {group.name.toLowerCase()}</td>
+          <td className={`${tdRight} text-slate-600`}>
             <Amount value={group.total} />
           </td>
           {compare && (
-            <td className={`${tdRight} text-neutral-400`}>
+            <td className={`${tdRight} text-slate-600`}>
               <Amount value={group.compareTotal ?? "0"} />
             </td>
           )}
@@ -122,13 +121,13 @@ export function StatementResult({
   const rule = double ? "border-b-4 border-double border-neutral-400" : "";
   return (
     <tbody>
-      <tr className="border-t-2 border-neutral-300 bg-neutral-50 font-semibold text-neutral-900">
+      <tr className={rowTotal}>
         <td className={td}>{label}</td>
         <td className={`${tdRight} ${rule}`}>
           <Amount value={amount} />
         </td>
         {compare !== undefined && (
-          <td className={`${tdRight} ${rule} text-neutral-500`}>
+          <td className={`${tdRight} ${rule} text-slate-600`}>
             <Amount value={compare ?? "0"} />
           </td>
         )}

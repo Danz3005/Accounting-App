@@ -86,7 +86,8 @@ export function RateField({
         value={fixed ? formatRate(fixed.rate) : value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={proposed ? formatRate(proposed) : "e.g. 1.0850"}
-        className={`${input} tabular-nums ${eff.invalid ? "border-red-400" : ""}`}
+        aria-invalid={eff.invalid || undefined}
+        className={`${input} tabular-nums`}
         aria-describedby={`${id}-help`}
       />
       <p id={`${id}-help`} className={`mt-1 text-xs ${eff.invalid || !eff.rate ? "text-red-700" : "text-neutral-500"}`}>
@@ -208,7 +209,8 @@ export function BankSideFields({
         value={baseText}
         onChange={(e) => onBase(e.target.value)}
         placeholder={proposed && amount.gt(0) ? toBase(amount, proposed).toFixed(2) : "0.00"}
-        className={`${input} text-right tabular-nums ${bad || missing ? "border-red-400" : ""}`}
+        aria-invalid={bad || missing || undefined}
+        className={`${input} text-right tabular-nums`}
         aria-describedby={`${id}-help`}
       />
       <p id={`${id}-help`} className={`mt-1 text-xs ${bad || missing ? "text-red-700" : "text-neutral-500"}`}>

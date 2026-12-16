@@ -1,16 +1,35 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { listSupplierCredits, type SupplierCreditFilter } from "@/lib/purchasing";
-import { formatDate } from "@/lib/dates";
+import { countSupplierCredits, listSupplierCredits, supplierCreditStats, type SupplierCreditFilter } from "@/lib/purchasing";
+import { counted, FlowStat, Stat, StatStrip } from "@/components/stats";
+import { formatDate, todayIso } from "@/lib/dates";
+import { RowMenu } from "@/components/list-controls";
+import {
+  ContactCell,
+  DocLinks,
+  ListCard,
+  ListFooter,
+  listCurrency,
+  listHead,
+  ListTable,
+  ListTabs,
+  ListToolbar,
+  listUrl,
+  menuCell,
+  menuHead,
+  pageOf,
+  readListParams,
+} from "@/components/list-page";
+import { creditNoteTabs } from "@/components/paired-tabs";
 import {
   Amount,
   btn,
-  Card,
-  SupplierCreditStatusBadge,
   EmptyState,
   ExportLink,
-  input,
   PageHeader,
+  rowClickable,
+  rowLink,
+  SupplierCreditStatusBadge,
   td,
   tdRight,
   th,
@@ -27,29 +46,33 @@ const FILTERS: Array<{ key: SupplierCreditFilter; label: string }> = [
   { key: "void", label: "Void" },
 ];
 
-function query(filter: SupplierCreditFilter, q: string) {
-  const params = new URLSearchParams();
-  if (filter !== "all") params.set("status", filter);
-  if (q) params.set("q", q);
-  const s = params.toString();
-  return s ? `?${s}` : "";
-}
-
+/** Supplier credit notes, laid out like the customer credit notes. "New credit note" opens a pop-up over the list. */
 export default async function SupplierCreditsPage({ searchParams }: PageProps<"/supplier-credits">) {
-  const { db, companyId, canWrite } = await ledgerContext();
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const sp = await searchParams;
+  const today = todayIso();
+  const { q, range, requested, from, to } = readListParams(sp, today);
   const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
-  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
-  const rows = await listSupplierCredits(db, companyId, { filter, search: q });
+  const opts = { filter, search: q, from, to };
+  const [total, stats] = await Promise.all([
+    countSupplierCredits(db, companyId, opts),
+    supplierCreditStats(db, companyId, today),
+  ]);
+  const base = multiCurrency ? ` (${company.baseCurrency})` : "";
+  const { page, pages, offset, limit } = pageOf(total, requested);
+  const rows = total === 0 ? [] : await listSupplierCredits(db, companyId, { ...opts, limit, offset });
+  const filtered = Boolean(q) || filter !== "all" || range !== "all";
+  const url = (o: { status?: string; page?: number }) =>
+    listUrl("/supplier-credits", { status: o.status ?? filter, range, q, page: o.page });
 
   return (
     <>
       <PageHeader
-        title="Supplier credit notes"
+        title="Credit notes"
         subtitle="Credit notes received from suppliers for returns, discounts and mistakes. Start from the bill to credit it."
         actions={
           <>
-            <ExportLink href={`/export/supplier-credits${query(filter, q)}`} />
+            <ExportLink href={url({}).replace("/supplier-credits", "/export/supplier-credits")} />
             {canWrite && (
               <Link href="/supplier-credits/new" className={btn.primary}>
                 New credit note
@@ -59,85 +82,100 @@ export default async function SupplierCreditsPage({ searchParams }: PageProps<"/
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1">
-          {FILTERS.map((f) => (
-            <Link
-              key={f.key}
-              href={`/supplier-credits${query(f.key, q)}`}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                filter === f.key ? "bg-neutral-100 text-neutral-950" : "text-neutral-500 hover:text-neutral-950"
-              }`}
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-        <form action="/supplier-credits" className="flex gap-2">
-          {filter !== "all" && <input type="hidden" name="status" value={filter} />}
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search number, supplier, their number"
-            aria-label="Search supplier credit notes"
-            className={`${input} w-72`}
+      <StatStrip className="mb-5">
+        <FlowStat title={`Credited${base}`} flow={stats.credited} noun="credit note" />
+        <Stat
+          title={`Unused credit${base}`}
+          subtitle={`${counted(stats.unusedCount, "credit note")} with credit left`}
+          value={<Amount value={stats.unused} />}
+          note={stats.unusedCount > 0 ? "Apply it to bills or ask for a refund" : "All credit is used"}
+          href="/supplier-credits?status=unused"
+        />
+        <Stat
+          title="Drafts"
+          subtitle="Not yet posted"
+          value={stats.drafts}
+          note={stats.drafts > 0 ? "Post them to the ledger" : "Nothing waiting"}
+          href="/supplier-credits?status=draft"
+        />
+      </StatStrip>
+      <ListCard
+        toolbar={
+          <>
+          <ListTabs label="Credit notes" tabs={creditNoteTabs("/supplier-credits")} />
+          <ListToolbar
+            action="/supplier-credits"
+            chips={FILTERS.map((f) => ({ label: f.label, href: url({ status: f.key }), active: filter === f.key }))}
+            chipsLabel="Supplier credit note status"
+            keep={{ status: filter }}
+            range={range}
+            search={{ placeholder: "Search number, supplier, their number", label: "Search supplier credit notes", value: q }}
           />
-          <button type="submit" className={btn.secondary}>
-            Search
-          </button>
-        </form>
-      </div>
-
-      <Card className="overflow-x-auto">
+          </>
+        }
+      >
         {rows.length === 0 ? (
-          <EmptyState title={q || filter !== "all" ? "No supplier credit notes match" : "No supplier credit notes yet"}>
-            {!q && filter === "all" && "Open a posted bill and choose Credit note when the supplier credits part of it."}
+          <EmptyState title={filtered ? "No supplier credit notes match" : "No supplier credit notes yet"}>
+            {!filtered && "Open a posted bill and choose Credit note when the supplier credits part of it."}
           </EmptyState>
         ) : (
-          <table className="w-full">
-            <thead className="border-b border-neutral-200">
-              <tr>
-                <th className={th}>Credit note</th>
-                <th className={th}>Supplier</th>
-                <th className={th}>Date</th>
-                <th className={th}>Bill</th>
-                <th className={th}>Status</th>
-                <th className={thRight}>Total</th>
-                <th className={thRight}>Unused</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {rows.map((c) => (
-                <tr key={c.id} className="hover:bg-neutral-50">
-                  <td className={td}>
-                    <Link href={`/supplier-credits/${c.id}`} className="font-medium text-navy-800 hover:underline">
-                      {c.label}
-                    </Link>
-                    {c.supplierReference && <div className="text-xs text-neutral-500">{c.supplierReference}</div>}
-                  </td>
-                  <td className={td}>{c.supplierName}</td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(c.creditDate)}</td>
-                  <td className={td}>
-                    {c.billId && (
-                      <Link href={`/bills/${c.billId}`} className="hover:underline">
-                        {c.billLabel}
-                      </Link>
-                    )}
-                  </td>
-                  <td className={td}>
-                    <SupplierCreditStatusBadge status={c.status} unused={c.unused} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount currency={c.currency} value={c.total} className={c.status === "void" ? "text-neutral-400 line-through" : ""} />
-                  </td>
-                  <td className={tdRight}>{c.status === "posted" && <Amount currency={c.currency} value={c.unused} blankZero />}</td>
+          <>
+            <ListTable>
+              <thead className={listHead}>
+                <tr>
+                  <th className={th}>Date</th>
+                  <th className={th}>Reference</th>
+                  <th className={`${th} w-full`}>Contact</th>
+                  <th className={th}>Bill</th>
+                  <th className={th}>Status</th>
+                  <th className={thRight}>Total</th>
+                  <th className={thRight}>Unused</th>
+                  <th className={menuHead}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((c) => (
+                  <tr key={c.id} className={rowClickable}>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(c.creditDate)}</td>
+                    <td className={td}>
+                      <Link href={`/supplier-credits/${c.id}`} className={`whitespace-nowrap font-medium text-slate-900 hover:underline ${rowLink}`}>
+                        {c.label}
+                      </Link>
+                      {c.supplierReference && <div className="max-w-56 truncate text-xs text-slate-500" title={c.supplierReference}>{c.supplierReference}</div>}
+                    </td>
+                    <td className={td}>
+                      <ContactCell name={c.supplierName} />
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      <DocLinks docs={c.billId && c.billLabel ? [{ href: `/bills/${c.billId}`, label: c.billLabel }] : []} empty="—" />
+                    </td>
+                    <td className={td}>
+                      <SupplierCreditStatusBadge status={c.status} unused={c.unused} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount currency={listCurrency(c.currency, company.baseCurrency)} value={c.total} className={c.status === "void" ? "text-slate-400 line-through" : ""} />
+                    </td>
+                    <td className={tdRight}>{c.status === "posted" && <Amount currency={listCurrency(c.currency, company.baseCurrency)} value={c.unused} blankZero />}</td>
+                    <td className={menuCell}>
+                      <RowMenu
+                        label={c.status === "draft" ? "draft supplier credit note" : c.label}
+                        items={[
+                          { href: `/supplier-credits/${c.id}`, label: "View" },
+                          ...(c.status === "draft" && canWrite ? [{ href: `/supplier-credits/${c.id}/edit`, label: "Edit draft" }] : []),
+                          { href: `/suppliers/${c.supplierId}`, label: "Open supplier" },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ListTable>
+            <ListFooter total={total} page={page} pages={pages} shown={rows.length} href={(p) => url({ page: p })} />
+          </>
         )}
-      </Card>
+      </ListCard>
     </>
   );
 }

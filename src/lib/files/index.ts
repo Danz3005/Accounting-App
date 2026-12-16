@@ -23,7 +23,8 @@ import { LedgerError } from "@/lib/ledger/errors";
 import { runTx } from "@/lib/ledger/tx";
 import { createDownloadUrl, createUploadUrl, deleteStoredFile, getStoredFileSize, readStoredFileStart } from "./storage";
 
-const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg", "text/csv"];
+const TYPE_MESSAGE = "Only PDF, PNG or JPEG files (or CSV on the Documents page) can be uploaded.";
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const fileInput = z.object({
@@ -43,14 +44,17 @@ const fileInput = z.object({
     .positive("The file is empty.")
     .max(MAX_SIZE, "Files can be 10MB at most."),
   mimeType: z
-    .string({ error: "Only PDF, PNG or JPEG files can be uploaded." })
-    .refine((t) => ALLOWED_TYPES.includes(t), "Only PDF, PNG or JPEG files can be uploaded."),
+    .string({ error: TYPE_MESSAGE })
+    .refine((t) => ALLOWED_TYPES.includes(t), TYPE_MESSAGE),
 });
 
 /**
  * Whether the stored bytes really are the announced type, judged by how
  * each format starts: PNG and JPEG by their fixed first bytes, PDF by its
  * "%PDF-" header (PDF readers accept it anywhere in the first 1024 bytes).
+ * CSV has no header of its own, so it must be text: no control bytes other
+ * than tab, line ends, form feed and the old end-of-file mark (which every
+ * program, image or archive has in its first bytes).
  */
 function contentMatchesType(start: Uint8Array, mimeType: string): boolean {
   const begins = (...bytes: number[]) => bytes.every((b, i) => start[i] === b);
@@ -61,6 +65,8 @@ function contentMatchesType(start: Uint8Array, mimeType: string): boolean {
       return begins(0xff, 0xd8, 0xff);
     case "application/pdf":
       return Buffer.from(start).includes("%PDF-");
+    case "text/csv":
+      return start.length > 0 && start.every((b) => b >= 0x20 || b === 0x09 || b === 0x0a || b === 0x0c || b === 0x0d || b === 0x1a);
     default:
       return false;
   }
@@ -132,6 +138,9 @@ export async function saveFileRecord(
     throw new LedgerError("VALIDATION", result.error.issues[0].message);
   }
   const data = result.data;
+  if (data.mimeType === "text/csv" && data.entityType !== "company") {
+    throw new LedgerError("VALIDATION", "CSV files can only be kept on the Documents page.");
+  }
 
   const record = await findRecord(db, companyId, data.entityType, data.entityId);
   if (!record) throw new LedgerError("NOT_FOUND", "That record doesn't exist in these books.");
@@ -187,7 +196,7 @@ export async function confirmUpload(db: Executor, companyId: number, fileId: num
   const start = await readStoredFileStart(file.storageKey);
   if (start === null) throw new LedgerError("VALIDATION", "The file hasn't been uploaded yet.");
   if (!contentMatchesType(start, file.mimeType)) {
-    throw new LedgerError("VALIDATION", "The file's contents don't match its type. Only real PDF, PNG or JPEG files can be uploaded.");
+    throw new LedgerError("VALIDATION", "The file's contents don't match its type. Only real PDF, PNG, JPEG or CSV files can be uploaded.");
   }
 
   await runTx(db, async (tx) => {
@@ -248,7 +257,8 @@ export async function attachmentsFor(db: Executor, companyId: number, entityType
   };
 }
 
-export async function getDownloadUrl(db: Executor, companyId: number, fileId: number) {
+/** A 5-minute link to a ready file: a download, or (view) shown in the page, as the Documents viewer does. */
+export async function getDownloadUrl(db: Executor, companyId: number, fileId: number, opts: { view?: boolean } = {}) {
   const [file] = await db
     .select()
     .from(files)
@@ -258,7 +268,7 @@ export async function getDownloadUrl(db: Executor, companyId: number, fileId: nu
     throw new LedgerError("NOT_FOUND", "File not found.");
   }
 
-  return createDownloadUrl(file.storageKey, file.fileName);
+  return createDownloadUrl(file.storageKey, file.fileName, opts.view ? file.mimeType : null);
 }
 
 /** Removes a file (soft delete). Files on a posted or issued record stay: they're evidence. */

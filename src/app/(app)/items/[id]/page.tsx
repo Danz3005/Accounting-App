@@ -8,7 +8,7 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { ItemForm } from "@/components/item-form";
-import { Amount, Card, EmptyState, PageHeader, td, tdRight, th, thRight, ViewOnly } from "@/components/ui";
+import { Amount, Card, EmptyState, PageHeader, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink, ViewOnly } from "@/components/ui";
 import { revenueAccountOptions } from "../form-data";
 import { taxCodeOptions } from "../../settings/tax-codes/options";
 
@@ -74,35 +74,37 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
             <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Stock</h2>
             <dl className="grid grid-cols-3 gap-4 p-4 text-sm">
               <div>
-                <dt className="text-xs text-neutral-500">On hand</dt>
+                <dt className="text-[13px] text-slate-600">On hand</dt>
                 <dd className="mt-0.5 text-lg font-semibold tabular-nums">
                   {formatQty(item.quantityOnHand)} <span className="text-sm font-normal text-neutral-500">{item.unit}</span>
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-neutral-500">Average cost</dt>
+                <dt className="text-[13px] text-slate-600">Average cost</dt>
                 <dd className="mt-0.5 text-lg font-semibold tabular-nums">{avg ? formatMoney(avg.toFixed(4)) : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-neutral-500">Value</dt>
+                <dt className="text-[13px] text-slate-600">Value</dt>
                 <dd className="mt-0.5 text-lg font-semibold">
                   <Amount value={item.inventoryValue} />
                 </dd>
               </div>
             </dl>
             {byLocation.length > 0 && (
-              <table className="w-full border-t border-neutral-200">
-                <tbody className="divide-y divide-neutral-100">
-                  {byLocation.map((l) => (
-                    <tr key={l.locationId}>
-                      <td className={td}>{l.name}</td>
-                      <td className={tdRight}>
-                        <span className="tabular-nums">{formatQty(l.quantity)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TableScroll>
+                <table className="w-full border-t border-slate-200">
+                  <tbody className="divide-y divide-slate-100">
+                    {byLocation.map((l) => (
+                      <tr key={l.locationId}>
+                        <td className={td}>{l.name}</td>
+                        <td className={tdRight}>
+                          <span className="tabular-nums">{formatQty(l.quantity)}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             )}
           </Card>
         )}
@@ -120,45 +122,47 @@ export default async function ItemPage({ params }: PageProps<"/items/[id]">) {
               )}
             </EmptyState>
           ) : (
-            <table className="w-full">
-              <thead className="border-b border-neutral-200">
-                <tr>
-                  <th className={th}>Date</th>
-                  <th className={th}>Movement</th>
-                  <th className={th}>Document</th>
-                  <th className={th}>Location</th>
-                  <th className={thRight}>Quantity</th>
-                  <th className={thRight}>Value</th>
-                  <th className={thRight}>Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {moves.map((m) => (
-                  <tr key={m.id}>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(m.moveDate)}</td>
-                    <td className={td}>{KIND_LABEL[m.kind]}</td>
-                    <td className={td}>
-                      <Link href={m.doc.href} className="hover:underline">
-                        {m.doc.label}
-                      </Link>
-                    </td>
-                    <td className={`${td} text-neutral-500`}>{m.locationName}</td>
-                    <td className={tdRight}>
-                      <span className={`tabular-nums ${money(m.quantity).lt(0) ? "text-red-700" : "text-emerald-700"}`}>
-                        {money(m.quantity).gt(0) ? "+" : ""}
-                        {formatQty(m.quantity)}
-                      </span>
-                    </td>
-                    <td className={tdRight}>
-                      <Amount value={m.value} blankZero />
-                    </td>
-                    <td className={tdRight}>
-                      <span className="tabular-nums">{formatQty(m.runningQuantity)}</span>
-                    </td>
+            <TableScroll>
+              <table className="w-full">
+                <thead className="border-b border-slate-200">
+                  <tr>
+                    <th className={th}>Date</th>
+                    <th className={th}>Movement</th>
+                    <th className={th}>Document</th>
+                    <th className={th}>Location</th>
+                    <th className={thRight}>Quantity</th>
+                    <th className={thRight}>Value</th>
+                    <th className={thRight}>Balance</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {moves.map((m) => (
+                    <tr key={m.id} className={rowClickable}>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(m.moveDate)}</td>
+                      <td className={td}>{KIND_LABEL[m.kind]}</td>
+                      <td className={td}>
+                        <Link href={m.doc.href} className={`hover:underline ${rowLink}`}>
+                          {m.doc.label}
+                        </Link>
+                      </td>
+                      <td className={`${td} text-slate-500`}>{m.locationName}</td>
+                      <td className={tdRight}>
+                        <span className={`tabular-nums ${money(m.quantity).lt(0) ? "text-red-700" : "text-emerald-700"}`}>
+                          {money(m.quantity).gt(0) ? "+" : ""}
+                          {formatQty(m.quantity)}
+                        </span>
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={m.value} blankZero />
+                      </td>
+                      <td className={tdRight}>
+                        <span className="tabular-nums">{formatQty(m.runningQuantity)}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           )}
         </Card>
       )}

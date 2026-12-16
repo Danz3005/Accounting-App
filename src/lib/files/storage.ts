@@ -60,12 +60,16 @@ export async function readStoredFileStart(storageKey: string, length = 1024): Pr
   }
 }
 
-/** A 5-minute link that downloads the file under its original name. */
-export async function createDownloadUrl(storageKey: string, fileName: string) {
+/**
+ * A 5-minute link to the file under its original name. With viewAs (the stored type) the browser shows it
+ * in the page instead of saving it: the Documents viewer puts a PDF in a frame and reads a CSV.
+ */
+export async function createDownloadUrl(storageKey: string, fileName: string, viewAs: string | null = null) {
   const command = new GetObjectCommand({
     Bucket: process.env.S3_BUCKET,
     Key: storageKey,
-    ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    ResponseContentDisposition: `${viewAs ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    ...(viewAs ? { ResponseContentType: viewAs } : {}),
   });
   return getSignedUrl(s3, command, { expiresIn: 300 });
 }

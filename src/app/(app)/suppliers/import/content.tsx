@@ -1,0 +1,11 @@
+import { writeContext } from "@/lib/context";
+import { RecordImportForm } from "@/components/record-import-form";
+
+/** Import suppliers: the subtitle line and the form, shared by the full page and the pop-up. */
+export async function importSuppliersView() {
+  const { multiCurrency, inventory } = await writeContext();
+  return {
+    subtitle: "A CSV file with one supplier per row, for example a list exported from your old system.",
+    form: <RecordImportForm kind="suppliers" has={{ multiCurrency, inventory }} />,
+  };
+}

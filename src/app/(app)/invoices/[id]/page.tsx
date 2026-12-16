@@ -17,21 +17,10 @@ import { formatRate, toBase } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteInvoiceDraftAction, issueInvoiceAction } from "@/app/actions/invoicing";
 import { ActionButton } from "@/components/action-form";
+import { Attachments } from "@/components/attachments";
 import { EmailForm } from "@/components/email-form";
 import { EmailHistory } from "@/components/email-history";
-import {
-  Amount,
-  Badge,
-  btn,
-  Card,
-  CreditNoteStatusBadge,
-  InvoiceStatusBadge,
-  PageHeader,
-  td,
-  tdRight,
-  th,
-  thRight,
-} from "@/components/ui";
+import { Amount, Badge, btn, Card, CreditNoteStatusBadge, InvoiceStatusBadge, PageHeader, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink } from "@/components/ui";
 import { PrintButton, VoidForm } from "./invoice-actions";
 
 function plain(stored: string, minDecimals = 0) {
@@ -93,7 +82,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <span className="flex items-center gap-3">
               {inv.status === "draft" ? "Draft invoice" : `Invoice ${inv.label}`}
               <InvoiceStatusBadge status={inv.status} overdue={overdue} total={inv.total} balance={inv.balanceDue} />
-              {inv.isOpening && <Badge tone="blue">Opening balance</Badge>}
+              {inv.isOpening && <Badge tone="info">Opening balance</Badge>}
             </span>
           }
           subtitle={`${inv.customer.name} · ${code} ${formatMoney(inv.total)}`}
@@ -213,7 +202,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
       </div>
 
       {/* The invoice document: this is what prints. */}
-      <Card className="relative overflow-hidden p-8 print:border-0 print:p-0 print:shadow-none">
+      <Card className="relative overflow-hidden p-5 sm:p-8 print:border-0 print:p-0 print:shadow-none">
         {inv.status === "void" && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="-rotate-12 rounded-lg border-8 border-red-300/70 px-8 py-2 text-7xl font-bold tracking-widest text-red-300/70">
@@ -235,8 +224,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
 
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <div className="text-xs font-medium text-neutral-500">Bill to</div>
-            <div className="mt-1 font-medium text-neutral-900">{inv.customer.name}</div>
+            <div className="text-[13px] font-medium text-slate-600">Bill to</div>
+            <div className="mt-1 font-medium text-slate-900">{inv.customer.name}</div>
             {inv.customer.address && (
               <div className="whitespace-pre-line text-sm text-neutral-700">{inv.customer.address}</div>
             )}
@@ -260,42 +249,44 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           </dl>
         </div>
 
-        <table className="mt-8 w-full text-sm">
-          <thead>
-            <tr className="border-b-2 border-neutral-200 text-left text-xs font-medium text-neutral-500">
-              <th className="py-2 pr-3">Description</th>
-              <th className="px-3 py-2 text-right">Qty</th>
-              <th className="px-3 py-2 text-right">Unit price</th>
-              {showTax && <th className="px-3 py-2 text-right">Tax</th>}
-              <th className="py-2 pl-3 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {inv.lines.map((l) => (
-              <tr key={l.id} className="align-top">
-                <td className="py-2.5 pr-3 text-neutral-900">
-                  {l.description}
-                  <div className="text-xs text-neutral-400 print:hidden">
-                    {l.accountCode} · {l.accountName}
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
-                {showTax && (
-                  <td className="px-3 py-2.5 text-right tabular-nums text-neutral-500">
-                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
-                  </td>
-                )}
-                <td className="py-2.5 pl-3 text-right tabular-nums">
-                  <Amount value={l.amount} />
-                </td>
+        <TableScroll className="mt-8">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b-2 border-slate-200 text-left text-[13px] font-medium text-slate-600">
+                <th className="py-2 pr-1.5 sm:pr-3">Description</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Qty</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Unit price</th>
+                {showTax && <th className="px-1.5 sm:px-3 py-2 text-right">Tax</th>}
+                <th className="py-2 pl-1.5 sm:pl-3 text-right">Amount</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {inv.lines.map((l) => (
+                <tr key={l.id} className="align-top">
+                  <td className="py-2.5 pr-1.5 sm:pr-3 text-slate-900">
+                    {l.description}
+                    <div className="text-xs text-slate-400 print:hidden">
+                      {l.accountCode} · {l.accountName}
+                    </div>
+                  </td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
+                  {showTax && (
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums text-slate-500">
+                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    </td>
+                  )}
+                  <td className="py-2.5 pl-1.5 sm:pl-3 text-right tabular-nums">
+                    <Amount value={l.amount} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
 
         <div className="mt-4 flex justify-end">
-          <dl className="w-64 space-y-1 text-sm">
+          <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(inv.subtotal)}</dd>
@@ -347,47 +338,58 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         </div>
 
         {inv.notes && (
-          <div className="mt-8 border-t border-neutral-200 pt-4">
-            <div className="text-xs font-medium text-neutral-500">Notes</div>
-            <p className="mt-1 whitespace-pre-line text-sm text-neutral-700">{inv.notes}</p>
+          <div className="mt-8 border-t border-slate-200 pt-4">
+            <div className="text-[13px] font-medium text-slate-600">Notes</div>
+            <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{inv.notes}</p>
           </div>
         )}
       </Card>
 
+      <Attachments
+        db={db}
+        companyId={companyId}
+        on={{ type: "invoice", id: inv.id }}
+        canWrite={canWrite}
+        lockedAs={inv.status === "draft" ? null : `${inv.status} invoice`}
+        className="mt-6"
+      />
+
       {settledBy.length > 0 && (
         <Card className="mt-6 print:hidden">
-          <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">Payments and credits</h2>
-          <table className="w-full">
-            <thead className="border-b border-neutral-200">
-              <tr>
-                <th className={th}>From</th>
-                <th className={th}>Applied</th>
-                <th className={th}>Method</th>
-                <th className={thRight}>Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {settledBy.map((p) => (
-                <tr key={p.key}>
-                  <td className={td}>
-                    <Link href={p.href} className="font-medium hover:underline">
-                      {p.label}
-                    </Link>
-                    {p.void && (
-                      <span className="ml-2">
-                        <Badge>Void</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.date)}</td>
-                  <td className={`${td} text-neutral-500`}>{p.detail}</td>
-                  <td className={tdRight}>
-                    <Amount value={p.amount} className={p.void ? "text-neutral-400 line-through" : ""} />
-                  </td>
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments and credits</h2>
+          <TableScroll>
+            <table className="w-full">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={th}>From</th>
+                  <th className={th}>Applied</th>
+                  <th className={th}>Method</th>
+                  <th className={thRight}>Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {settledBy.map((p) => (
+                  <tr key={p.key} className={rowClickable}>
+                    <td className={td}>
+                      <Link href={p.href} className={`font-medium hover:underline ${rowLink}`}>
+                        {p.label}
+                      </Link>
+                      {p.void && (
+                        <span className="ml-2">
+                          <Badge>Void</Badge>
+                        </span>
+                      )}
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(p.date)}</td>
+                    <td className={`${td} text-slate-500`}>{p.detail}</td>
+                    <td className={tdRight}>
+                      <Amount value={p.amount} className={p.void ? "text-slate-400 line-through" : ""} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         </Card>
       )}
 

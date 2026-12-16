@@ -46,7 +46,7 @@ export default async function FeaturesPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <h2 className="flex items-center gap-2 text-base font-semibold">
-              Inventory {inventory ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>}
+              Inventory {inventory ? <Badge tone="ok">On</Badge> : <Badge>Off</Badge>}
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
               For businesses that buy and sell physical goods: retail, wholesale, distribution, manufacturing. Tracks stock

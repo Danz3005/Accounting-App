@@ -6,7 +6,7 @@ Suppliers, supplier bills, supplier payments, supplier credit notes and supplier
 
 [← Back to the README](../README.md) · [All guides](../README.md#guides)
 
-- **Suppliers** hold contact details and payment terms (days, default 30). They are available to every company; inventory isn't needed.
+- **Suppliers** hold contact details and payment terms (days, default 30). They are available to every company; inventory isn't needed. New supplier opens as a pop-up over the Suppliers list, which shows what you owe each one (see [lists-and-pop-ups.md](lists-and-pop-ups.md)).
 - **Bills** record what a supplier charges. Drafts can be edited and deleted and post nothing. **Posting** assigns the next gapless number (BILL-0001, ...) and posts **Dr each line's account / Dr Taxes Payable (the tax) / Cr Accounts Payable**, dated on the bill date in an open period.
   - Tax on bills is **reclaimed**: it is debited to the sales tax account, so Taxes Payable shows the net owed. Each line picks a tax code or No tax; see [Sales tax](tax.md).
   - Line accounts are active, postable expense, asset or liability accounts. Control accounts (stock comes through receipts), income, equity, Accounts Payable, Accounts Receivable and the tax account are refused.
@@ -14,7 +14,7 @@ Suppliers, supplier bills, supplier payments, supplier credit notes and supplier
   - The due date defaults to the bill date plus the supplier's terms.
 - **Receipts become bills.** A stock receipt posted on Accounts Payable gets a posted bill in the same transaction, sharing its journal entry (nothing posts twice). Voiding the receipt voids the bill; that is refused while the bill has payments, and the bill can't be voided on its own.
 - **Posted bills are frozen.** Void one to cancel it (a reversing entry is posted). A bill with payments, credit applied to it or a posted credit note written for it can't be voided until those are.
-- **Supplier payments** (Purchases → Supplier payments) pick the supplier, date, account paid from (cash or bank), method and reference, then apply amounts to open bills. Each gets a gapless number (BP-0001, ...) and posts **Dr Accounts Payable / Cr paid-from account** at once. Void to correct.
+- **Supplier payments** (**Payments** in the sidebar, *Made* tab) pick the supplier, date, account paid from (cash or bank), method and reference, then apply amounts to open bills. Each gets a gapless number (BP-0001, ...) and posts **Dr Accounts Payable / Cr paid-from account** at once. Void to correct.
   - **Amount paid.** By default it is the sum applied to bills. Enter more and the rest is kept as **supplier credit**; enter an amount with nothing applied to record a prepayment. Partial payments are fine; applying more than a bill's balance is refused.
 - **Derived status.** Bills are never modified: the amount settled is the sum of posted payments and posted credit notes applied to them, so a bill shows Paid, Partially paid or Overdue.
 - **Reconciliation.** Accounts Payable stays a normal account; the dashboard compares its balance with unpaid bills less unused supplier credit, and aged payables shows the credit as of its date.
@@ -23,7 +23,7 @@ Suppliers, supplier bills, supplier payments, supplier credit notes and supplier
 
 ## Supplier credit notes
 
-- **A supplier credit note is the opposite of a bill**: the supplier's own credit note for a return, a discount or a mistake (Purchases → Supplier credit notes). Drafts post nothing. **Posting** assigns the next gapless number (SCN-0001, ...) and posts **Dr Accounts Payable / Cr each line's account / Cr Taxes Payable (the tax)** in an open period. Posted credit notes are frozen; **void** to cancel.
+- **A supplier credit note is the opposite of a bill**: the supplier's own credit note for a return, a discount or a mistake (**Credit notes** in the sidebar, *Supplier* tab). Drafts post nothing. **Posting** assigns the next gapless number (SCN-0001, ...) and posts **Dr Accounts Payable / Cr each line's account / Cr Taxes Payable (the tax)** in an open period. Posted credit notes are frozen; **void** to cancel.
   - Lines use the same accounts as bill lines, and the supplier's own credit note number is kept as the reference.
   - The tax on it gives reclaimed tax back: it shows as negative purchases on the [tax report](tax.md). A line may use an inactive tax code, so an old bill is credited at the rate it was charged at.
   - A credit note may come from an inactive supplier.

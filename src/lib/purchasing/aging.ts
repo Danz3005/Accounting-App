@@ -3,10 +3,10 @@ import { alias } from "drizzle-orm/mysql-core";
 import type Decimal from "decimal.js";
 import type { Executor } from "@/db";
 import { bills, companies, journalEntries, suppliers } from "@/db/schema";
-import { isIsoDate } from "@/lib/dates";
+import { addDays, isIsoDate } from "@/lib/dates";
 import { openItemsRevaluation } from "@/lib/currency/revaluation";
 import { accountNet } from "@/lib/inventory/module";
-import { AGING_BUCKETS, agingBucket, type AgingBucket } from "@/lib/invoicing/aging";
+import { AGING_BUCKETS, agingBucket, dueBy, type AgingBucket } from "@/lib/invoicing/aging";
 import { LedgerError } from "@/lib/ledger/errors";
 import { money, sum, toDbAmount } from "@/lib/money";
 import { formatBillNumber } from "./bills";
@@ -211,6 +211,37 @@ export async function agedPayables(
     ledgerBalance: toDbAmount(ledger),
     difference: toDbAmount(ledger.minus(total)),
     matches: ledger.eq(total),
+  };
+}
+
+/** What was owed on bills on the aging date (the bill list's figures as of that date), for the stat cards. */
+export function owedOnBills(ap: AgedPayables) {
+  const open = ap.suppliers.flatMap((s) => s.bills);
+  return {
+    outstanding: toDbAmount(sum(AGING_BUCKETS.map((b) => ap.totals[b]))),
+    outstandingCount: open.length,
+    overdue: toDbAmount(sum(AGING_BUCKETS.filter((b) => b !== "current").map((b) => ap.totals[b]))),
+    overdueCount: open.filter((b) => b.daysPastDue > 0).length,
+  };
+}
+
+/**
+ * Bills to pay soon, from aged payables on `today`: overdue, due from today to
+ * 7 days from today, and due 8 to `aheadDays` days from today (30 unless the
+ * dashboard's period says otherwise). Each window has a count, what is still
+ * owed (base currency) and, for the coming ones, the bill list's `due` filter
+ * that shows the same bills.
+ */
+export function billsDueSoon(ap: AgedPayables, today: string, aheadDays = 30) {
+  const open = ap.suppliers.flatMap((s) => s.bills);
+  const between = (fromDays: number, toDays: number) => {
+    const from = addDays(today, fromDays);
+    return { ...dueBy(open.filter((b) => b.dueDate >= from), addDays(today, toDays)), due: `${fromDays}-${toDays}` };
+  };
+  return {
+    overdue: dueBy(open, addDays(today, -1)),
+    nextWeek: between(0, 7),
+    later: between(8, Math.max(8, aheadDays)),
   };
 }
 

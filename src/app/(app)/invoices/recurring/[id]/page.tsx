@@ -6,7 +6,7 @@ import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
 import { deleteRecurringAction, setRecurringPausedAction } from "@/app/actions/credits";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, EmptyState, InvoiceStatusBadge, PageHeader, RecurringStatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, EmptyState, InvoiceStatusBadge, PageHeader, RecurringStatusBadge, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink } from "@/components/ui";
 import { RunDueButton } from "../run-due-button";
 
 function plain(stored: string, minDecimals = 0) {
@@ -86,9 +86,11 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
-          <dl className="grid grid-cols-1 gap-4 border-b border-neutral-200 p-4 text-sm sm:grid-cols-4">
+          {/* Titled inside, like the "Coming up" box beside it, so the two tops line up. */}
+          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Schedule</h2>
+          <dl className="grid grid-cols-1 gap-4 border-b border-slate-200 p-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-xs text-neutral-500">Customer</dt>
+              <dt className="text-[13px] text-slate-600">Customer</dt>
               <dd className="mt-0.5">
                 <Link href={`/customers/${s.customer.id}`} className="hover:underline">
                   {s.customer.name}
@@ -96,80 +98,82 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-500">First invoice</dt>
+              <dt className="text-[13px] text-slate-600">First invoice</dt>
               <dd className="mt-0.5">{formatDate(s.startDate)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-500">Ends</dt>
+              <dt className="text-[13px] text-slate-600">Ends</dt>
               <dd className="mt-0.5">{s.endDate ? formatDate(s.endDate) : "Until stopped"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-neutral-500">Terms</dt>
+              <dt className="text-[13px] text-slate-600">Terms</dt>
               <dd className="mt-0.5">{s.dueDays === 0 ? "Due on receipt" : `Due in ${s.dueDays} days`}</dd>
             </div>
             {s.reference && (
               <div>
-                <dt className="text-xs text-neutral-500">Reference</dt>
+                <dt className="text-[13px] text-slate-600">Reference</dt>
                 <dd className="mt-0.5">{s.reference}</dd>
               </div>
             )}
             {s.location && (
               <div>
-                <dt className="text-xs text-neutral-500">Ships from</dt>
+                <dt className="text-[13px] text-slate-600">Ships from</dt>
                 <dd className="mt-0.5">{s.location.name}</dd>
               </div>
             )}
           </dl>
-          <table className="w-full text-sm">
-            <thead className="border-b border-neutral-200">
-              <tr>
-                <th className={th}>Description</th>
-                <th className={thRight}>Qty</th>
-                <th className={thRight}>Unit price</th>
-                <th className={thRight}>Tax</th>
-                <th className={thRight}>Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
-              {s.lines.map((l) => (
-                <tr key={l.id} className="align-top">
-                  <td className={td}>
-                    {l.description}
-                    <div className="text-xs text-neutral-400">
-                      {l.accountCode} · {l.accountName}
-                    </div>
-                  </td>
-                  <td className={`${tdRight} tabular-nums`}>{plain(l.quantity)}</td>
-                  <td className={`${tdRight} tabular-nums`}>{formatMoney(plain(l.unitPrice, 2))}</td>
-                  <td className={`${tdRight} tabular-nums text-neutral-500`}>
-                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+          <TableScroll>
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={th}>Description</th>
+                  <th className={thRight}>Qty</th>
+                  <th className={thRight}>Unit price</th>
+                  <th className={thRight}>Tax</th>
+                  <th className={thRight}>Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {s.lines.map((l) => (
+                  <tr key={l.id} className="align-top">
+                    <td className={td}>
+                      {l.description}
+                      <div className="text-xs text-slate-400">
+                        {l.accountCode} · {l.accountName}
+                      </div>
+                    </td>
+                    <td className={`${tdRight} tabular-nums`}>{plain(l.quantity)}</td>
+                    <td className={`${tdRight} tabular-nums`}>{formatMoney(plain(l.unitPrice, 2))}</td>
+                    <td className={`${tdRight} tabular-nums text-slate-500`}>
+                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    </td>
+                    <td className={tdRight}>
+                      <Amount currency={s.customer.currency} value={l.amount} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-slate-200">
+                <tr>
+                  <td colSpan={4} className={`${tdRight} text-slate-500`}>
+                    Tax
                   </td>
                   <td className={tdRight}>
-                    <Amount currency={s.customer.currency} value={l.amount} />
+                    <Amount currency={s.customer.currency} value={s.taxTotal} />
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t border-neutral-200">
-              <tr>
-                <td colSpan={4} className={`${tdRight} text-neutral-500`}>
-                  Tax
-                </td>
-                <td className={tdRight}>
-                  <Amount currency={s.customer.currency} value={s.taxTotal} />
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={4} className={`${tdRight} font-semibold`}>
-                  Each invoice
-                </td>
-                <td className={`${tdRight} font-semibold`}>
-                  <Amount currency={s.customer.currency} value={s.total} />
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-          {s.notes && <p className="whitespace-pre-line border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">{s.notes}</p>}
+                <tr>
+                  <td colSpan={4} className={`${tdRight} font-semibold`}>
+                    Each invoice
+                  </td>
+                  <td className={`${tdRight} font-semibold`}>
+                    <Amount currency={s.customer.currency} value={s.total} />
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </TableScroll>
+          {s.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{s.notes}</p>}
         </Card>
 
         <Card className="self-start">
@@ -183,7 +187,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
               {s.upcoming.map((d) => (
                 <li key={d} className="flex items-center gap-2 px-4 py-2 text-neutral-700">
                   {formatDate(d)}
-                  {d <= today && <Badge tone="amber">Due</Badge>}
+                  {d <= today && <Badge tone="pending">Due</Badge>}
                 </li>
               ))}
             </ul>
@@ -197,7 +201,7 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
           <EmptyState title="No invoices created yet" />
         ) : (
           <table className="w-full">
-            <thead className="border-b border-neutral-200">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Invoice</th>
                 <th className={th}>For</th>
@@ -208,9 +212,9 @@ export default async function RecurringPage({ params }: PageProps<"/invoices/rec
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {s.invoices.map((i) => (
-                <tr key={i.id} className="hover:bg-neutral-50">
+                <tr key={i.id} className={rowClickable}>
                   <td className={td}>
-                    <Link href={`/invoices/${i.id}`} className="font-medium text-navy-800 hover:underline">
+                    <Link href={`/invoices/${i.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
                       {i.status === "draft" ? "Draft" : i.label}
                     </Link>
                   </td>

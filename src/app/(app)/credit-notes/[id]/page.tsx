@@ -8,10 +8,11 @@ import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { deleteCreditNoteDraftAction, issueCreditNoteAction, voidCreditNoteAction } from "@/app/actions/credits";
 import { ActionButton } from "@/components/action-form";
+import { Attachments } from "@/components/attachments";
 import { EmailForm } from "@/components/email-form";
 import { EmailHistory } from "@/components/email-history";
 import { VoidForm } from "@/components/void-form";
-import { Amount, Badge, btn, Card, CreditNoteStatusBadge, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, CreditNoteStatusBadge, PageHeader, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink } from "@/components/ui";
 
 function plain(stored: string, minDecimals = 0) {
   const d = money(stored);
@@ -42,7 +43,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           <span className="flex items-center gap-3">
             {cn.status === "draft" ? "Draft credit note" : `Credit note ${cn.label}`}
             <CreditNoteStatusBadge status={cn.status} unused={cn.unused} />
-            {cn.isOpening && <Badge tone="blue">Opening balance</Badge>}
+            {cn.isOpening && <Badge tone="info">Opening balance</Badge>}
           </span>
         }
         subtitle={`${cn.customer.name} · ${cn.currency ?? company.baseCurrency} ${formatMoney(cn.total)}`}
@@ -139,7 +140,7 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         </div>
       )}
 
-      <Card className="relative overflow-hidden p-8">
+      <Card className="relative overflow-hidden p-5 sm:p-8">
         {cn.status === "void" && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="-rotate-12 rounded-lg border-8 border-red-300/70 px-8 py-2 text-7xl font-bold tracking-widest text-red-300/70">
@@ -158,8 +159,8 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
         </div>
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <div className="text-xs font-medium text-neutral-500">Customer</div>
-            <div className="mt-1 font-medium text-neutral-900">
+            <div className="text-[13px] font-medium text-slate-600">Customer</div>
+            <div className="mt-1 font-medium text-slate-900">
               <Link href={`/customers/${cn.customer.id}`} className="hover:underline">
                 {cn.customer.name}
               </Link>
@@ -189,42 +190,44 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           </dl>
         </div>
 
-        <table className="mt-8 w-full text-sm">
-          <thead>
-            <tr className="border-b-2 border-neutral-200 text-left text-xs font-medium text-neutral-500">
-              <th className="py-2 pr-3">Description</th>
-              <th className="px-3 py-2 text-right">Qty</th>
-              <th className="px-3 py-2 text-right">Unit price</th>
-              {showTax && <th className="px-3 py-2 text-right">Tax</th>}
-              <th className="py-2 pl-3 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {cn.lines.map((l) => (
-              <tr key={l.id} className="align-top">
-                <td className="py-2.5 pr-3 text-neutral-900">
-                  {l.description}
-                  <div className="text-xs text-neutral-400">
-                    {l.accountCode} · {l.accountName}
-                    {l.returnToStock && <span className="ml-2 font-medium text-emerald-700">Returned to stock</span>}
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
-                {showTax && (
-                  <td className="px-3 py-2.5 text-right tabular-nums text-neutral-500">
-                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
-                  </td>
-                )}
-                <td className="py-2.5 pl-3 text-right tabular-nums">
-                  <Amount currency={cn.currency} value={l.amount} />
-                </td>
+        <TableScroll className="mt-8">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b-2 border-slate-200 text-left text-[13px] font-medium text-slate-600">
+                <th className="py-2 pr-1.5 sm:pr-3">Description</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Qty</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Unit price</th>
+                {showTax && <th className="px-1.5 sm:px-3 py-2 text-right">Tax</th>}
+                <th className="py-2 pl-1.5 sm:pl-3 text-right">Amount</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {cn.lines.map((l) => (
+                <tr key={l.id} className="align-top">
+                  <td className="py-2.5 pr-1.5 sm:pr-3 text-slate-900">
+                    {l.description}
+                    <div className="text-xs text-slate-400">
+                      {l.accountCode} · {l.accountName}
+                      {l.returnToStock && <span className="ml-2 font-medium text-emerald-700">Returned to stock</span>}
+                    </div>
+                  </td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
+                  {showTax && (
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums text-slate-500">
+                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    </td>
+                  )}
+                  <td className="py-2.5 pl-1.5 sm:pl-3 text-right tabular-nums">
+                    <Amount currency={cn.currency} value={l.amount} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
         <div className="mt-4 flex justify-end">
-          <dl className="w-64 space-y-1 text-sm">
+          <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt className="text-neutral-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(cn.subtotal)}</dd>
@@ -261,18 +264,27 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
           </dl>
         </div>
         {cn.notes && (
-          <div className="mt-8 border-t border-neutral-200 pt-4">
-            <div className="text-xs font-medium text-neutral-500">Notes</div>
-            <p className="mt-1 whitespace-pre-line text-sm text-neutral-700">{cn.notes}</p>
+          <div className="mt-8 border-t border-slate-200 pt-4">
+            <div className="text-[13px] font-medium text-slate-600">Notes</div>
+            <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{cn.notes}</p>
           </div>
         )}
       </Card>
+
+      <Attachments
+        db={db}
+        companyId={companyId}
+        on={{ type: "credit_note", id: cn.id }}
+        canWrite={canWrite}
+        lockedAs={cn.status === "draft" ? null : `${cn.status} credit note`}
+        className="mt-6"
+      />
 
       {cn.status !== "draft" && (
         <Card className="mt-6 overflow-x-auto">
           <h2 className="border-b border-neutral-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
           <table className="w-full">
-            <thead className="border-b border-neutral-200">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Used for</th>
                 <th className={th}>Date</th>
@@ -281,10 +293,10 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {cn.allocations.map((a, i) => (
-                <tr key={`a${i}`}>
+                <tr key={`a${i}`} className={rowClickable}>
                   <td className={td}>
                     Applied to{" "}
-                    <Link href={`/invoices/${a.invoiceId}`} className="font-medium hover:underline">
+                    <Link href={`/invoices/${a.invoiceId}`} className={`font-medium hover:underline ${rowLink}`}>
                       {a.label}
                     </Link>
                   </td>
@@ -295,10 +307,10 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                 </tr>
               ))}
               {cn.refunds.map((r) => (
-                <tr key={`r${r.id}`}>
+                <tr key={`r${r.id}`} className={rowClickable}>
                   <td className={td}>
                     Refunded as{" "}
-                    <Link href={`/refunds/${r.id}`} className="font-medium hover:underline">
+                    <Link href={`/refunds/${r.id}`} className={`font-medium hover:underline ${rowLink}`}>
                       {r.label}
                     </Link>
                     {r.status === "void" && (
