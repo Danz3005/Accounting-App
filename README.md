@@ -67,7 +67,7 @@ Everything else in the app works without Garage; only uploads and downloads fail
 | Command | What it does |
 |---|---|
 | `npm run db:reset` | **Deletes everything** in your development database and rebuilds it empty. Asks you to type the database name first. |
-| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore: sales, purchases and stock, credit notes and refunds on both sides, goods returned to a supplier, opening balances brought over from old books, and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company with inventory switched on first. Run it again after an update: it adds only what is missing. |
+| `npm run db:seed-demo -- <email>` | Fills that user's company with about six months of realistic activity to explore: sales, purchases and stock, credit notes and refunds on both sides, goods returned to a supplier, opening balances brought over from old books, and a euro customer, supplier and bank account with a month-end revaluation. Register and set up a company first; the command turns inventory on for it (the stock and currency screens stay hidden while those features are switched off). Run it again after an update: it adds only what is missing. |
 | `npm run db:generate` | Creates a migration from your changes to `src/db/schema.ts`. |
 | `npm run db:migrate` | Applies new migrations (`npm run dev` already does this). |
 | `npm run db:studio` | Opens Drizzle Studio to browse the development database in your browser (https://local.drizzle.studio). Look, don't edit: changes there skip the app's rules (the triggers still apply). |
