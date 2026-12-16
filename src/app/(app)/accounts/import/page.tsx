@@ -1,19 +1,15 @@
-import { writeContext } from "@/lib/context";
 import { PageHeader } from "@/components/ui";
-import { RecordImportForm } from "@/components/record-import-form";
+import { importAccountsView } from "./content";
 
 export const metadata = { title: "Import chart of accounts" };
 
+/** Import chart of accounts: a pop-up over the chart of accounts when opened from it, otherwise this page. */
 export default async function ImportAccountsPage() {
-  const { multiCurrency, inventory } = await writeContext();
+  const { subtitle, form } = await importAccountsView();
   return (
     <>
-      <PageHeader
-        back={{ href: "/accounts", label: "Chart of accounts" }}
-        title="Import chart of accounts"
-        subtitle="A CSV file with one account per row, for example the chart exported from your old system. Accounts are added to the ones already here; balances come in afterwards, under Opening balances."
-      />
-      <RecordImportForm kind="accounts" has={{ multiCurrency, inventory }} />
+      <PageHeader back={{ href: "/accounts", label: "Chart of accounts" }} title="Import chart of accounts" subtitle={subtitle} />
+      {form}
     </>
   );
 }

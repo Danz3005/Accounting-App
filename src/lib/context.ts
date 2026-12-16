@@ -107,30 +107,27 @@ export async function multiCurrencyWriteContext() {
 }
 
 /**
- * What the navigation shows: the enabled features, and whether the company
- * uses a foreign currency. Empty when signed out or without a company (never redirects).
+ * What the app shell shows: the signed-in user, their company and role, the
+ * enabled features (without the ones switched off for everyone), and whether
+ * the company uses a foreign currency. Null parts when signed out or without a
+ * company (never redirects).
  */
-export async function navState() {
+export async function shellContext() {
   await connection();
   const user = await getCurrentUser();
-  if (!user) return { features: [], multiCurrency: false };
+  if (!user) return { user: null, company: null, role: null, features: [], multiCurrency: false };
   const db = getDb();
   const membership = await getMembership(db, user.id);
-  if (!membership) return { features: [], multiCurrency: false };
+  if (!membership) return { user, company: null, role: null, features: [], multiCurrency: false };
   const [features, foreign] = await Promise.all([
     enabledFeatures(db, membership.company.id),
     enabledCurrencies(db, membership.company.id),
   ]);
-  return { features, multiCurrency: foreign.length > 0 };
-}
-
-/**
- * The signed-in user's role in their company, for the layout (never redirects):
- * undefined when signed out or without a company.
- */
-export async function currentRole() {
-  await connection();
-  const user = await getCurrentUser();
-  if (!user) return undefined;
-  return (await getMembership(getDb(), user.id))?.role;
+  return {
+    user,
+    company: membership.company,
+    role: membership.role,
+    features,
+    multiCurrency: foreign.length > 0,
+  };
 }

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, like, or, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -611,13 +612,16 @@ export async function getRefund(db: Executor, companyId: number, refundId: numbe
 }
 export type RefundDetail = Awaited<ReturnType<typeof getRefund>>;
 
-export async function listRefunds(
-  db: Executor,
-  companyId: number,
-  opts: { customerId?: number; search?: string; limit?: number } = {},
-) {
+export interface RefundListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  customerId?: number;
+  search?: string;
+  method?: (typeof PAYMENT_METHODS)[number];
+}
+
+function listRefundsConds(companyId: number, opts: RefundListOptions): SQL[] {
   const conds: SQL[] = [eq(customerRefunds.companyId, companyId)];
   if (opts.customerId) conds.push(eq(customerRefunds.customerId, opts.customerId));
+  if (opts.method) conds.push(eq(customerRefunds.method, opts.method));
   const search = opts.search?.trim();
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -625,6 +629,28 @@ export async function listRefunds(
     const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(customerRefunds.refundNumber, n)] : [];
     conds.push(or(like(customers.name, pattern), like(customerRefunds.reference, pattern), ...byNumber)!);
   }
+  conds.push(...dateWithin(customerRefunds.refundDate, opts));
+  return conds;
+}
+
+/** How many rows listRefunds would return with no limit. */
+export async function countRefunds(db: Executor, companyId: number, opts: RefundListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(customerRefunds)
+    .innerJoin(customers, eq(customers.id, customerRefunds.customerId))
+    .leftJoin(customerPayments, eq(customerPayments.id, customerRefunds.paymentId))
+    .leftJoin(creditNotes, eq(creditNotes.id, customerRefunds.creditNoteId))
+    .where(and(...listRefundsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listRefunds(
+  db: Executor,
+  companyId: number,
+  opts: RefundListOptions & ListWindow = {},
+) {
+  const conds = listRefundsConds(companyId, opts);
   const rows = await db
     .select({
       id: customerRefunds.id,
@@ -641,14 +667,19 @@ export async function listRefunds(
       customerName: customers.name,
       paymentNumber: customerPayments.paymentNumber,
       creditNoteNumber: creditNotes.creditNoteNumber,
+      paymentId: customerRefunds.paymentId,
+      creditNoteId: customerRefunds.creditNoteId,
+      paidFromAccountName: accounts.name,
     })
     .from(customerRefunds)
     .innerJoin(customers, eq(customers.id, customerRefunds.customerId))
+    .innerJoin(accounts, eq(accounts.id, customerRefunds.paidFromAccountId))
     .leftJoin(customerPayments, eq(customerPayments.id, customerRefunds.paymentId))
     .leftJoin(creditNotes, eq(creditNotes.id, customerRefunds.creditNoteId))
     .where(and(...conds))
     .orderBy(desc(customerRefunds.refundDate), desc(customerRefunds.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({
     ...r,
     label: formatRefundNumber(r.refundNumber),

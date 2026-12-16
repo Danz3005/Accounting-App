@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -795,12 +796,34 @@ export interface BillSummary {
   overdue: boolean;
 }
 
-/** Bills, newest first. Search matches bill number, supplier and the supplier's reference. */
-export async function listBills(
-  db: Executor,
-  companyId: number,
-  opts: { filter?: BillFilter; search?: string; supplierId?: number; today: string; limit?: number },
-): Promise<BillSummary[]> {
+export interface BillListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  filter?: BillFilter;
+  search?: string;
+  supplierId?: number;
+  today: string;
+  /** Due on or after / on or before (YYYY-MM-DD): the `due` filter, see parseDueWindow. */
+  dueFrom?: string;
+  dueTo?: string;
+}
+
+/** The longest `due` window the bill list accepts, in days. */
+const MAX_DUE_DAYS = 366;
+
+/**
+ * The bill list's `due` filter: "0-7" is due from today to 7 days from today,
+ * "8-30" from 8 to 30 days from today (the dashboard's "Bills due soon").
+ * Null for anything else.
+ */
+export function parseDueWindow(value: unknown, today: string): { key: string; from: string; to: string } | null {
+  if (typeof value !== "string") return null;
+  const m = /^(\d{1,3})-(\d{1,3})$/.exec(value);
+  if (!m) return null;
+  const [fromDays, toDays] = [Number(m[1]), Number(m[2])];
+  if (fromDays > toDays || toDays > MAX_DUE_DAYS) return null;
+  return { key: value, from: addDays(today, fromDays), to: addDays(today, toDays) };
+}
+
+function listBillsConds(companyId: number, opts: BillListOptions): SQL[] {
   const conds: SQL[] = [eq(bills.companyId, companyId)];
   const filter = opts.filter ?? "all";
   const owing = sql`${bills.total} > ${billPaidSql}`;
@@ -809,6 +832,8 @@ export async function listBills(
   else if (filter === "paid") conds.push(eq(bills.status, "posted"), sql`${bills.total} <= ${billPaidSql}`);
   else if (filter !== "all") conds.push(eq(bills.status, filter));
   if (opts.supplierId) conds.push(eq(bills.supplierId, opts.supplierId));
+  if (opts.dueFrom && isIsoDate(opts.dueFrom)) conds.push(sql`${bills.dueDate} >= ${opts.dueFrom}`);
+  if (opts.dueTo && isIsoDate(opts.dueTo)) conds.push(sql`${bills.dueDate} <= ${opts.dueTo}`);
   const search = opts.search?.trim();
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -821,6 +846,27 @@ export async function listBills(
       )!,
     );
   }
+  conds.push(...dateWithin(bills.billDate, opts));
+  return conds;
+}
+
+/** How many rows listBills would return with no limit. */
+export async function countBills(db: Executor, companyId: number, opts: BillListOptions): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(bills)
+    .innerJoin(suppliers, eq(suppliers.id, bills.supplierId))
+    .where(and(...listBillsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+/** Bills, newest first. Search matches bill number, supplier and the supplier's reference. */
+export async function listBills(
+  db: Executor,
+  companyId: number,
+  opts: BillListOptions & ListWindow,
+): Promise<BillSummary[]> {
+  const conds = listBillsConds(companyId, opts);
   const rows = await db
     .select({
       id: bills.id,
@@ -842,7 +888,8 @@ export async function listBills(
     .innerJoin(suppliers, eq(suppliers.id, bills.supplierId))
     .where(and(...conds))
     .orderBy(desc(bills.billDate), desc(bills.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => {
     const balance = r.status === "posted" ? money(r.total).minus(r.paid) : money(0);
     return {
@@ -857,6 +904,8 @@ export async function listBills(
 
 export interface BillStats {
   drafts: number;
+  /** What the drafts add up to. Only base-currency drafts: a foreign one has no base value until it is posted. */
+  draftsTotal: string;
   outstandingCount: number;
   outstanding: string;
   overdueCount: number;
@@ -873,6 +922,7 @@ export async function billStats(
   const [row] = await db
     .select({
       drafts: sql<string>`COALESCE(SUM(${bills.status} = 'draft'), 0)`,
+      draftsTotal: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'draft' AND ${bills.currency} IS NULL THEN ${bills.total} END), 0)`,
       outstandingCount: sql<string>`COALESCE(SUM(${bills.status} = 'posted' AND ${bills.total} > ${billPaidSql}), 0)`,
       // Amounts are in base currency (foreign bills at their booked value), so currencies can be added up.
       outstanding: sql<string>`COALESCE(SUM(CASE WHEN ${bills.status} = 'posted' THEN ${bills.baseTotal} - ${billPaidBaseSql} END), 0)`,
@@ -883,6 +933,7 @@ export async function billStats(
     .where(and(eq(bills.companyId, companyId), ...(opts.supplierId ? [eq(bills.supplierId, opts.supplierId)] : [])));
   return {
     drafts: Number(row.drafts),
+    draftsTotal: toDbAmount(money(row.draftsTotal)),
     outstandingCount: Number(row.outstandingCount),
     outstanding: toDbAmount(money(row.outstanding)),
     overdueCount: Number(row.overdueCount),

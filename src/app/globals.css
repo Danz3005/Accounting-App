@@ -1,12 +1,35 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+}
+
+/*
+ * Grayscale wireframe palette from the UI prototype (zinc). Pages use the
+ * slate scale, so remapping it here re-themes every screen at once.
+ */
+@theme {
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f5;
+  --color-slate-200: #e4e4e7;
+  --color-slate-300: #d4d4d8;
+  --color-slate-400: #a1a1aa;
+  --color-slate-500: #71717a;
+  --color-slate-600: #52525b;
+  --color-slate-700: #3f3f46;
+  --color-slate-800: #27272a;
+  --color-slate-900: #18181b;
+  --color-slate-950: #09090b;
 }
 
 body {
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-slate-900);
+  outline-offset: 2px;
 }
 
 /* Accounting figures line up in columns. */
@@ -14,8 +37,54 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* The sidebar's own scrollbar, kept quiet on the dark background. */
-.nav-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: #475569 transparent;
+/* Inputs inside line tables (journal, invoice, stock lines) stay compact. Unlayered, so it wins over utilities. */
+td :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-height: 2.25rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+/* Search boxes: the hint text is lighter and italic, so it reads as a hint, not a value. */
+@layer base {
+  input[type="search"]::placeholder {
+    font-style: italic;
+    opacity: 0.7;
+  }
+}
+
+/*
+ * Page header buttons (PageHeader actions): every button in the row takes the width of the widest one, and is
+ * 36px tall with a mouse (touch screens keep the 44px tap height). Phones lay them out two to a row. A row
+ * that also holds a status pill or a figure keeps natural widths, so the pill isn't stretched into a button.
+ */
+.header-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  align-items: center;
+  gap: 0.625rem;
+}
+@media (min-width: 40rem) {
+  .header-actions {
+    width: auto;
+    /* Stays on the right when a long title pushes the buttons onto their own line. */
+    margin-left: auto;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+}
+.header-actions:has(> :not(a, button, form)) {
+  display: flex;
+  flex-wrap: wrap;
+  width: auto;
+}
+.header-actions > form {
+  align-items: stretch;
+}
+@media (pointer: fine) {
+  .header-actions > :is(a, button),
+  .header-actions > form > button {
+    min-height: 2.25rem;
+  }
 }

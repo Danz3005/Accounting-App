@@ -14,6 +14,7 @@ import {
   voidDepreciationRun,
   type AssetInput,
 } from "@/lib/assets";
+import { afterSave } from "@/lib/after-save";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -90,7 +91,8 @@ export async function saveAssetAction(assetId: number | null, _: ActionState, fo
     return { ...toState(err), values: assetValues(input) };
   }
   revalidateBooks();
-  redirect(`/assets/${savedId}`);
+  // From the pop-up over the register, a new asset lands back on the list.
+  afterSave(form, `/assets/${savedId}`, "/assets");
 }
 
 export async function disposeAssetAction(assetId: number, _: ActionState, form: FormData): Promise<ActionState> {

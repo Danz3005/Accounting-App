@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, likePattern, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -832,14 +833,40 @@ export interface EntrySummary {
   lineCount: number;
 }
 
+export interface EntryListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  status?: EntryStatus;
+  /** Entry number (12 or #12), description or reference. */
+  search?: string;
+}
+
+function listEntriesConds(companyId: number, opts: EntryListOptions): SQL[] {
+  const conds: SQL[] = [eq(journalEntries.companyId, companyId), ...dateWithin(journalEntries.entryDate, opts)];
+  if (opts.status) conds.push(eq(journalEntries.status, opts.status));
+  const search = opts.search?.trim();
+  if (search) {
+    const n = Number(search.replace(/^#/, ""));
+    const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(journalEntries.entryNumber, n)] : [];
+    conds.push(or(like(journalEntries.description, likePattern(search)), like(journalEntries.reference, likePattern(search)), ...byNumber)!);
+  }
+  return conds;
+}
+
+/** How many entries listEntries would return with no limit. */
+export async function countEntries(db: Executor, companyId: number, opts: EntryListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(journalEntries)
+    .where(and(...listEntriesConds(companyId, opts)));
+  return Number(row.n);
+}
+
 export async function listEntries(
   db: Executor,
   companyId: number,
-  opts: { status?: EntryStatus; limit?: number; offset?: number } = {},
+  opts: EntryListOptions & ListWindow = {},
 ): Promise<EntrySummary[]> {
   const reversals = sql`(SELECT COUNT(*) FROM journal_entries r WHERE r.reversal_of_id = ${journalEntries.id})`;
-  const conds = [eq(journalEntries.companyId, companyId)];
-  if (opts.status) conds.push(eq(journalEntries.status, opts.status));
+  const conds = listEntriesConds(companyId, opts);
   const rows = await db
     .select({
       id: journalEntries.id,

@@ -29,7 +29,7 @@ export function RevaluationRows({
 }) {
   return (
     <table className="w-full">
-      <thead className="bg-slate-50">
+      <thead className="border-b border-slate-200">
         <tr>
           <th className={th}>Balance</th>
           <th className={thRight}>In its currency</th>

@@ -8,7 +8,7 @@ import { formatMoney, inCurrency } from "@/lib/money";
 import { findBillForReceipt } from "@/lib/purchasing";
 import { deleteReceiptDraftAction, postReceiptAction } from "@/app/actions/inventory";
 import { ActionButton } from "@/components/action-form";
-import { Amount, btn, Card, PageHeader, ReceiptStatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, btn, Card, PageHeader, ReceiptStatusBadge, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 import { VoidReceiptForm } from "./receipt-actions";
 
 export const metadata = { title: "Stock receipt" };
@@ -102,33 +102,35 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
         </div>
       )}
 
+      <BoxTitle>Details</BoxTitle>
       <Card className="mb-6">
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date received</dt>
+            <dt className="text-[13px] text-slate-600">Date received</dt>
             <dd className="mt-0.5">{formatDate(r.receiptDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Location</dt>
+            <dt className="text-[13px] text-slate-600">Location</dt>
             <dd className="mt-0.5">{r.locationName}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Paid from / owed on</dt>
+            <dt className="text-[13px] text-slate-600">Paid from / owed on</dt>
             <dd className="mt-0.5">
               {r.creditAccount.code} · {r.creditAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Supplier reference</dt>
+            <dt className="text-[13px] text-slate-600">Supplier reference</dt>
             <dd className="mt-0.5">{r.reference || "—"}</dd>
           </div>
         </dl>
         {r.notes && <p className="whitespace-pre-line border-t border-slate-200 px-4 py-3 text-sm text-slate-600">{r.notes}</p>}
       </Card>
 
+      <BoxTitle>Items</BoxTitle>
       <Card className="overflow-x-auto">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-slate-200">
             <tr>
               <th className={th}>Item</th>
               <th className={thRight}>Quantity</th>
@@ -139,9 +141,9 @@ export default async function ReceiptPage({ params }: PageProps<"/inventory/rece
           </thead>
           <tbody className="divide-y divide-slate-100">
             {r.lines.map((l) => (
-              <tr key={l.id}>
+              <tr key={l.id} className={rowClickable}>
                 <td className={td}>
-                  <Link href={`/items/${l.itemId}`} className="hover:underline">
+                  <Link href={`/items/${l.itemId}`} className={`hover:underline ${rowLink}`}>
                     {l.itemName}
                   </Link>
                   {l.sku && <span className="ml-2 text-xs text-slate-500">{l.sku}</span>}

@@ -12,7 +12,7 @@ For account balances and stock from another system see [Opening balances](openin
 
 ## Lists
 
-- **Where.** *Import CSV* on the Customers, Suppliers, Products & Services and Chart of Accounts pages. Choose the file, check which column is which, press **Check the file**, then import.
+- **Where.** *Import CSV* on the Customers, Suppliers and Products & Services pages (*Import* on the Chart of Accounts). On Customers, Suppliers and the Chart of Accounts it opens as a pop-up over the list, like *New customer*; opened directly (a link, a refresh), `/customers/import` and the others are ordinary pages. (The Products & Services import is still a page; the catalog is switched off.) Choose the file, check which column is which, press **Check the file**, then import.
 - **The file.** One record per row, comma, semicolon or tab separated, up to 1 MB and 2,000 rows. Only the name is needed (for accounts: code, name and type). The page offers an empty template; a file exported from this app (Export CSV) maps itself.
 
   | List | Columns |
@@ -33,7 +33,7 @@ For account balances and stock from another system see [Opening balances](openin
 
 ## The chart of accounts
 
-A new company starts with a starter chart. A company moving in from another system adds its own accounts on top with *Import CSV* on the Chart of Accounts page; *Export CSV* there writes the same columns, so a chart can be copied from one company to another.
+A new company starts with a starter chart. A company moving in from another system adds its own accounts on top with *Import* on the Chart of Accounts page; *Export CSV* there writes the same columns, so a chart can be copied from one company to another.
 
 - **Type** is Asset, Liability, Equity, Income or Expense. Type names from other systems are understood: *Revenue*, *Sales* and *Other Income* are income; *Bank*, *Fixed Asset* and *Accounts Receivable* are assets; *Accounts Payable*, *Credit Card* and *Long Term Liability* are liabilities; *Cost of Goods Sold*, *Overhead* and *Other Expense* are expenses. A type that can't be placed is an error.
 - **Parent code** is the code of a header account, one already here or one in the file. Rows can be in any order: parents are saved first. **Header** (yes / no) marks an account that only groups others; blank means an ordinary account.
@@ -44,7 +44,7 @@ A new company starts with a starter chart. A company moving in from another syst
 
 ## Documents
 
-*Import CSV* on the Invoices, Bills and Journal pages, and in steps 2 and 3 of Settings → Opening balances. The screen is the same as for lists, with two more choices: how the file writes its **dates** (guessed from the file) and its **decimal mark**.
+*Import CSV* on the Invoices, Bills and Journal pages (a pop-up over the list, like the list imports), and in steps 2 and 3 of Settings → Opening balances (a page). The screen is the same as for lists, with two more choices: how the file writes its **dates** (guessed from the file) and its **decimal mark**.
 
 - **Everything they name must be here already.** Customers and suppliers are found by name, accounts and tax codes by code, items by SKU or name. A name that is not here, or that two customers share, is an error on that row: import the lists first.
 - **All or nothing**, and *Check the file* is the real import rolled back, as for lists. The counts are documents, not rows.

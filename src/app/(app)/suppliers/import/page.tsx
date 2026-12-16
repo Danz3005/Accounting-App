@@ -1,15 +1,15 @@
-import { writeContext } from "@/lib/context";
 import { PageHeader } from "@/components/ui";
-import { RecordImportForm } from "@/components/record-import-form";
+import { importSuppliersView } from "./content";
 
 export const metadata = { title: "Import suppliers" };
 
+/** Import suppliers: a pop-up over the supplier list when opened from it, otherwise this page. */
 export default async function ImportSuppliersPage() {
-  const { multiCurrency, inventory } = await writeContext();
+  const { subtitle, form } = await importSuppliersView();
   return (
     <>
-      <PageHeader back={{ href: "/suppliers", label: "Suppliers" }} title="Import suppliers" subtitle="A CSV file with one supplier per row, for example a list exported from your old system." />
-      <RecordImportForm kind="suppliers" has={{ multiCurrency, inventory }} />
+      <PageHeader back={{ href: "/suppliers", label: "Suppliers" }} title="Import suppliers" subtitle={subtitle} />
+      {form}
     </>
   );
 }

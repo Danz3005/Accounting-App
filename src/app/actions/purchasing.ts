@@ -1,5 +1,6 @@
 "use server";
 
+import { afterSave } from "@/lib/after-save";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -19,7 +20,7 @@ import {
 } from "@/lib/purchasing";
 import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 import { asMember } from "./member";
-import { toState, type ActionState } from "./state";
+import { toState, type ActionState, type CreatedSupplier, type SupplierFormState } from "./state";
 
 // Every action re-checks the session and membership through asMember.
 
@@ -62,13 +63,36 @@ export async function createSupplierAction(_: ActionState, form: FormData): Prom
   }
   revalidateBooks();
   const returnTo = text(form, "returnTo");
-  redirect(
+  afterSave(
+    form,
     returnTo === "receipt" && INVENTORY_ENABLED
       ? `/inventory/receipts/new?supplier=${supplierId}`
       : returnTo === "bill"
         ? `/bills/new?supplier=${supplierId}`
         : "/suppliers",
   );
+}
+
+/**
+ * The bill form's "+ New supplier" side panel: saves the supplier and hands it back instead of
+ * leaving the page, so the bill keeps everything typed on it and can select them at once.
+ */
+export async function createSupplierInPlaceAction(_: SupplierFormState, form: FormData): Promise<SupplierFormState> {
+  const input = supplierFromForm(form);
+  let supplier: CreatedSupplier;
+  try {
+    const saved = await asMember(({ db, companyId }) => createSupplier(db, companyId, input));
+    supplier = {
+      id: saved.id,
+      name: saved.name,
+      paymentTermsDays: saved.paymentTermsDays,
+      currency: saved.currency ?? null,
+    };
+  } catch (err) {
+    return { ...fail(err), values: input as Record<string, string> };
+  }
+  revalidateBooks();
+  return { ok: true, supplier };
 }
 
 export async function updateSupplierAction(supplierId: number, _: ActionState, form: FormData): Promise<ActionState> {
@@ -102,7 +126,7 @@ export async function saveBillAction(billId: number | null, _: ActionState, form
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/bills/${id}`);
+  afterSave(form, `/bills/${id}`, post ? `/bills/${id}` : "/bills");
 }
 
 export async function postBillAction(billId: number, _: ActionState): Promise<ActionState> {
@@ -163,7 +187,7 @@ export async function recordSupplierPaymentAction(_: ActionState, form: FormData
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/supplier-payments/${paymentId}`);
+  afterSave(form, `/supplier-payments/${paymentId}`);
 }
 
 export async function voidSupplierPaymentAction(paymentId: number, _: ActionState, form: FormData): Promise<ActionState> {

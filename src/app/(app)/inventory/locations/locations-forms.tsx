@@ -69,8 +69,8 @@ export function LocationRow({
       <button type="submit" disabled={pending} className={btn.secondary}>
         {pending ? "Saving…" : "Save"}
       </button>
-      {state?.ok && <span className="text-xs text-emerald-700">Saved</span>}
-      {state?.error && <span className="basis-full text-xs text-red-700">{state.error}</span>}
+      {state?.ok && <span role="status" className="text-xs text-emerald-700">Saved</span>}
+      {state?.error && <span role="alert" className="basis-full text-xs text-red-700">{state.error}</span>}
     </form>
   );
 }

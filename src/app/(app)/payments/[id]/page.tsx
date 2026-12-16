@@ -5,7 +5,7 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money, sum } from "@/lib/money";
-import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 import { VoidPaymentForm } from "./void-payment-form";
 
 export const metadata = { title: "Payment" };
@@ -27,7 +27,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         title={
           <span className="flex items-center gap-3">
             Payment {p.label}
-            {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
+            {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="ok">Posted</Badge>}
           </span>
         }
         subtitle={`${p.customerName} · ${inCurrency(p.amount, p.currency)}`}
@@ -74,10 +74,11 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         )}
       </div>
 
+      <BoxTitle>Details</BoxTitle>
       <Card className="mb-6">
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Customer</dt>
+            <dt className="text-[13px] text-slate-600">Customer</dt>
             <dd className="mt-0.5">
               <Link href={`/customers/${p.customerId}`} className="hover:underline">
                 {p.customerName}
@@ -85,17 +86,17 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date received</dt>
+            <dt className="text-[13px] text-slate-600">Date received</dt>
             <dd className="mt-0.5">{formatDate(p.paymentDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Deposited to</dt>
+            <dt className="text-[13px] text-slate-600">Deposited to</dt>
             <dd className="mt-0.5">
               {p.depositAccount.code} · {p.depositAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Method / reference</dt>
+            <dt className="text-[13px] text-slate-600">Method / reference</dt>
             <dd className="mt-0.5">
               {PAYMENT_METHOD_LABELS[p.method]}
               {p.reference && ` · ${p.reference}`}
@@ -105,17 +106,17 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
         {p.currency && (
           <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dt className="text-[13px] text-slate-600">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
                 1 {p.currency} = {formatRate(p.exchangeRate)} {company.baseCurrency}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Worth in {company.baseCurrency}</dt>
+              <dt className="text-[13px] text-slate-600">Worth in {company.baseCurrency}</dt>
               <dd className="mt-0.5 tabular-nums">{formatMoney(p.baseAmount)}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dt className="text-[13px] text-slate-600">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={exchangeGain.toFixed(4)} />{" "}
                 <span className="text-xs text-slate-500">
@@ -131,7 +132,7 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
       <Card className="overflow-x-auto">
         <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Applied to</h2>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-slate-200">
             <tr>
               <th className={th}>Invoice</th>
               <th className={th}>Applied on</th>
@@ -142,9 +143,9 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
           </thead>
           <tbody className="divide-y divide-slate-100">
             {p.allocations.map((a, i) => (
-              <tr key={i}>
+              <tr key={i} className={rowClickable}>
                 <td className={td}>
-                  <Link href={`/invoices/${a.invoiceId}`} className="font-medium hover:underline">
+                  <Link href={`/invoices/${a.invoiceId}`} className={`font-medium hover:underline ${rowLink}`}>
                     {a.label}
                   </Link>
                 </td>
@@ -163,10 +164,10 @@ export default async function PaymentPage({ params }: PageProps<"/payments/[id]"
               </tr>
             ))}
             {p.refunds.map((r) => (
-              <tr key={`r${r.id}`}>
+              <tr key={`r${r.id}`} className={rowClickable}>
                 <td className={td}>
                   Refunded as{" "}
-                  <Link href={`/refunds/${r.id}`} className="font-medium hover:underline">
+                  <Link href={`/refunds/${r.id}`} className={`font-medium hover:underline ${rowLink}`}>
                     {r.label}
                   </Link>
                   {r.status === "void" && (

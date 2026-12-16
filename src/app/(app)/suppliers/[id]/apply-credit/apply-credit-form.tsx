@@ -5,7 +5,7 @@ import { applySupplierCreditAction } from "@/app/actions/supplier-credits";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
-import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
+import { btn, input, label, td, tdRight, th, thRight, BoxTitle } from "@/components/ui";
 
 export interface CreditOption {
   key: string;
@@ -93,42 +93,47 @@ export function ApplySupplierCreditForm({
       <input type="hidden" name="source" value={source.key} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
-        <div className="sm:col-span-4">
-          <label className={label} htmlFor="credit-source">Credit to use</label>
-          <select
-            id="credit-source"
-            value={source.key}
-            onChange={(e) => {
-              const next = credits.find((c) => c.key === e.target.value);
-              setSourceKey(e.target.value);
-              if (next && date < next.date) setDate(later(today, next.date));
-            }}
-            className={input}
-          >
-            {credits.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label} · {c.dateLabel} · {formatMoney(c.unused)} unused
-              </option>
-            ))}
-          </select>
+      <section>
+        <BoxTitle>Credit to apply</BoxTitle>
+        <div className="grid grid-cols-1 gap-4 rounded-[10px] border border-slate-300 bg-white p-4 sm:grid-cols-6">
+          <div className="sm:col-span-4">
+            <label className={label} htmlFor="credit-source">Credit to use</label>
+            <select
+              id="credit-source"
+              value={source.key}
+              onChange={(e) => {
+                const next = credits.find((c) => c.key === e.target.value);
+                setSourceKey(e.target.value);
+                if (next && date < next.date) setDate(later(today, next.date));
+              }}
+              className={input}
+            >
+              {credits.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label} · {c.dateLabel} · {formatMoney(c.unused)} unused
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="credit-date">Applied on</label>
+            <input
+              id="credit-date"
+              type="date"
+              required
+              min={source.date}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-invalid={dateEarly || undefined}
+              aria-describedby={dateEarly ? "credit-date-error" : undefined}
+              className={input}
+            />
+            {dateEarly && <p id="credit-date-error" className="mt-1 text-xs text-red-700">Before {source.label} was recorded</p>}
+          </div>
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor="credit-date">Applied on</label>
-          <input
-            id="credit-date"
-            type="date"
-            required
-            min={source.date}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={`${input} ${dateEarly ? "border-red-400" : ""}`}
-          />
-          {dateEarly && <p className="mt-1 text-xs text-red-700">Before {source.label} was recorded</p>}
-        </div>
-      </div>
+      </section>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-[10px] border border-slate-300 bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold">Unpaid bills</h2>
           <button type="button" className={btn.ghost} onClick={spread}>
@@ -136,7 +141,7 @@ export function ApplySupplierCreditForm({
           </button>
         </div>
         <table className="w-full min-w-[560px]">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-slate-200">
             <tr>
               <th className={th}>Bill</th>
               <th className={th}>Bill date</th>
@@ -176,9 +181,11 @@ export function ApplySupplierCreditForm({
                       placeholder="0.00"
                       value={applied[inv.id] ?? ""}
                       onChange={(e) => setApplied((a) => ({ ...a, [inv.id]: e.target.value }))}
-                      className={`${input} text-right tabular-nums ${bad || err ? "border-red-400" : ""}`}
+                      aria-invalid={bad || !!err || undefined}
+                      aria-describedby={err ? `credit-err-${inv.id}` : undefined}
+                      className={`${input} text-right tabular-nums`}
                     />
-                    {err && <p className="mt-1 text-right text-xs text-red-700">{err}</p>}
+                    {err && <p id={`credit-err-${inv.id}`} className="mt-1 text-right text-xs text-red-700">{err}</p>}
                   </td>
                 </tr>
               );

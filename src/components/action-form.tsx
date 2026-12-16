@@ -33,7 +33,7 @@ export function ActionButton({
       <button type="submit" disabled={pending} className={btn[variant]}>
         {pending ? pendingLabel : children}
       </button>
-      {state?.error && <p className="max-w-xs text-right text-xs text-red-700">{state.error}</p>}
+      {state?.error && <p role="alert" className="max-w-xs text-right text-xs text-red-700">{state.error}</p>}
     </form>
   );
 }

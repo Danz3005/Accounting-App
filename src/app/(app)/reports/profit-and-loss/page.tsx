@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { profitAndLoss } from "@/lib/ledger";
+import { previousPeriod, profitAndLoss } from "@/lib/ledger";
+import { money, toDbAmount } from "@/lib/money";
+import { PeriodStat, StatStrip } from "@/components/stats";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
 import { StatementResult, StatementRows } from "@/components/statement";
-import { btn, Card, ExportLink, input, label, PageHeader, th, thRight } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { btn, Card, checkboxLabel, ExportLink, input, label, PageHeader, th, thRight, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Profit & loss" };
 
@@ -15,9 +18,15 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
   let to = typeof sp.to === "string" && isIsoDate(sp.to) ? sp.to : today;
   if (from > to) [from, to] = [to, from];
   const compare = sp.compare === "1";
-  const pl = await profitAndLoss(db, companyId, { from, to, compare });
+  // The stat cards always compare with the previous period, whether or not the table shows it.
+  const [pl, prior] = await Promise.all([
+    profitAndLoss(db, companyId, { from, to, compare }),
+    profitAndLoss(db, companyId, previousPeriod(from, to)),
+  ]);
   const query = new URLSearchParams({ from, to, ...(compare ? { compare: "1" } : {}) }).toString();
   const href = (id: number) => `/accounts/${id}?from=${from}&to=${to}`;
+  const netLabel = `Net ${pl.netProfit.amount.startsWith("-") ? "loss" : "profit"}`;
+  const period = `${formatDate(from)} – ${formatDate(to)}`;
 
   return (
     <>
@@ -33,7 +42,7 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
           </>
         }
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm stretch action="/reports/profit-and-loss">
         <div>
           <label className={label} htmlFor="from">From</label>
           <input id="from" name="from" type="date" defaultValue={from} className={input} />
@@ -42,16 +51,28 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
           <label className={label} htmlFor="to">To</label>
           <input id="to" name="to" type="date" defaultValue={to} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+        <label className={checkboxLabel}>
           <input type="checkbox" name="compare" value="1" defaultChecked={compare} /> Compare with previous period
         </label>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
-      <Card>
-        <table className="w-full">
-          <thead className="bg-slate-50">
+      </FilterForm>
+      <StatStrip even>
+        <PeriodStat title="Total income" period={period} now={pl.income.total} before={prior.income.total} />
+        {pl.grossProfit && (
+          <PeriodStat
+            title="Gross profit"
+            period={period}
+            now={pl.grossProfit.amount}
+            before={toDbAmount(money(prior.income.total).minus(prior.costOfSales.total))}
+          />
+        )}
+        <PeriodStat title="Total expenses" period={period} now={pl.expenses.total} before={prior.expenses.total} />
+        <PeriodStat title={netLabel} period={period} now={pl.netProfit.amount} before={prior.netProfit.amount} />
+      </StatStrip>
+      <BoxTitle>Income and expenses</BoxTitle>
+      <Card className="overflow-x-auto">
+        <table className="w-full min-w-[480px]">
+          <caption className="sr-only">Profit and loss statement</caption>
+          <thead>
             <tr>
               <th className={th}>Account</th>
               <th className={`${thRight} w-40`}>
@@ -77,7 +98,7 @@ export default async function ProfitAndLossPage({ searchParams }: PageProps<"/re
           )}
           <StatementRows section={pl.expenses} href={href} compare={compare} />
           <StatementResult
-            label={`Net ${pl.netProfit.amount.startsWith("-") ? "loss" : "profit"}`}
+            label={netLabel}
             amount={pl.netProfit.amount}
             compare={compare ? pl.netProfit.compare : undefined}
             double

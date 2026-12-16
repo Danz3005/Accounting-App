@@ -3,7 +3,8 @@ import { inventoryContext } from "@/lib/context";
 import { formatQty, getInventorySettings, inventoryValuation } from "@/lib/inventory";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
-import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { Amount, Badge, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Inventory valuation" };
 
@@ -23,30 +24,28 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
         actions={
           <>
             {v.reconciled ? (
-              <Badge tone="green">Reconciled to the ledger</Badge>
+              <Badge tone="ok">Reconciled to the ledger</Badge>
             ) : (
-              <Badge tone="red">Does not match the ledger</Badge>
+              <Badge tone="critical">Does not match the ledger</Badge>
             )}
             <ExportLink href={`/export/inventory-valuation?asOf=${asOf}`} />
           </>
         }
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm stretch action="/reports/inventory-valuation">
         <div>
           <label className={label} htmlFor="asOf">As of</label>
           <input id="asOf" name="asOf" type="date" defaultValue={asOf} className={input} />
         </div>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
+      </FilterForm>
 
+      <BoxTitle count={rows.length}>By item</BoxTitle>
       <Card className="mb-6 overflow-x-auto">
         {rows.length === 0 ? (
           <EmptyState title="No stock on hand at this date" />
         ) : (
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Item</th>
                 {locations.map((l) => (
@@ -61,9 +60,9 @@ export default async function InventoryValuationPage({ searchParams }: PageProps
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
-                <tr key={r.itemId}>
+                <tr key={r.itemId} className={rowClickable}>
                   <td className={td}>
-                    <Link href={`/items/${r.itemId}`} className="hover:underline">
+                    <Link href={`/items/${r.itemId}`} className={`hover:underline ${rowLink}`}>
                       {r.name}
                     </Link>
                     {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}

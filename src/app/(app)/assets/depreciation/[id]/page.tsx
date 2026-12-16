@@ -3,7 +3,7 @@ import { ledgerContext } from "@/lib/context";
 import { getDepreciationRun } from "@/lib/assets";
 import { formatDate } from "@/lib/dates";
 import { orNotFound, parseId } from "@/lib/load";
-import { Amount, Badge, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, BoxTitle, Card, Notice, PageHeader, rowClickable, rowLink, TableScroll, td, tdRight, th, thRight } from "@/components/ui";
 import { VoidDepreciationRunButton } from "../../asset-forms";
 
 export const metadata = { title: "Depreciation run" };
@@ -22,70 +22,73 @@ export default async function DepreciationRunPage({ params }: PageProps<"/assets
   return (
     <>
       <PageHeader
-        back={{ href: "/assets/depreciation", label: "Depreciation" }}
+        back={{ href: "/assets/depreciation", label: "Depreciation runs" }}
         title={
           <span className="flex items-center gap-3">
-            {run.label} {run.status === "posted" ? <Badge tone="green">Posted</Badge> : <Badge>Void</Badge>}
+            {run.label} {run.status === "posted" ? <Badge tone="ok">Posted</Badge> : <Badge tone="neutral">Void</Badge>}
           </span>
         }
         subtitle={`Depreciation up to ${formatDate(run.runDate)}${run.createdByName ? ` · posted by ${run.createdByName}` : ""}`}
         actions={run.canVoid && canWrite && <VoidDepreciationRunButton runId={run.id} label={run.label} />}
       />
       {run.status === "void" && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <Notice tone="info" className="mb-5">
           This run was voided{run.voidedByName ? ` by ${run.voidedByName}` : ""}: its entry was reversed on the same date, and
           the next run charges these months again.
-        </div>
+        </Notice>
       )}
       {run.status === "posted" && !run.canVoid && (
         <p className="mb-4 text-sm text-slate-500">A later run exists, so this one can no longer be voided.</p>
       )}
       {run.notes && <p className="mb-4 text-sm text-slate-600">{run.notes}</p>}
 
+      <BoxTitle count={run.lines.length}>Assets</BoxTitle>
       <Card>
-        <table className="w-full">
-          <thead className="bg-slate-50">
-            <tr>
-              <th className={th}>Asset</th>
-              <th className={th}>Class</th>
-              <th className={thRight}>Cost</th>
-              <th className={thRight}>Charged</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {run.lines.map((l) => (
-              <tr key={l.assetId} className="hover:bg-slate-50">
-                <td className={`${td} font-medium`}>
-                  <Link href={`/assets/${l.assetId}`} className="text-slate-900 hover:underline">
-                    {l.name}
-                  </Link>
-                  {l.reference && <span className="ml-2 text-xs font-normal text-slate-500">{l.reference}</span>}
+        <TableScroll>
+          <table className="w-full">
+            <thead className="border-b border-slate-200">
+              <tr>
+                <th className={th}>Asset</th>
+                <th className={th}>Class</th>
+                <th className={thRight}>Cost</th>
+                <th className={thRight}>Charged</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {run.lines.map((l) => (
+                <tr key={l.assetId} className={rowClickable}>
+                  <td className={`${td} font-medium`}>
+                    <Link href={`/assets/${l.assetId}`} className={`text-slate-900 hover:underline ${rowLink}`}>
+                      {l.name}
+                    </Link>
+                    {l.reference && <span className="ml-2 text-xs font-normal text-slate-500">{l.reference}</span>}
+                  </td>
+                  <td className={td}>{l.className}</td>
+                  <td className={tdRight}>
+                    <Amount value={l.cost} />
+                  </td>
+                  <td className={tdRight}>
+                    <Amount value={l.amount} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+                <td className={td} colSpan={3}>
+                  Total
                 </td>
-                <td className={td}>{l.className}</td>
                 <td className={tdRight}>
-                  <Amount value={l.cost} />
-                </td>
-                <td className={tdRight}>
-                  <Amount value={l.amount} />
+                  <Amount value={run.total} />
                 </td>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
-              <td className={td} colSpan={3}>
-                Total
-              </td>
-              <td className={tdRight}>
-                <Amount value={run.total} />
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+            </tfoot>
+          </table>
+        </TableScroll>
       </Card>
 
-      <Card className="mt-6">
-        <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Journal entries</div>
+      <BoxTitle className="mt-6">Journal entries</BoxTitle>
+      <Card>
         <ul className="divide-y divide-slate-100">
           {entries.map(({ entry, what }) => (
             <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">

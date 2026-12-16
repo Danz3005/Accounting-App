@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { accounts, journalEntries, journalLines, type AccountType } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
@@ -11,6 +11,66 @@ const posted = eq(journalEntries.status, "posted");
 
 function checkDate(label: string, d?: string) {
   if (d !== undefined && !isIsoDate(d)) throw new LedgerError("VALIDATION", `Invalid ${label} date.`);
+}
+
+/**
+ * The accounts ticked *Counts as cash* (`accounts.is_cash`) and their combined
+ * balance from posted entries on a date: the dashboard's cash figure, the same
+ * accounts the cash flow statement explains.
+ */
+export async function cashOnHand(
+  db: Executor,
+  companyId: number,
+  asOf: string,
+): Promise<{ total: string; accounts: Array<{ id: number; code: string; name: string }> }> {
+  checkDate("as-of", asOf);
+  const cash = await db
+    .select({ id: accounts.id, code: accounts.code, name: accounts.name })
+    .from(accounts)
+    .where(and(eq(accounts.companyId, companyId), eq(accounts.isCash, true)))
+    .orderBy(asc(accounts.code));
+  if (cash.length === 0) return { total: toDbAmount(money(0)), accounts: [] };
+  const [row] = await db
+    .select({ total: sql<string>`COALESCE(SUM(${journalLines.debit} - ${journalLines.credit}), 0)` })
+    .from(journalLines)
+    .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .where(
+      and(
+        eq(journalEntries.companyId, companyId),
+        posted,
+        lte(journalEntries.entryDate, asOf),
+        inArray(
+          journalLines.accountId,
+          cash.map((a) => a.id),
+        ),
+      ),
+    );
+  return { total: toDbAmount(money(row?.total ?? 0)), accounts: cash };
+}
+
+export interface CashOutlook {
+  /** Cash and bank today (cashOnHand). */
+  cash: string;
+  /** Still owed on invoices due by the end of the window, overdue ones included. */
+  comingIn: string;
+  /** Still owed on bills due by the end of the window, overdue ones included. */
+  goingOut: string;
+  /** cash + comingIn - goingOut. */
+  expected: string;
+}
+
+/**
+ * The dashboard's cash outlook: cash today, plus what customers should pay,
+ * less what is due to suppliers. An estimate by due dates; it assumes every
+ * document is settled on time and in full.
+ */
+export function cashOutlook(cash: string, comingIn: string, goingOut: string): CashOutlook {
+  return {
+    cash: toDbAmount(money(cash)),
+    comingIn: toDbAmount(money(comingIn)),
+    goingOut: toDbAmount(money(goingOut)),
+    expected: toDbAmount(money(cash).plus(comingIn).minus(goingOut)),
+  };
 }
 
 export interface AccountBalance {

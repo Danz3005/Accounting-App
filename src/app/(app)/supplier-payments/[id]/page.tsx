@@ -7,7 +7,7 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatRate } from "@/lib/currency/convert";
 import { formatMoney, inCurrency, money, sum } from "@/lib/money";
-import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 import { VoidForm } from "@/components/void-form";
 
 export const metadata = { title: "Supplier payment" };
@@ -29,7 +29,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
         title={
           <span className="flex items-center gap-3">
             Supplier payment {p.label}
-            {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="green">Posted</Badge>}
+            {p.status === "void" ? <Badge>Void</Badge> : <Badge tone="ok">Posted</Badge>}
           </span>
         }
         subtitle={`${p.supplierName} · ${inCurrency(p.amount, p.currency)}`}
@@ -76,10 +76,11 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
         )}
       </div>
 
+      <BoxTitle>Details</BoxTitle>
       <Card className="mb-6">
         <dl className="grid grid-cols-1 gap-4 p-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Supplier</dt>
+            <dt className="text-[13px] text-slate-600">Supplier</dt>
             <dd className="mt-0.5">
               <Link href={`/suppliers/${p.supplierId}`} className="hover:underline">
                 {p.supplierName}
@@ -87,17 +88,17 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Date paid</dt>
+            <dt className="text-[13px] text-slate-600">Date paid</dt>
             <dd className="mt-0.5">{formatDate(p.paymentDate)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Paid from</dt>
+            <dt className="text-[13px] text-slate-600">Paid from</dt>
             <dd className="mt-0.5">
               {p.paidFromAccount.code} · {p.paidFromAccount.name}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Method / reference</dt>
+            <dt className="text-[13px] text-slate-600">Method / reference</dt>
             <dd className="mt-0.5">
               {PAYMENT_METHOD_LABELS[p.method]}
               {p.reference && ` · ${p.reference}`}
@@ -107,17 +108,17 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
         {p.currency && (
           <dl className="grid grid-cols-1 gap-4 border-t border-slate-200 p-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange rate</dt>
+              <dt className="text-[13px] text-slate-600">Exchange rate</dt>
               <dd className="mt-0.5 tabular-nums">
                 1 {p.currency} = {formatRate(p.exchangeRate)} {company.baseCurrency}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Paid in {company.baseCurrency}</dt>
+              <dt className="text-[13px] text-slate-600">Paid in {company.baseCurrency}</dt>
               <dd className="mt-0.5 tabular-nums">{formatMoney(p.baseAmount)}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Exchange gain / (loss)</dt>
+              <dt className="text-[13px] text-slate-600">Exchange gain / (loss)</dt>
               <dd className="mt-0.5">
                 <Amount value={exchangeGain.toFixed(4)} />{" "}
                 <span className="text-xs text-slate-500">
@@ -133,7 +134,7 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
       <Card className="overflow-x-auto">
         <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Applied to</h2>
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-slate-200">
             <tr>
               <th className={th}>Bill</th>
               <th className={th}>Applied on</th>
@@ -144,9 +145,9 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
           </thead>
           <tbody className="divide-y divide-slate-100">
             {p.allocations.map((a, i) => (
-              <tr key={i}>
+              <tr key={i} className={rowClickable}>
                 <td className={td}>
-                  <Link href={`/bills/${a.billId}`} className="font-medium hover:underline">
+                  <Link href={`/bills/${a.billId}`} className={`font-medium hover:underline ${rowLink}`}>
                     {a.label}
                   </Link>
                   {a.supplierReference && <div className="text-xs text-slate-500">{a.supplierReference}</div>}
@@ -166,10 +167,10 @@ export default async function SupplierPaymentPage({ params }: PageProps<"/suppli
               </tr>
             ))}
             {p.refunds.map((r) => (
-              <tr key={`r${r.id}`}>
+              <tr key={`r${r.id}`} className={rowClickable}>
                 <td className={td}>
                   Refunded as{" "}
-                  <Link href={`/supplier-refunds/${r.id}`} className="font-medium hover:underline">
+                  <Link href={`/supplier-refunds/${r.id}`} className={`font-medium hover:underline ${rowLink}`}>
                     {r.label}
                   </Link>
                   {r.status === "void" && (

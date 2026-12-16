@@ -24,6 +24,7 @@ import {
 } from "@/db/schema";
 import type Decimal from "decimal.js";
 import { isIsoDate } from "@/lib/dates";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { hasFeature } from "@/lib/features";
 import { costOut, docNumber } from "@/lib/inventory/costing";
 import { assertActiveLocation } from "@/lib/inventory/locations";
@@ -1024,12 +1025,14 @@ export type SupplierCreditDetail = Awaited<ReturnType<typeof getSupplierCredit>>
 
 export type SupplierCreditFilter = BillStatus | "unused" | "all";
 
-/** Supplier credit notes, newest first. Search matches the number, the supplier and the supplier's reference. */
-export async function listSupplierCredits(
-  db: Executor,
-  companyId: number,
-  opts: { filter?: SupplierCreditFilter; search?: string; supplierId?: number; billId?: number; limit?: number } = {},
-) {
+export interface SupplierCreditListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  filter?: SupplierCreditFilter;
+  search?: string;
+  supplierId?: number;
+  billId?: number;
+}
+
+function listSupplierCreditsConds(companyId: number, opts: SupplierCreditListOptions): SQL[] {
   const conds: SQL[] = [eq(supplierCredits.companyId, companyId)];
   const filter = opts.filter ?? "all";
   if (filter === "unused") conds.push(eq(supplierCredits.status, "posted"), sql`${supplierCreditUnusedSql} > 0`);
@@ -1048,6 +1051,27 @@ export async function listSupplierCredits(
       )!,
     );
   }
+  conds.push(...dateWithin(supplierCredits.creditDate, opts));
+  return conds;
+}
+
+/** How many rows listSupplierCredits would return with no limit. */
+export async function countSupplierCredits(db: Executor, companyId: number, opts: SupplierCreditListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(supplierCredits)
+    .innerJoin(suppliers, eq(suppliers.id, supplierCredits.supplierId))
+    .where(and(...listSupplierCreditsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+/** Supplier credit notes, newest first. Search matches the number, the supplier and the supplier's reference. */
+export async function listSupplierCredits(
+  db: Executor,
+  companyId: number,
+  opts: SupplierCreditListOptions & ListWindow = {},
+) {
+  const conds = listSupplierCreditsConds(companyId, opts);
   const rows = await db
     .select({
       id: supplierCredits.id,
@@ -1070,7 +1094,8 @@ export async function listSupplierCredits(
     .leftJoin(bills, eq(bills.id, supplierCredits.billId))
     .where(and(...conds))
     .orderBy(desc(supplierCredits.creditDate), desc(supplierCredits.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({
     ...r,
     label: formatSupplierCreditNumber(r.creditNumber),

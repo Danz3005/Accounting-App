@@ -8,7 +8,8 @@ import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { formatMoney, inCurrency, money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
 import { BankSideFields, bankSideOk, type FxData } from "@/components/rate-field";
-import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
+import { btn, input, label, td, tdRight, th, thRight, BoxTitle } from "@/components/ui";
+import { FormButtons, ModalCancel, ModalFromField } from "@/components/route-modal";
 
 export interface OpenInvoice {
   id: number;
@@ -123,109 +124,115 @@ export function PaymentForm({
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <ModalFromField />
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
-        <div className="sm:col-span-3">
-          <label className={label} htmlFor="pay-customer">Customer</label>
-          <select
-            id="pay-customer"
-            value={customerId ?? ""}
-            onChange={(e) => {
-              const query = new URLSearchParams({
-                ...(e.target.value ? { customer: e.target.value } : {}),
-              }).toString();
-              router.replace(`/payments/new${query ? `?${query}` : ""}`);
-            }}
-            className={input}
-          >
-            <option value="">Select customer…</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="sm:col-span-3">
-          <label className={label} htmlFor="pay-ref">Reference</label>
-          <input
-            id="pay-ref"
-            maxLength={100}
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            placeholder="Bank reference or cheque number (optional)"
-            className={input}
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor="pay-amount">Amount received{currency ? ` (${currency})` : ""}</label>
-          <input
-            id="pay-amount"
-            inputMode="decimal"
-            autoComplete="off"
-            value={received}
-            onChange={(e) => setReceived(e.target.value)}
-            placeholder={total.gt(0) ? `${total.toFixed(2)} (the total applied)` : "0.00"}
-            className={`${input} text-right tabular-nums ${receivedBad || overApplied ? "border-red-400" : ""}`}
-          />
-          {overApplied ? (
-            <p className="mt-1 text-xs text-red-700">You applied {cur(total)}, more than was received</p>
-          ) : (
-            leftOver.gt(0) && (
-              <p className="mt-1 text-xs text-slate-600">
-                {cur(leftOver)} is left as customer credit, to apply later or refund.
+      <section>
+        <BoxTitle>Payment details</BoxTitle>
+        <div className="grid grid-cols-1 gap-4 rounded-[10px] border border-slate-300 bg-white p-4 sm:grid-cols-6">
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor="pay-customer">Customer</label>
+            <select
+              id="pay-customer"
+              value={customerId ?? ""}
+              onChange={(e) => {
+                const query = new URLSearchParams({
+                  ...(e.target.value ? { customer: e.target.value } : {}),
+                }).toString();
+                router.replace(`/payments/new${query ? `?${query}` : ""}`);
+              }}
+              className={input}
+            >
+              <option value="">Select customer…</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor="pay-ref">Reference</label>
+            <input
+              id="pay-ref"
+              maxLength={100}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Bank reference or cheque number (optional)"
+              className={input}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="pay-amount">Amount received{currency ? ` (${currency})` : ""}</label>
+            <input
+              id="pay-amount"
+              inputMode="decimal"
+              autoComplete="off"
+              value={received}
+              onChange={(e) => setReceived(e.target.value)}
+              placeholder={total.gt(0) ? `${total.toFixed(2)} (the total applied)` : "0.00"}
+              aria-invalid={receivedBad || overApplied || undefined}
+              aria-describedby={overApplied || leftOver.gt(0) ? "pay-amount-hint" : undefined}
+              className={`${input} text-right tabular-nums`}
+            />
+            {overApplied ? (
+              <p id="pay-amount-hint" className="mt-1 text-xs text-red-700">You applied {cur(total)}, more than was received</p>
+            ) : (
+              leftOver.gt(0) && (
+                <p id="pay-amount-hint" className="mt-1 text-xs text-slate-600">
+                  {cur(leftOver)} is left as customer credit, to apply later or refund.
+                </p>
+              )
+            )}
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="pay-date">Date received</label>
+            <input id="pay-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="pay-deposit">Deposited to</label>
+            <select id="pay-deposit" required value={deposit} onChange={(e) => setDeposit(e.target.value)} className={input}>
+              <option value="">Select account…</option>
+              {allowedAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} · {a.name}
+                  {fx ? ` (${a.currency ?? fx.base})` : ""}
+                </option>
+              ))}
+            </select>
+            {currency && fx && (
+              <p className="mt-1 text-xs text-slate-500">
+                An account in {currency} or in {fx.base}.
               </p>
-            )
-          )}
+            )}
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor="pay-method">Method</label>
+            <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={input}>
+              {METHODS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+          <BankSideFields
+            id="pay-fx"
+            className="sm:col-span-2"
+            fx={fx}
+            currency={currency}
+            accountCurrency={accountCurrency}
+            date={date}
+            amount={amount}
+            rateText={rateText}
+            onRate={setRateText}
+            baseText={baseText}
+            onBase={setBaseText}
+            verb="arrived in"
+          />
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor="pay-date">Date received</label>
-          <input id="pay-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor="pay-deposit">Deposited to</label>
-          <select id="pay-deposit" required value={deposit} onChange={(e) => setDeposit(e.target.value)} className={input}>
-            <option value="">Select account…</option>
-            {allowedAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} · {a.name}
-                {fx ? ` (${a.currency ?? fx.base})` : ""}
-              </option>
-            ))}
-          </select>
-          {currency && fx && (
-            <p className="mt-1 text-xs text-slate-500">
-              An account in {currency} or in {fx.base}.
-            </p>
-          )}
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor="pay-method">Method</label>
-          <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={input}>
-            {METHODS.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </div>
-        <BankSideFields
-          id="pay-fx"
-          className="sm:col-span-2"
-          fx={fx}
-          currency={currency}
-          accountCurrency={accountCurrency}
-          date={date}
-          amount={amount}
-          rateText={rateText}
-          onRate={setRateText}
-          baseText={baseText}
-          onBase={setBaseText}
-          verb="arrived in"
-        />
-      </div>
+      </section>
 
       {customerId !== null && money(existingCredit).gt(0) && (
         <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
@@ -238,7 +245,7 @@ export function PaymentForm({
       )}
 
       {customerId !== null && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-[10px] border border-slate-300 bg-white">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-semibold">Open invoices</h2>
             {invoices.length > 0 && (
@@ -258,7 +265,7 @@ export function PaymentForm({
             </p>
           ) : (
             <table className="w-full min-w-[640px]">
-              <thead className="bg-slate-50">
+              <thead className="border-b border-slate-200">
                 <tr>
                   <th className={th}>Invoice</th>
                   <th className={th}>Due</th>
@@ -293,9 +300,11 @@ export function PaymentForm({
                           placeholder="0.00"
                           value={applied[inv.id] ?? ""}
                           onChange={(e) => setApplied((a) => ({ ...a, [inv.id]: e.target.value }))}
-                          className={`${input} text-right tabular-nums ${bad || err ? "border-red-400" : ""}`}
+                          aria-invalid={bad || !!err || undefined}
+                          aria-describedby={err ? `pay-err-${inv.id}` : undefined}
+                          className={`${input} text-right tabular-nums`}
                         />
-                        {err && <p className="mt-1 text-right text-xs text-red-700">{err}</p>}
+                        {err && <p id={`pay-err-${inv.id}`} className="mt-1 text-right text-xs text-red-700">{err}</p>}
                       </td>
                     </tr>
                   );
@@ -333,9 +342,12 @@ export function PaymentForm({
           customer credit. Payments cannot be edited; void one to correct it.
           {currency && " A difference between this payment's rate and the invoices' rates is posted as an exchange gain or loss."}
         </p>
-        <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Recording…" : `Record payment${amount.gt(0) ? ` of ${cur(amount)}` : ""}`}
-        </button>
+        <FormButtons>
+          <ModalCancel className={btn.secondary} />
+          <button type="submit" disabled={!canPost || pending} className={btn.primary}>
+            {pending ? "Recording…" : `Record payment${amount.gt(0) ? ` of ${cur(amount)}` : ""}`}
+          </button>
+        </FormButtons>
       </div>
     </form>
   );

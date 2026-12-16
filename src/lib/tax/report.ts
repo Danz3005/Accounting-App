@@ -15,7 +15,7 @@ import {
   taxTransactions,
   type TaxSide,
 } from "@/db/schema";
-import { isIsoDate } from "@/lib/dates";
+import { isIsoDate, lastDayOfMonth } from "@/lib/dates";
 import { formatCreditNoteNumber, formatInvoiceNumber } from "@/lib/invoicing/calc";
 import { LedgerError } from "@/lib/ledger/errors";
 import { money, toDbAmount } from "@/lib/money";
@@ -61,6 +61,24 @@ export interface TaxReport {
   /** closing - (opening + netTax + other). Zero when the report ties to the ledger. */
   difference: string;
   reconciles: boolean;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * The two-month period a date falls in (Jan–Feb, Mar–Apr, … Nov–Dec), for the
+ * dashboard's tax figure. Only a grouping of the tax report: it makes no claim
+ * about any tax office's periods.
+ */
+export function taxPeriodOf(date: string): { from: string; to: string; label: string } {
+  if (!isIsoDate(date)) throw new LedgerError("VALIDATION", "Enter a valid date.");
+  const year = Number(date.slice(0, 4));
+  const first = Number(date.slice(5, 7)) % 2 === 1 ? Number(date.slice(5, 7)) : Number(date.slice(5, 7)) - 1;
+  return {
+    from: `${year}-${String(first).padStart(2, "0")}-01`,
+    to: lastDayOfMonth(year, first + 1),
+    label: `${MONTHS[first - 1]}–${MONTHS[first]} ${year}`,
+  };
 }
 
 function assertRange(from: string, to: string) {

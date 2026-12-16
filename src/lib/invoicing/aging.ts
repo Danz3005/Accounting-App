@@ -231,6 +231,52 @@ export async function agedReceivables(
 }
 
 /**
+ * What was owed on invoices on the aging date, before unused credit (the invoice list's Outstanding and
+ * Overdue, as of that date): the stat cards compare today's figures with it.
+ */
+export function owedOnInvoices(ar: AgedReceivables) {
+  const open = ar.customers.flatMap((c) => c.invoices);
+  return {
+    outstanding: toDbAmount(sum(AGING_BUCKETS.map((b) => ar.totals[b]))),
+    outstandingCount: open.length,
+    overdue: toDbAmount(sum(AGING_BUCKETS.filter((b) => b !== "current").map((b) => ar.totals[b]))),
+    overdueCount: open.filter((i) => i.daysPastDue > 0).length,
+  };
+}
+
+/**
+ * Open documents (aged invoices or bills) due on or before a date, overdue
+ * ones included: how many, and what is still owed on them (base currency).
+ */
+export function dueBy(items: Array<{ dueDate: string; balance: string }>, until: string) {
+  const due = items.filter((i) => i.dueDate <= until);
+  return { count: due.length, total: toDbAmount(sum(due.map((i) => i.balance))) };
+}
+
+export interface TopDebtor {
+  customerId: number;
+  name: string;
+  /** What the customer owes on the aging date, net of their unused credit. */
+  owed: string;
+  /** Days past due of their oldest overdue invoice; 0 when nothing is overdue. */
+  daysLate: number;
+}
+
+/** The customers who owe the most on the aging date, largest first (then by name). */
+export function topDebtors(ar: AgedReceivables, limit = 5): TopDebtor[] {
+  return ar.customers
+    .filter((c) => money(c.total).gt(0))
+    .map((c) => ({
+      customerId: c.customerId,
+      name: c.name,
+      owed: c.total,
+      daysLate: Math.max(0, ...c.invoices.map((i) => i.daysPastDue)),
+    }))
+    .sort((a, b) => money(b.owed).comparedTo(a.owed) || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
+/**
  * Unused credit per customer on a date: payments and credit notes dated on
  * or before it and not voided by then, minus what had been applied and
  * refunded (by refunds not voided by then) on or before it.

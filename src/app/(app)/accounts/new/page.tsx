@@ -1,17 +1,20 @@
-import { writeContext } from "@/lib/context";
-import { listAccounts } from "@/lib/ledger";
-import { PageHeader } from "@/components/ui";
-import { NewAccountForm } from "./new-account-form";
+import { RouteModal } from "@/components/route-modal";
+import ListPage from "../page";
+import FormPage from "./form-page";
 
 export const metadata = { title: "New account" };
 
-export default async function NewAccountPage() {
-  const { db, companyId } = await writeContext();
-  const headers = (await listAccounts(db, companyId)).filter((a) => !a.isPostable && a.isActive);
+/**
+ * New account has no page of its own: its address (a link, the + New menu, a reload) shows the list with the
+ * form in a pop-up over it, the same pop-up the list opens (@modal). Closing it leaves the list.
+ */
+export default async function NewAccountRoute() {
   return (
     <>
-      <PageHeader back={{ href: "/accounts", label: "Chart of accounts" }} title="New account" />
-      <NewAccountForm headers={headers.map(({ id, code, name, type }) => ({ id, code, name, type }))} />
+      <ListPage params={Promise.resolve({})} searchParams={Promise.resolve({})} />
+      <RouteModal title="New account" closeTo="/accounts">
+        <FormPage />
+      </RouteModal>
     </>
   );
 }

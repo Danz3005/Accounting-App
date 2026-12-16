@@ -5,7 +5,7 @@ import { postStockCountAction } from "@/app/actions/inventory";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { money } from "@/lib/money";
 import { FormError, submitWithoutReset } from "@/components/action-form";
-import { btn, input, label, td, tdRight, th, thRight } from "@/components/ui";
+import { btn, input, label, td, tdRight, th, thRight, BoxTitle } from "@/components/ui";
 
 export interface CountRow {
   id: number;
@@ -56,57 +56,62 @@ export function CountForm({ locationId, rows, defaultDate }: { locationId: numbe
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[640px]">
-          <thead className="bg-slate-50">
-            <tr>
-              <th className={th}>Item</th>
-              <th className={thRight}>Expected</th>
-              <th className={`${thRight} w-40`}>Counted</th>
-              <th className={thRight}>Difference</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r, i) => {
-              const d = diffs[i];
-              return (
-                <tr key={r.id} className="align-top">
-                  <td className={td}>
-                    {r.name}
-                    {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}
-                    {serverErrors[r.id] && <p className="mt-1 text-xs text-red-700">{serverErrors[r.id]}</p>}
-                  </td>
-                  <td className={`${tdRight} tabular-nums text-slate-500`}>
-                    {fmt(r.expected)} <span className="text-xs">{r.unit}</span>
-                  </td>
-                  <td className="px-4 py-1.5">
-                    <input
-                      aria-label={`Counted ${r.name}`}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={counted[r.id] ?? ""}
-                      onChange={(e) => setCounted((c) => ({ ...c, [r.id]: e.target.value }))}
-                      placeholder="not counted"
-                      className={`${input} text-right tabular-nums ${d.state === "bad" ? "border-red-400" : ""}`}
-                    />
-                  </td>
-                  <td className={`${tdRight} tabular-nums`}>
-                    {d.state === "ok" &&
-                      (d.diff.isZero() ? (
-                        <span className="text-slate-400">matches</span>
-                      ) : (
-                        <span className={d.diff.lt(0) ? "text-red-700" : "text-emerald-700"}>
-                          {d.diff.gt(0) ? "+" : ""}
-                          {fmt(d.diff.toFixed())}
-                        </span>
-                      ))}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <section>
+        <BoxTitle>Items to count</BoxTitle>
+        <div className="overflow-x-auto rounded-[10px] border border-slate-300 bg-white">
+          <table className="w-full min-w-[640px]">
+            <thead className="border-b border-slate-200">
+              <tr>
+                <th className={th}>Item</th>
+                <th className={thRight}>Expected</th>
+                <th className={`${thRight} w-40`}>Counted</th>
+                <th className={thRight}>Difference</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r, i) => {
+                const d = diffs[i];
+                return (
+                  <tr key={r.id} className="align-top">
+                    <td className={td}>
+                      {r.name}
+                      {r.sku && <span className="ml-2 text-xs text-slate-500">{r.sku}</span>}
+                      {serverErrors[r.id] && <p id={`count-err-${r.id}`} className="mt-1 text-xs text-red-700">{serverErrors[r.id]}</p>}
+                    </td>
+                    <td className={`${tdRight} tabular-nums text-slate-500`}>
+                      {fmt(r.expected)} <span className="text-xs">{r.unit}</span>
+                    </td>
+                    <td className="px-4 py-1.5">
+                      <input
+                        aria-label={`Counted ${r.name}`}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={counted[r.id] ?? ""}
+                        onChange={(e) => setCounted((c) => ({ ...c, [r.id]: e.target.value }))}
+                        placeholder="not counted"
+                        aria-invalid={d.state === "bad" || !!serverErrors[r.id] || undefined}
+                        aria-describedby={serverErrors[r.id] ? `count-err-${r.id}` : undefined}
+                        className={`${input} text-right tabular-nums`}
+                      />
+                    </td>
+                    <td className={`${tdRight} tabular-nums`}>
+                      {d.state === "ok" &&
+                        (d.diff.isZero() ? (
+                          <span className="text-slate-400">matches</span>
+                        ) : (
+                          <span className={d.diff.lt(0) ? "text-red-700" : "text-emerald-700"}>
+                            {d.diff.gt(0) ? "+" : ""}
+                            {fmt(d.diff.toFixed())}
+                          </span>
+                        ))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
         <div>

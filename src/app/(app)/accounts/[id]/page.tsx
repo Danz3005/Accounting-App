@@ -12,7 +12,8 @@ import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, isIsoDate } from "@/lib/dates";
 import { setAccountActiveAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight, ViewOnly } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink, BoxTitle, ViewOnly } from "@/components/ui";
 import { EditAccountForm } from "./edit-account-form";
 
 export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
@@ -42,7 +43,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
           <span className="flex items-center gap-3">
             <span className="tabular-nums text-slate-400">{account.code}</span> {account.name}
             {!account.isPostable && <Badge>Header</Badge>}
-            {!account.isActive && <Badge tone="red">Inactive</Badge>}
+            {!account.isActive && <Badge tone="neutral">Inactive</Badge>}
           </span>
         }
         subtitle={`${ACCOUNT_TYPE_LABELS[account.type]} account${cashFlowNote ? ` · ${cashFlowNote}` : ""}${
@@ -75,7 +76,17 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
 
       {gl ? (
         <>
-          <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+          <FilterForm
+            action={`/accounts/${id}`}
+            submitLabel="Filter"
+            after={
+              (from || to) && (
+                <Link href={`/accounts/${id}`} className={btn.ghost}>
+                  Clear
+                </Link>
+              )
+            }
+          >
             <div>
               <label className={label} htmlFor="from">From</label>
               <input id="from" name="from" type="date" defaultValue={from} className={input} />
@@ -84,15 +95,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
               <label className={label} htmlFor="to">To</label>
               <input id="to" name="to" type="date" defaultValue={to} className={input} />
             </div>
-            <button type="submit" className={btn.secondary}>
-              Filter
-            </button>
-            {(from || to) && (
-              <Link href={`/accounts/${id}`} className={btn.ghost}>
-                Clear
-              </Link>
-            )}
-          </form>
+          </FilterForm>
 
           <Card>
             <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
@@ -102,99 +105,104 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
                 {account.currency && `; kept in ${account.currency}, shown here at its value in the base currency`}
               </span>
             </div>
-            <table className="w-full">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className={th}>Date</th>
-                  <th className={th}>#</th>
-                  <th className={th}>Description</th>
-                  <th className={thRight}>Debit</th>
-                  <th className={thRight}>Credit</th>
-                  <th className={thRight}>Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {from && (
-                  <tr className="bg-slate-50/50">
-                    <td className={`${td} text-slate-500`} colSpan={5}>
-                      Opening balance at {formatDate(from)}
-                    </td>
-                    <td className={`${tdRight} font-medium`}>
-                      <Amount value={gl.openingBalance} />
-                    </td>
-                  </tr>
-                )}
-                {gl.lines.length === 0 ? (
+            <TableScroll>
+              <table className="w-full">
+                <thead className="border-b border-slate-200">
                   <tr>
-                    <td colSpan={6}>
-                      <EmptyState title="No posted activity in this range" />
-                    </td>
+                    <th className={th}>Date</th>
+                    <th className={th}>#</th>
+                    <th className={th}>Description</th>
+                    <th className={thRight}>Debit</th>
+                    <th className={thRight}>Credit</th>
+                    <th className={thRight}>Balance</th>
                   </tr>
-                ) : (
-                  gl.lines.map((l) => (
-                    <tr key={l.lineId} className="hover:bg-slate-50">
-                      <td className={`${td} whitespace-nowrap`}>{formatDate(l.entryDate)}</td>
-                      <td className={`${td} tabular-nums`}>
-                        <Link href={`/journal/${l.entryId}`} className="text-slate-500 hover:underline">
-                          {l.entryNumber}
-                        </Link>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {from && (
+                    <tr className="bg-slate-50/50">
+                      <td className={`${td} text-slate-500`} colSpan={5}>
+                        Opening balance at {formatDate(from)}
                       </td>
-                      <td className={td}>
-                        {l.description}
-                        {l.memo && <span className="block text-xs text-slate-500">{l.memo}</span>}
-                      </td>
-                      {(["debit", "credit"] as const).map((side) => (
-                        <td key={side} className={tdRight}>
-                          <Amount value={l[side]} blankZero />
-                          {/* A foreign line also shows the amount in its own currency. */}
-                          {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
-                            <div className="text-xs text-slate-500">
-                              <Amount value={l.foreignAmount} currency={l.currency} />
-                            </div>
-                          )}
-                        </td>
-                      ))}
-                      <td className={tdRight}>
-                        <Amount value={l.balance} />
+                      <td className={`${tdRight} font-medium`}>
+                        <Amount value={gl.openingBalance} />
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
-                <tr>
-                  <td className={td} colSpan={3}>
-                    {to ? `Closing balance at ${formatDate(to)}` : "Closing balance"}
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={gl.totalDebit} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={gl.totalCredit} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={gl.closingBalance} />
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  )}
+                  {gl.lines.length === 0 ? (
+                    <tr>
+                      <td colSpan={6}>
+                        <EmptyState title="No posted activity in this range" />
+                      </td>
+                    </tr>
+                  ) : (
+                    gl.lines.map((l) => (
+                      <tr key={l.lineId} className={rowClickable}>
+                        <td className={`${td} whitespace-nowrap`}>{formatDate(l.entryDate)}</td>
+                        <td className={`${td} tabular-nums`}>
+                          <Link href={`/journal/${l.entryId}`} className={`text-slate-500 hover:underline ${rowLink}`}>
+                            {l.entryNumber}
+                          </Link>
+                        </td>
+                        <td className={td}>
+                          {l.description}
+                          {l.memo && <span className="block text-xs text-slate-500">{l.memo}</span>}
+                        </td>
+                        {(["debit", "credit"] as const).map((side) => (
+                          <td key={side} className={tdRight}>
+                            <Amount value={l[side]} blankZero />
+                            {/* A foreign line also shows the amount in its own currency. */}
+                            {l.currency && l.foreignAmount && Number(l.foreignAmount) > 0 && Number(l[side]) > 0 && (
+                              <div className="text-xs text-slate-500">
+                                <Amount value={l.foreignAmount} currency={l.currency} />
+                              </div>
+                            )}
+                          </td>
+                        ))}
+                        <td className={tdRight}>
+                          <Amount value={l.balance} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+                  <tr>
+                    <td className={td} colSpan={3}>
+                      {to ? `Closing balance at ${formatDate(to)}` : "Closing balance"}
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={gl.totalDebit} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={gl.totalCredit} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={gl.closingBalance} />
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </TableScroll>
           </Card>
         </>
       ) : (
-        <Card className="p-4 text-sm text-slate-600">
-          <p>This is a header account. It groups other accounts and cannot be posted to.</p>
-          {childAccounts.length > 0 && (
-            <ul className="mt-3 space-y-1">
-              {childAccounts.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/accounts/${c.id}`} className="hover:underline">
-                    <span className="tabular-nums text-slate-400">{c.code}</span> {c.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        <>
+          <BoxTitle>Header account</BoxTitle>
+          <Card className="p-4 text-sm text-slate-600">
+            <p>This is a header account. It groups other accounts and cannot be posted to.</p>
+            {childAccounts.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {childAccounts.map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/accounts/${c.id}`} className="hover:underline">
+                      <span className="tabular-nums text-slate-400">{c.code}</span> {c.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </>
       )}
 
       <Card className="mt-6 p-4">

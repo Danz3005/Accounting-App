@@ -1,9 +1,26 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { formatDate, todayIso } from "@/lib/dates";
 import { importedMessage } from "@/lib/imports/fields";
-import { billStats, listBills, type BillFilter } from "@/lib/purchasing";
-import { Amount, BillStatusBadge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { formatDate, todayIso } from "@/lib/dates";
+import { agedPayables, billStats, countBills, listBills, owedOnBills, parseDueWindow, type BillFilter } from "@/lib/purchasing";
+import { trend, trendDate } from "@/lib/trend";
+import { Stat, StatStrip, TrendNote, TrendPill } from "@/components/stats";
+import { RowMenu } from "@/components/list-controls";
+import {
+  ContactCell,
+  ListCard,
+  listCurrency,
+  ListFooter,
+  listHead,
+  ListTable,
+  ListToolbar,
+  listUrl,
+  menuCell,
+  menuHead,
+  pageOf,
+  readListParams,
+} from "@/components/list-page";
+import { Amount, BillStatusBadge, btn, EmptyState, ExportLink, Notice, PageHeader, SettingsGear, td, tdRight, th, thRight, rowClickable, rowLink } from "@/components/ui";
 
 export const metadata = { title: "Bills" };
 
@@ -16,37 +33,39 @@ const FILTERS: Array<{ key: BillFilter; label: string }> = [
   { key: "void", label: "Void" },
 ];
 
-function href(filter: BillFilter, q: string) {
-  const params = new URLSearchParams();
-  if (filter !== "all") params.set("status", filter);
-  if (q) params.set("q", q);
-  const s = params.toString();
-  return s ? `/bills?${s}` : "/bills";
-}
-
 export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
   const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
   const sp = await searchParams;
-  const filter = FILTERS.find((f) => f.key === sp.status)?.key ?? "all";
-  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const imported = importedMessage("bills", sp);
   const today = todayIso();
-  const [rows, stats] = await Promise.all([
-    listBills(db, companyId, { filter, search: q, today }),
+  const { q, range, requested, from, to } = readListParams(sp, today);
+  // `due` (from the dashboard's "Bills due soon") narrows unpaid bills to a due-date window.
+  const due = parseDueWindow(sp.due, today);
+  const filter = due ? "unpaid" : (FILTERS.find((f) => f.key === sp.status)?.key ?? "all");
+  const opts = { filter, search: q, today, from, to, dueFrom: due?.from, dueTo: due?.to };
+  const [total, stats, earlier] = await Promise.all([
+    countBills(db, companyId, opts),
     billStats(db, companyId, today),
+    agedPayables(db, companyId, { asOf: trendDate(today) }).then(owedOnBills),
   ]);
+  const { page, pages, offset, limit } = pageOf(total, requested);
+  const rows = total === 0 ? [] : await listBills(db, companyId, { ...opts, limit, offset });
+  const outstandingTrend = trend(stats.outstanding, earlier.outstanding);
+  const overdueTrend = trend(stats.overdue, earlier.overdue);
+  const filtered = Boolean(q) || filter !== "all" || range !== "all";
+  // Picking a status chip leaves the due window; paging and exporting keep it.
+  const url = (o: { status?: string; page?: number }) =>
+    listUrl("/bills", { status: o.status ?? filter, due: o.status ? undefined : due?.key, range, q, page: o.page });
 
   return (
     <>
       <PageHeader
         title="Bills"
+        titleAside={<SettingsGear href="/bills/settings" label="Bill settings" />}
         subtitle="What you owe suppliers: their invoices, and stock received on account."
         actions={
           <>
-            <ExportLink href={`/export/bills${href(filter, q).replace(/^\/bills/, "")}`} />
-            <Link href="/bills/settings" className={btn.secondary}>
-              Settings
-            </Link>
+            <ExportLink href={url({}).replace("/bills", "/export/bills")} />
             {canWrite && (
               <>
                 <Link href="/bills/import" className={btn.secondary}>
@@ -60,124 +79,121 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
           </>
         }
       />
-      {imported && (
-        <p role="status" className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          {imported}
-        </p>
-      )}
+      {imported && <Notice className="mb-5">{imported}</Notice>}
 
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            You owe{multiCurrency ? ` (${company.baseCurrency})` : ""}
-          </div>
-          <div className="mt-1 text-lg font-semibold">
-            <Amount value={stats.outstanding} />
-          </div>
-          <div className="text-xs text-slate-500">
-            {stats.outstandingCount} unpaid bill{stats.outstandingCount === 1 ? "" : "s"}
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Overdue{multiCurrency ? ` (${company.baseCurrency})` : ""}
-          </div>
-          <div className={`mt-1 text-lg font-semibold ${stats.overdueCount ? "text-red-700" : ""}`}>
-            <Amount value={stats.overdue} />
-          </div>
-          <div className="text-xs text-slate-500">{stats.overdueCount} past due date</div>
-        </Card>
-        <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Drafts</div>
-          <div className="mt-1 text-lg font-semibold">{stats.drafts}</div>
-          <div className="text-xs text-slate-500">not yet posted</div>
-        </Card>
-      </div>
+      <StatStrip className="mb-5">
+        <Stat
+          title={`You owe${multiCurrency ? ` (${company.baseCurrency})` : ""}`}
+          subtitle={`${stats.outstandingCount} unpaid bill${stats.outstandingCount === 1 ? "" : "s"}`}
+          value={<Amount value={stats.outstanding} />}
+          pill={<TrendPill trend={outstandingTrend} />}
+          note={<TrendNote trend={outstandingTrend} />}
+        />
+        <Stat
+          title={`Overdue${multiCurrency ? ` (${company.baseCurrency})` : ""}`}
+          subtitle={`${stats.overdueCount} past due date`}
+          value={<Amount value={stats.overdue} />}
+          pill={<TrendPill trend={overdueTrend} />}
+          note={<TrendNote trend={overdueTrend} />}
+        />
+        <Stat
+          title="Drafts"
+          subtitle="Not yet posted"
+          value={stats.drafts}
+          note={stats.drafts > 0 ? "Posting them records them in the ledger" : "Nothing waiting"}
+        />
+      </StatStrip>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1">
-          {FILTERS.map((f) => (
-            <Link
-              key={f.key}
-              href={href(f.key, q)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                filter === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {f.label}
-            </Link>
-          ))}
-        </div>
-        <form action="/bills" className="flex gap-2">
-          {filter !== "all" && <input type="hidden" name="status" value={filter} />}
-          <input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search number, supplier, their invoice no."
-            aria-label="Search bills"
-            className={`${input} w-72`}
+      <ListCard
+        toolbar={
+          <ListToolbar
+            action="/bills"
+            chips={FILTERS.map((f) => ({ label: f.label, href: url({ status: f.key }), active: filter === f.key }))}
+            chipsLabel="Bill status"
+            keep={{ status: filter, due: due?.key }}
+            range={range}
+            search={{ placeholder: "Search number, supplier, their invoice no.", label: "Search bills", value: q }}
           />
-          <button type="submit" className={btn.secondary}>
-            Search
-          </button>
-        </form>
-      </div>
-
-      <Card className="overflow-x-auto">
+        }
+      >
+        {due && (
+          <Notice tone="info" className="mb-3">
+            Showing unpaid bills due from {formatDate(due.from)} to {formatDate(due.to)}.{" "}
+            <Link href={url({ status: "unpaid" })} className="font-medium underline">
+              Show all unpaid bills
+            </Link>
+          </Notice>
+        )}
         {rows.length === 0 ? (
-          <EmptyState title={q || filter !== "all" ? "No bills match" : "No bills yet"}>
-            {!q && filter === "all" && canWrite && (
+          <EmptyState title={filtered ? "No bills match" : "No bills yet"}>
+            {!filtered && canWrite && (
               <Link href="/bills/new" className="font-medium text-slate-900 underline">
                 Enter your first bill
               </Link>
             )}
           </EmptyState>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className={th}>Bill</th>
-                <th className={th}>Supplier</th>
-                <th className={th}>Date</th>
-                <th className={th}>Due</th>
-                <th className={th}>Status</th>
-                <th className={thRight}>Total</th>
-                <th className={thRight}>Balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((b) => (
-                <tr key={b.id} className="hover:bg-slate-50">
-                  <td className={td}>
-                    <Link href={`/bills/${b.id}`} className="font-medium text-slate-900 hover:underline">
-                      {b.label}
-                    </Link>
-                    {(b.supplierReference || b.receiptId) && (
-                      <div className="text-xs text-slate-500">
-                        {b.supplierReference}
-                        {b.receiptId && <>{b.supplierReference ? " · " : ""}stock receipt</>}
-                      </div>
-                    )}
-                  </td>
-                  <td className={td}>{b.supplierName}</td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(b.billDate)}</td>
-                  <td className={`${td} whitespace-nowrap ${b.overdue ? "font-medium text-red-700" : ""}`}>{formatDate(b.dueDate)}</td>
-                  <td className={td}>
-                    <BillStatusBadge status={b.status} overdue={b.overdue} total={b.total} balance={b.balance} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount currency={b.currency} value={b.total} className={b.status === "void" ? "text-slate-400 line-through" : ""} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount currency={b.currency} value={b.balance} blankZero />
-                  </td>
+          <>
+            <ListTable>
+              <thead className={listHead}>
+                <tr>
+                  <th className={th}>Date</th>
+                  <th className={th}>Reference</th>
+                  <th className={`${th} w-full`}>Contact</th>
+                  <th className={th}>Due</th>
+                  <th className={th}>Status</th>
+                  <th className={thRight}>Total</th>
+                  <th className={thRight}>Balance</th>
+                  <th className={menuHead}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((b) => (
+                  <tr key={b.id} className={rowClickable}>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(b.billDate)}</td>
+                    <td className={td}>
+                      <Link href={`/bills/${b.id}`} className={`whitespace-nowrap font-medium text-slate-900 hover:underline ${rowLink}`}>
+                        {b.label}
+                      </Link>
+                      {(b.supplierReference || b.receiptId) && (
+                        <div className="text-xs text-slate-500">
+                          {b.supplierReference}
+                          {b.receiptId && <>{b.supplierReference ? " · " : ""}stock receipt</>}
+                        </div>
+                      )}
+                    </td>
+                    <td className={td}>
+                      <ContactCell name={b.supplierName} />
+                    </td>
+                    <td className={`${td} whitespace-nowrap ${b.overdue ? "font-medium text-red-700" : ""}`}>{formatDate(b.dueDate)}</td>
+                    <td className={td}>
+                      <BillStatusBadge status={b.status} overdue={b.overdue} total={b.total} balance={b.balance} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount currency={listCurrency(b.currency, company.baseCurrency)} value={b.total} className={b.status === "void" ? "text-slate-400 line-through" : ""} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount currency={listCurrency(b.currency, company.baseCurrency)} value={b.balance} blankZero />
+                    </td>
+                    <td className={menuCell}>
+                      <RowMenu
+                        label={b.status === "draft" ? "draft bill" : b.label}
+                        items={[
+                          { href: `/bills/${b.id}`, label: "View" },
+                          ...(b.status === "draft" && canWrite ? [{ href: `/bills/${b.id}/edit`, label: "Edit draft" }] : []),
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ListTable>
+            <ListFooter total={total} page={page} pages={pages} shown={rows.length} href={(p) => url({ page: p })} />
+          </>
         )}
-      </Card>
+      </ListCard>
     </>
   );
 }

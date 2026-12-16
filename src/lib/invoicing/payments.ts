@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -442,13 +443,16 @@ export async function getPayment(db: Executor, companyId: number, paymentId: num
 }
 export type PaymentDetail = Awaited<ReturnType<typeof getPayment>>;
 
-export async function listPayments(
-  db: Executor,
-  companyId: number,
-  opts: { customerId?: number; search?: string; limit?: number } = {},
-) {
+export interface PaymentListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  customerId?: number;
+  search?: string;
+  method?: PaymentMethod;
+}
+
+function listPaymentsConds(companyId: number, opts: PaymentListOptions): SQL[] {
   const conds: SQL[] = [eq(customerPayments.companyId, companyId)];
   if (opts.customerId) conds.push(eq(customerPayments.customerId, opts.customerId));
+  if (opts.method) conds.push(eq(customerPayments.method, opts.method));
   const search = opts.search?.trim();
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -456,6 +460,26 @@ export async function listPayments(
     const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(customerPayments.paymentNumber, n)] : [];
     conds.push(or(like(customers.name, pattern), like(customerPayments.reference, pattern), ...byNumber)!);
   }
+  conds.push(...dateWithin(customerPayments.paymentDate, opts));
+  return conds;
+}
+
+/** How many rows listPayments would return with no limit. */
+export async function countPayments(db: Executor, companyId: number, opts: PaymentListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(customerPayments)
+    .innerJoin(customers, eq(customers.id, customerPayments.customerId))
+    .where(and(...listPaymentsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listPayments(
+  db: Executor,
+  companyId: number,
+  opts: PaymentListOptions & ListWindow = {},
+) {
+  const conds = listPaymentsConds(companyId, opts);
   const rows = await db
     .select({
       id: customerPayments.id,
@@ -471,15 +495,39 @@ export async function listPayments(
       unused: paymentUnusedSql,
       customerId: customerPayments.customerId,
       customerName: customers.name,
+      depositAccountName: accounts.name,
     })
     .from(customerPayments)
     .innerJoin(customers, eq(customers.id, customerPayments.customerId))
+    .innerJoin(accounts, eq(accounts.id, customerPayments.depositAccountId))
     .where(and(...conds))
     .orderBy(desc(customerPayments.paymentDate), desc(customerPayments.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
+  // The invoices each payment was applied to (a payment's allocations never change).
+  const applied =
+    rows.length === 0
+      ? []
+      : await db
+          .selectDistinct({ paymentId: paymentAllocations.paymentId, invoiceId: invoices.id, invoiceNumber: invoices.invoiceNumber })
+          .from(paymentAllocations)
+          .innerJoin(invoices, eq(invoices.id, paymentAllocations.invoiceId))
+          .where(
+            and(
+              eq(invoices.companyId, companyId),
+              inArray(
+                paymentAllocations.paymentId,
+                rows.map((r) => r.id),
+              ),
+            ),
+          )
+          .orderBy(asc(invoices.invoiceNumber));
   return rows.map((r) => ({
     ...r,
     label: formatPaymentNumber(r.paymentNumber),
+    appliedTo: applied
+      .filter((a) => a.paymentId === r.id)
+      .map((a) => ({ id: a.invoiceId, label: formatInvoiceNumber(a.invoiceNumber) })),
     unused: r.status === "posted" ? toDbAmount(money(r.unused)) : "0.0000",
   }));
 }

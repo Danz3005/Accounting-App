@@ -20,7 +20,7 @@ export function EmailHistory({ emails }: { emails: EmailLogRow[] }) {
         {emails.map((e) => (
           <li key={e.id} className="px-4 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              {e.status === "sent" ? <Badge tone="green">Sent</Badge> : <Badge tone="red">Failed</Badge>}
+              {e.status === "sent" ? <Badge tone="ok">Sent</Badge> : <Badge tone="warning">Failed</Badge>}
               <span className="text-slate-900">{e.toAddresses}</span>
               <span className="text-slate-500">
                 · {e.createdAt.toLocaleString("en-US")}

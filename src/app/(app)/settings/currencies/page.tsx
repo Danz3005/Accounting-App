@@ -53,7 +53,7 @@ export default async function CurrenciesPage() {
         <Card>
           <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Currencies</div>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Currency</th>
                 <th className={thRight}>Rate today</th>
@@ -64,7 +64,7 @@ export default async function CurrenciesPage() {
             <tbody className="divide-y divide-slate-100">
               <tr>
                 <td className={`${td} font-medium text-slate-900`}>
-                  {currencyLabel(ctx.base)} <Badge tone="blue">Base</Badge>
+                  {currencyLabel(ctx.base)} <Badge tone="info">Base</Badge>
                 </td>
                 <td className={`${tdRight} tabular-nums text-slate-400`}>1.0000</td>
                 <td className={td}>The ledger and every report</td>
@@ -115,7 +115,7 @@ export default async function CurrenciesPage() {
                 <EmptyState title="No rates yet">{canWrite && "Add a rate for each currency before posting documents in it."}</EmptyState>
               ) : (
                 <table className="w-full">
-                  <thead className="bg-slate-50">
+                  <thead className="border-b border-slate-200">
                     <tr>
                       <th className={th}>From date</th>
                       <th className={th}>Currency</th>
@@ -128,7 +128,7 @@ export default async function CurrenciesPage() {
                       <tr key={r.id}>
                         <td className={td}>{formatDate(r.date)}</td>
                         <td className={`${td} font-medium text-slate-900`}>
-                          {r.currency} {current.get(r.currency)?.id === r.id && <Badge tone="green">In force</Badge>}
+                          {r.currency} {current.get(r.currency)?.id === r.id && <Badge tone="ok">In force</Badge>}
                         </td>
                         <td className={`${tdRight} tabular-nums`}>{formatRate(r.rate)}</td>
                         <td className={`${td} text-right`}>

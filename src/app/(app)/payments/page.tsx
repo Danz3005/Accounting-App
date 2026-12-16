@@ -1,16 +1,50 @@
 import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
-import { listPayments, PAYMENT_METHOD_LABELS } from "@/lib/invoicing";
-import { formatDate } from "@/lib/dates";
-import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { countPayments, invoiceStats, listPayments, PAYMENT_METHOD_LABELS, paymentStats } from "@/lib/invoicing";
+import { counted, FlowStat, Stat, StatStrip } from "@/components/stats";
+import { formatDate, todayIso } from "@/lib/dates";
+import { money } from "@/lib/money";
+import { RowMenu } from "@/components/list-controls";
+import {
+  ContactCell,
+  DocLinks,
+  ListCard,
+  ListFooter,
+  listCurrency,
+  listHead,
+  ListTable,
+  ListTabs,
+  ListToolbar,
+  listUrl,
+  menuCell,
+  menuHead,
+  methodChips,
+  pageOf,
+  readListParams,
+} from "@/components/list-page";
+import { paymentTabs, readMethod } from "@/components/paired-tabs";
+import { Amount, Badge, btn, EmptyState, ExportLink, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink } from "@/components/ui";
 
 export const metadata = { title: "Payments" };
 
+/** Payments received from customers: the "Received" tab of Payments (supplier payments are "Made"). */
 export default async function PaymentsPage({ searchParams }: PageProps<"/payments">) {
-  const { db, companyId, canWrite } = await ledgerContext();
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
-  const payments = await listPayments(db, companyId, { search: q });
+  const { db, companyId, company, multiCurrency, canWrite } = await ledgerContext();
+  const today = todayIso();
+  const { q, range, requested, from, to } = readListParams(sp, today);
+  const method = readMethod(sp.method);
+  const opts = { search: q, from, to, method: method === "all" ? undefined : method };
+  const [total, stats, invoices] = await Promise.all([
+    countPayments(db, companyId, opts),
+    paymentStats(db, companyId, today),
+    invoiceStats(db, companyId, today),
+  ]);
+  const base = multiCurrency ? ` (${company.baseCurrency})` : "";
+  const { page, pages, offset, limit } = pageOf(total, requested);
+  const payments = total === 0 ? [] : await listPayments(db, companyId, { ...opts, limit, offset });
+  const filtered = Boolean(q) || range !== "all" || method !== "all";
+  const url = (p?: number, m: string = method) => listUrl("/payments", { method: m, range, q, page: p });
 
   return (
     <>
@@ -19,7 +53,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         subtitle="Money received from customers, applied to their invoices or held as credit."
         actions={
           <>
-            <ExportLink href={`/export/payments${q ? `?q=${encodeURIComponent(q)}` : ""}`} />
+            <ExportLink href={listUrl("/export/payments", { range, q })} />
             {canWrite && (
               <Link href="/payments/new" className={btn.primary}>
                 Record payment
@@ -28,68 +62,117 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           </>
         }
       />
-      <form action="/payments" className="mb-4 flex gap-2">
-        <input
-          type="search"
-          name="q"
-          defaultValue={q}
-          placeholder="Search number, customer, reference"
-          aria-label="Search payments"
-          className={`${input} w-72`}
+      <StatStrip className="mb-5">
+        <FlowStat title={`Received${base}`} flow={stats.received} noun="payment" />
+        <Stat
+          title={`Unapplied${base}`}
+          subtitle={`${counted(stats.unappliedCount, "payment")} with money left`}
+          value={<Amount value={stats.unapplied} />}
+          note={stats.unappliedCount > 0 ? "Apply it to invoices or refund it" : "Every payment is applied"}
         />
-        <button type="submit" className={btn.secondary}>
-          Search
-        </button>
-      </form>
-      <Card className="overflow-x-auto">
+        <Stat
+          title={`Still to collect${base}`}
+          subtitle={counted(invoices.outstandingCount, "unpaid invoice")}
+          value={<Amount value={invoices.outstanding} />}
+          note={invoices.overdueCount > 0 ? <><Amount value={invoices.overdue} /> overdue</> : "Nothing overdue"}
+          href="/invoices?status=unpaid"
+        />
+      </StatStrip>
+      <ListCard
+        toolbar={
+          <>
+            <ListTabs label="Payments" tabs={paymentTabs("/payments")} />
+            <ListToolbar
+              action="/payments"
+              chips={methodChips(PAYMENT_METHOD_LABELS, method, (m) => url(undefined, m))}
+              chipsLabel="Method"
+              keep={{ method }}
+              range={range}
+              search={{ placeholder: "Search reference or contact", label: "Search payments", value: q }}
+            />
+          </>
+        }
+      >
         {payments.length === 0 ? (
-          <EmptyState title={q ? "No payments match" : "No payments yet"}>
-            {!q && canWrite && (
+          <EmptyState title={filtered ? "No payments match" : "No payments yet"}>
+            {!filtered && canWrite && (
               <Link href="/payments/new" className="font-medium text-slate-900 underline">
                 Record your first payment
               </Link>
             )}
           </EmptyState>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className={th}>Payment</th>
-                <th className={th}>Date</th>
-                <th className={th}>Customer</th>
-                <th className={th}>Method</th>
-                <th className={th}>Reference</th>
-                <th className={thRight}>Amount</th>
-                <th className={thRight}>Unused credit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {payments.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
-                  <td className={td}>
-                    <Link href={`/payments/${p.id}`} className="font-medium text-slate-900 hover:underline">
-                      {p.label}
-                    </Link>
-                    {p.status === "void" && (
-                      <span className="ml-2">
-                        <Badge>Void</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
-                  <td className={td}>{p.customerName}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
-                  <td className={`${td} text-slate-500`}>{p.reference}</td>
-                  <td className={tdRight}>
-                    <Amount currency={p.currency} value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
-                  </td>
-                  <td className={tdRight}>{p.status === "posted" && <Amount currency={p.currency} value={p.unused} blankZero />}</td>
+          <>
+            <ListTable>
+              <thead className={listHead}>
+                <tr>
+                  <th className={th}>Date</th>
+                  <th className={th}>Reference</th>
+                  <th className={`${th} w-full`}>Contact</th>
+                  <th className={th}>Method</th>
+                  <th className={th}>Applied to</th>
+                  <th className={th}>Deposited to</th>
+                  <th className={thRight}>Amount</th>
+                  <th className={menuHead}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <tr key={p.id} className={rowClickable}>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      <Link href={`/payments/${p.id}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                        {p.label}
+                      </Link>
+                      {p.status === "void" && (
+                        <span className="ml-2">
+                          <Badge>Void</Badge>
+                        </span>
+                      )}
+                      {p.reference && <span className="block text-xs text-slate-500">{p.reference}</span>}
+                    </td>
+                    <td className={td}>
+                      <ContactCell name={p.customerName} />
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                    <td className={td}>
+                      <DocLinks
+                        docs={p.appliedTo.map((i) => ({ href: `/invoices/${i.id}`, label: i.label }))}
+                        empty={p.status === "void" ? "—" : "Unapplied"}
+                      />
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{p.depositAccountName}</td>
+                    <td className={tdRight}>
+                      <Amount
+                        currency={listCurrency(p.currency, company.baseCurrency)}
+                        value={p.amount}
+                        className={p.status === "void" ? "text-slate-400 line-through" : ""}
+                      />
+                      {p.status === "posted" && p.appliedTo.length > 0 && !money(p.unused).isZero() && (
+                        <span className="block text-xs text-slate-500">
+                          <Amount value={p.unused} /> credit
+                        </span>
+                      )}
+                    </td>
+                    <td className={menuCell}>
+                      <RowMenu
+                        label={p.label}
+                        items={[
+                          { href: `/payments/${p.id}`, label: "View" },
+                          { href: `/customers/${p.customerId}`, label: "Open customer" },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ListTable>
+            <ListFooter total={total} page={page} pages={pages} shown={payments.length} href={(p) => url(p)} />
+          </>
         )}
-      </Card>
+      </ListCard>
     </>
   );
 }

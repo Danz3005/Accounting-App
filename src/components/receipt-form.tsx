@@ -11,7 +11,8 @@ import { effectiveRate, RateField, type FxData } from "./rate-field";
 import type { AccountOption } from "./account-select";
 import { FormError, submitWithoutReset } from "./action-form";
 import { blankStockLine, isBlankStockLine, rowErrors, StockLinesTable, type StockItemOption, type StockLine } from "./stock-lines";
-import { btn, input, label } from "./ui";
+import { btn, input, label, BoxTitle } from "./ui";
+import { ModalCancel, ModalFromField } from "@/components/route-modal";
 
 export interface Option {
   id: number;
@@ -125,106 +126,110 @@ export function ReceiptForm({
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <ModalFromField />
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
-        <div className="sm:col-span-3">
-          <label className={label} htmlFor={`${formId}-supplier`}>Supplier</label>
-          <select
-            id={`${formId}-supplier`}
-            required
-            value={supplierId}
-            onChange={(e) => setSupplierId(e.target.value)}
-            className={input}
-          >
-            <option value="">Select supplier…</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <Link href="/suppliers/new?returnTo=receipt" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
-            + New supplier
-          </Link>
-        </div>
-        <div className="sm:col-span-3">
-          <label className={label} htmlFor={`${formId}-ref`}>Supplier reference</label>
-          <input
-            id={`${formId}-ref`}
-            maxLength={100}
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            placeholder="Delivery note or bill number (optional)"
-            className={input}
+      <section>
+        <BoxTitle>Receipt details</BoxTitle>
+        <div className="grid grid-cols-1 gap-4 rounded-[10px] border border-slate-300 bg-white p-4 sm:grid-cols-6">
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor={`${formId}-supplier`}>Supplier</label>
+            <select
+              id={`${formId}-supplier`}
+              required
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+              className={input}
+            >
+              <option value="">Select supplier…</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <Link href="/suppliers/new?returnTo=receipt" className="mt-1 inline-block text-xs text-slate-500 underline hover:text-slate-900">
+              + New supplier
+            </Link>
+          </div>
+          <div className="sm:col-span-3">
+            <label className={label} htmlFor={`${formId}-ref`}>Supplier reference</label>
+            <input
+              id={`${formId}-ref`}
+              maxLength={100}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Delivery note or bill number (optional)"
+              className={input}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-loc`}>Received at</label>
+            <select
+              id={`${formId}-loc`}
+              required
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className={input}
+            >
+              <option value="">Select location…</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-date`}>Date received</label>
+            <input
+              id={`${formId}-date`}
+              type="date"
+              required
+              value={receiptDate}
+              onChange={(e) => setReceiptDate(e.target.value)}
+              className={input}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-credit`}>Paid from / owed on</label>
+            <select
+              id={`${formId}-credit`}
+              required
+              disabled={Boolean(currency)}
+              value={creditAccountId}
+              onChange={(e) => setCreditAccountId(e.target.value)}
+              className={input}
+            >
+              <option value="">Select account…</option>
+              {creditAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} · {a.name}
+                </option>
+              ))}
+            </select>
+            <p className={`mt-1 text-xs ${currency && !creditAccountId ? "text-red-700" : "text-slate-500"}`}>
+              {!currency
+                ? "Accounts Payable if you pay later, or a cash or bank account."
+                : creditAccountId
+                  ? `A ${currency} supplier's receipt goes on Accounts Payable; pay the bill with a supplier payment.`
+                  : "Set the Accounts Payable account in Bills settings first."}
+            </p>
+          </div>
+          <RateField
+            id={`${formId}-rate`}
+            className="sm:col-span-2"
+            fx={fx}
+            currency={currency}
+            date={receiptDate}
+            value={rateText}
+            onChange={setRateText}
+            amount={total}
+            amountLabel="Stock value"
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-loc`}>Received at</label>
-          <select
-            id={`${formId}-loc`}
-            required
-            value={locationId}
-            onChange={(e) => setLocationId(e.target.value)}
-            className={input}
-          >
-            <option value="">Select location…</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-date`}>Date received</label>
-          <input
-            id={`${formId}-date`}
-            type="date"
-            required
-            value={receiptDate}
-            onChange={(e) => setReceiptDate(e.target.value)}
-            className={input}
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-credit`}>Paid from / owed on</label>
-          <select
-            id={`${formId}-credit`}
-            required
-            disabled={Boolean(currency)}
-            value={creditAccountId}
-            onChange={(e) => setCreditAccountId(e.target.value)}
-            className={input}
-          >
-            <option value="">Select account…</option>
-            {creditAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} · {a.name}
-              </option>
-            ))}
-          </select>
-          <p className={`mt-1 text-xs ${currency && !creditAccountId ? "text-red-700" : "text-slate-500"}`}>
-            {!currency
-              ? "Accounts Payable if you pay later, or a cash or bank account."
-              : creditAccountId
-                ? `A ${currency} supplier's receipt goes on Accounts Payable; pay the bill with a supplier payment.`
-                : "Set the Accounts Payable account in Bills settings first."}
-          </p>
-        </div>
-        <RateField
-          id={`${formId}-rate`}
-          className="sm:col-span-2"
-          fx={fx}
-          currency={currency}
-          date={receiptDate}
-          value={rateText}
-          onChange={setRateText}
-          amount={total}
-          amountLabel="Stock value"
-        />
-      </div>
+      </section>
 
       <StockLinesTable
         items={items}
@@ -248,7 +253,7 @@ export function ReceiptForm({
             className={input}
           />
         </div>
-        <dl className="self-start rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+        <dl className="self-start rounded-[10px] border border-slate-300 bg-white p-4 text-sm">
           <div className="flex justify-between text-base font-semibold">
             <dt>Total cost{currency ? ` (${currency})` : ""}</dt>
             <dd className="tabular-nums">{formatMoney(total)}</dd>
@@ -269,6 +274,7 @@ export function ReceiptForm({
           Drafts change nothing. Posting adds the stock and records Dr Inventory / Cr the account above.
         </p>
         <div className="flex gap-2">
+          <ModalCancel className={btn.secondary} />
           <button type="submit" name="intent" value="draft" disabled={!canSave || pending} className={btn.secondary}>
             Save draft
           </button>

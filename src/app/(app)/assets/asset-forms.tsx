@@ -12,6 +12,7 @@ import {
   voidDepreciationRunAction,
 } from "@/app/actions/assets";
 import { ActionButton, FormError } from "@/components/action-form";
+import { FormButtons, ModalCancel, ModalFromField, OutsideModal } from "@/components/route-modal";
 import { btn, input, label } from "@/components/ui";
 
 export interface AccountOption {
@@ -206,8 +207,9 @@ export function AssetForm({
     <form
       key={JSON.stringify(state?.values ?? null)}
       action={action}
-      className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+      className="max-w-2xl space-y-4 rounded-[10px] border border-slate-300 bg-white p-4"
     >
+      <ModalFromField />
       <FormError state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
@@ -271,7 +273,7 @@ export function AssetForm({
           />
         </div>
       </div>
-      <details className="rounded-md border border-slate-200 px-4 py-3" open={Boolean(Number(v.openingAccumulated ?? 0)) || undefined}>
+      <details className="rounded-[10px] border border-slate-300 px-4 py-3" open={Boolean(Number(v.openingAccumulated ?? 0)) || undefined}>
         <summary className="cursor-pointer text-sm font-medium text-slate-700">Brought over from another system</summary>
         <p className="mt-2 text-xs text-slate-500">
           For an asset that was already partly depreciated elsewhere. Leave both blank for one bought new: it is depreciated
@@ -312,14 +314,17 @@ export function AssetForm({
           to change them.
         </p>
       )}
-      <div className="flex gap-3">
+      <FormButtons>
+        <ModalCancel className={btn.secondary} />
         <button type="submit" disabled={pending} className={btn.primary}>
           {pending ? "Saving…" : assetId ? "Save" : "Add asset"}
         </button>
-        <Link href={assetId ? `/assets/${assetId}` : "/assets"} className={btn.secondary}>
-          Cancel
-        </Link>
-      </div>
+        <OutsideModal>
+          <Link href={assetId ? `/assets/${assetId}` : "/assets"} className={btn.secondary}>
+            Cancel
+          </Link>
+        </OutsideModal>
+      </FormButtons>
     </form>
   );
 }

@@ -17,6 +17,7 @@ import {
   type SupplierCreditInput,
   type SupplierRefundInput,
 } from "@/lib/purchasing";
+import { afterSave } from "@/lib/after-save";
 import { asMember } from "./member";
 import { toState, type ActionState } from "./state";
 
@@ -58,7 +59,7 @@ export async function saveSupplierCreditAction(creditId: number | null, _: Actio
     return fail(err);
   }
   revalidateBooks();
-  redirect(`/supplier-credits/${id}`);
+  afterSave(form, `/supplier-credits/${id}`, post ? `/supplier-credits/${id}` : "/supplier-credits");
 }
 
 export async function postSupplierCreditAction(creditId: number, _: ActionState): Promise<ActionState> {

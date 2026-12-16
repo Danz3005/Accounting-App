@@ -1,57 +1,50 @@
 import type { Executor } from "@/db";
 import type { FileEntityType } from "@/db/schema";
-import { attachmentsFor } from "@/lib/files";
-import { fileStorageAvailable } from "@/lib/files/config";
-import { AttachmentsPanel } from "./attachments-panel";
+import { attachmentsFor, fileStorageReady } from "@/lib/attachments";
+import { AttachmentList } from "./attachment-list";
 
 /**
- * A card of uploaded files: the company's documents on /documents
- * (entityType "company"). For roles that can change the books it has an
- * upload button and (until the record is posted or issued) a remove
- * button. Uploads go through /api/files, which re-checks everything; this
- * only decides what to show.
+ * The Attachments card on a record's page: the files on it (download by
+ * name), and for people who can change the books an Attach file button, drag
+ * and drop, and Remove while the record is still a draft (or is a contact).
+ * Viewers see the files only, and nothing at all when there are none
+ * (unless showEmpty).
+ *
+ * lockedAs names the record once it is posted, issued or void ("posted
+ * bill"): the API refuses to remove its files, so the card offers no Remove
+ * and says why. Attaching more is still allowed.
+ *
+ * The Documents page has its own layout (upload box, list, viewer:
+ * documents-workspace.tsx) on the same upload machinery (file-uploads.tsx).
  */
 export async function Attachments({
   db,
   companyId,
-  entityType,
-  entityId,
+  on,
   canWrite,
+  lockedAs = null,
   title,
-  emptyText,
-  searchable,
   className = "",
 }: {
   db: Executor;
   companyId: number;
-  entityType: FileEntityType;
-  entityId: number;
+  on: { type: FileEntityType; id: number };
   canWrite: boolean;
+  lockedAs?: string | null;
   title?: string;
-  emptyText?: string;
-  searchable?: boolean;
   className?: string;
 }) {
-  const data = await attachmentsFor(db, companyId, entityType, entityId);
-  if (!data) return null;
+  const files = await attachmentsFor(db, companyId, on.type, on.id);
+  if (!canWrite && files.length === 0) return null;
   return (
-    <AttachmentsPanel
-      entityType={entityType}
-      entityId={entityId}
-      files={data.files.map((f) => ({
-        id: f.id,
-        fileName: f.fileName,
-        fileSize: f.fileSize,
-        mimeType: f.mimeType,
-        uploadedAt: f.createdAt.toISOString(),
-        uploadedByName: f.uploadedByName,
-      }))}
-      locked={data.locked}
-      readOnly={!canWrite}
-      available={fileStorageAvailable()}
+    <AttachmentList
+      entityType={on.type}
+      entityId={on.id}
+      files={files}
+      canWrite={canWrite}
+      storageReady={fileStorageReady()}
+      lockedAs={lockedAs}
       title={title}
-      emptyText={emptyText}
-      searchable={searchable}
       className={className}
     />
   );

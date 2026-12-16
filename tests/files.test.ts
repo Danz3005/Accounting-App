@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ stored: new Map<string, Uint8Array>(), failDelete: new Set<string>() }));
 vi.mock("@/lib/files/storage", () => ({
   createUploadUrl: async (key: string) => `http://storage.test/${key}`,
-  createDownloadUrl: async (key: string) => `http://storage.test/${key}?download`,
+  createDownloadUrl: async (key: string, _name: string, viewAs: string | null = null) =>
+    `http://storage.test/${key}?${viewAs ? `view=${viewAs}` : "download"}`,
   getStoredFileSize: async (key: string) => mocks.stored.get(key)?.length ?? null,
   readStoredFileStart: async (key: string, length = 1024) => mocks.stored.get(key)?.slice(0, length) ?? null,
   deleteStoredFile: async (key: string) => {
@@ -287,6 +288,31 @@ describe("file contents", () => {
     const swapped = await start("image/png", 8);
     mocks.stored.set(swapped.storageKey, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]));
     await expect(confirmUpload(db, companyId, swapped.id)).rejects.toThrow("contents don't match its type");
+  });
+});
+
+describe("CSV documents", () => {
+  it("are kept on the Documents page only, must be text, and can be viewed in the page", async () => {
+    const { companyId } = await freshCompany();
+    const customer = await createCustomer(db, companyId, { name: "Acme" });
+    const csv = (entityType: string, entityId: number, fileSize: number) =>
+      saveFileRecord(db, companyId, { entityType, entityId, fileName: "bank.csv", fileSize, mimeType: "text/csv" });
+
+    await expect(csv("customer", customer.id, 10)).rejects.toThrow("only be kept on the Documents page");
+
+    const text = new TextEncoder().encode("Date;Amount\r\n01/02/2026;12,50\r\nCafé;\t\n");
+    const good = await csv("company", companyId, text.length);
+    mocks.stored.set(good.storageKey, text);
+    expect((await confirmUpload(db, companyId, good.id)).status).toBe("ready");
+    expect(await getDownloadUrl(db, companyId, good.id)).toContain("?download");
+    expect(await getDownloadUrl(db, companyId, good.id, { view: true })).toContain("?view=text/csv");
+
+    // A program or a spreadsheet renamed to .csv has control bytes in its first bytes.
+    for (const bytes of [new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]), new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14])]) {
+      const fake = await csv("company", companyId, bytes.length);
+      mocks.stored.set(fake.storageKey, bytes);
+      await expect(confirmUpload(db, companyId, fake.id)).rejects.toThrow("contents don't match its type");
+    }
   });
 });
 

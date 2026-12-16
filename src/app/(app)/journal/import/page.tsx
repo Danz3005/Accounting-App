@@ -1,19 +1,15 @@
-import { writeContext } from "@/lib/context";
 import { PageHeader } from "@/components/ui";
-import { RecordImportForm } from "@/components/record-import-form";
+import { importJournalView } from "./content";
 
 export const metadata = { title: "Import journal entries" };
 
+/** Import journal entries: a pop-up over the journal when opened from it, otherwise this page. */
 export default async function ImportJournalPage() {
-  const { multiCurrency, inventory } = await writeContext();
+  const { subtitle, form } = await importJournalView();
   return (
     <>
-      <PageHeader
-        back={{ href: "/journal", label: "Journal" }}
-        title="Import journal entries"
-        subtitle="A CSV file with one debit or credit per row. Every entry is saved as a draft for you to check and post, and must balance."
-      />
-      <RecordImportForm kind="journal" has={{ multiCurrency, inventory }} />
+      <PageHeader back={{ href: "/journal", label: "Journal" }} title="Import journal entries" subtitle={subtitle} />
+      {form}
     </>
   );
 }

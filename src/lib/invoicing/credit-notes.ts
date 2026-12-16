@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { z } from "zod";
 import type { Executor, Tx } from "@/db";
 import {
@@ -945,11 +946,14 @@ export async function getCreditNote(db: Executor, companyId: number, creditNoteI
 
 export type CreditNoteFilter = CreditNoteStatus | "unused" | "all";
 
-export async function listCreditNotes(
-  db: Executor,
-  companyId: number,
-  opts: { filter?: CreditNoteFilter; search?: string; customerId?: number; invoiceId?: number; limit?: number } = {},
-) {
+export interface CreditNoteListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  filter?: CreditNoteFilter;
+  search?: string;
+  customerId?: number;
+  invoiceId?: number;
+}
+
+function listCreditNotesConds(companyId: number, opts: CreditNoteListOptions): SQL[] {
   const conds: SQL[] = [eq(creditNotes.companyId, companyId)];
   const filter = opts.filter ?? "all";
   if (filter === "unused") conds.push(eq(creditNotes.status, "issued"), sql`${creditNoteUnusedSql} > 0`);
@@ -968,6 +972,27 @@ export async function listCreditNotes(
       )!,
     );
   }
+  conds.push(...dateWithin(creditNotes.issueDate, opts));
+  return conds;
+}
+
+/** How many rows listCreditNotes would return with no limit. */
+export async function countCreditNotes(db: Executor, companyId: number, opts: CreditNoteListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(creditNotes)
+    .innerJoin(customers, eq(customers.id, creditNotes.customerId))
+    .leftJoin(invoices, eq(invoices.id, creditNotes.invoiceId))
+    .where(and(...listCreditNotesConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listCreditNotes(
+  db: Executor,
+  companyId: number,
+  opts: CreditNoteListOptions & ListWindow = {},
+) {
+  const conds = listCreditNotesConds(companyId, opts);
   const rows = await db
     .select({
       id: creditNotes.id,
@@ -990,7 +1015,8 @@ export async function listCreditNotes(
     .leftJoin(invoices, eq(invoices.id, creditNotes.invoiceId))
     .where(and(...conds))
     .orderBy(desc(creditNotes.issueDate), desc(creditNotes.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({
     ...r,
     label: formatCreditNoteNumber(r.creditNoteNumber),

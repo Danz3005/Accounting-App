@@ -32,7 +32,7 @@ This page explains how the module works, for users and for developers. The short
 ## In short
 
 - **Modules.** Each company turns on only what it needs in **Settings → Features** (owners only), or at setup ("This business buys and sells physical stock"). With inventory off, none of its screens, fields or rules appear, which suits service firms, consultancies and non-profits.
-- **Catalog (everyone).** Products & Services saves items with a default price, tax rate and revenue account. Picking one on an invoice line fills the line in.
+- **Catalog (everyone).** Products & Services saves items with a default price, tax rate and revenue account. On an invoice, credit note or recurring invoice line, typing in the description box suggests items; picking one links the line to it and fills in the price, tax and account (all still editable). **Other** keeps what you typed as a line of your own, with no item.
 - **Inventory (when on).**
   - Items marked "Track stock" are counted per **location**, at **weighted-average cost**.
   - **Documents:**
@@ -82,7 +82,7 @@ When it turns on:
 
 **Turning it off** works only when no item has stock on hand and there are no draft receipts. All history is kept, and the Inventory account stops being a control account.
 
-**Changing the Inventory account** later (Inventory → Settings) is only allowed while no stock is held, because the stock's value lives in that account. The other accounts can change at any time.
+**Changing the Inventory account** later (the gear next to the Inventory title) is only allowed while no stock is held, because the stock's value lives in that account. The other accounts can change at any time.
 
 ## Items and locations
 
@@ -188,7 +188,7 @@ Returns change the item's average cost like any other stock coming in, since the
 
 ## Returns to suppliers
 
-Goods that go back to a supplier leave stock on the **supplier credit note** the supplier sends for them (Purchases → Supplier credit notes, or **Return to supplier** on a posted stock receipt, which lists the receipt's items). Tick **Return from stock** on the line, pick the item and choose the **Leaves from** location.
+Goods that go back to a supplier leave stock on the **supplier credit note** the supplier sends for them (**Credit notes** in the sidebar, *Supplier* tab, or **Return to supplier** on a posted stock receipt, which lists the receipt's items). Tick **Return from stock** on the line, pick the item and choose the **Leaves from** location.
 
 When the credit note is posted, in the same transaction:
 

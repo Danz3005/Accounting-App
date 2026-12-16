@@ -1,5 +1,6 @@
 "use server";
 
+import { afterSave } from "@/lib/after-save";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -66,7 +67,7 @@ export async function saveCreditNoteAction(creditNoteId: number | null, _: Actio
     return toState(err);
   }
   revalidateBooks();
-  redirect(`/credit-notes/${id}`);
+  afterSave(form, `/credit-notes/${id}`, issue ? `/credit-notes/${id}` : "/credit-notes");
 }
 
 export async function issueCreditNoteAction(creditNoteId: number, _: ActionState): Promise<ActionState> {
@@ -173,7 +174,7 @@ export async function saveRecurringAction(scheduleId: number | null, _: ActionSt
     return toState(err);
   }
   revalidateBooks();
-  redirect(`/invoices/recurring/${id}`);
+  afterSave(form, `/invoices/recurring/${id}`, "/invoices/recurring");
 }
 
 export async function setRecurringPausedAction(scheduleId: number, paused: boolean, _: ActionState): Promise<ActionState> {

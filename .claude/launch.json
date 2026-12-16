@@ -24,6 +24,38 @@
         "3001"
       ],
       "port": 3001
+    },
+    {
+      "name": "web-node24",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "-p",
+        "node@24",
+        "node",
+        "node_modules/next/dist/bin/next",
+        "dev",
+        "-p",
+        "3000"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "web-e2e-node24",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DB_NAME=accounting_test",
+        "npx",
+        "-y",
+        "-p",
+        "node@24",
+        "node",
+        "node_modules/next/dist/bin/next",
+        "dev",
+        "-p",
+        "3003"
+      ],
+      "port": 3003
     }
   ]
 }

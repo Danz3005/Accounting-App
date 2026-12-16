@@ -8,7 +8,8 @@ import { formatMoney, inCurrency, money, sum } from "@/lib/money";
 import { creditsForBill, getBill, listSupplierCredits, paymentsForBill } from "@/lib/purchasing";
 import { deleteBillDraftAction, postBillAction, voidBillAction } from "@/app/actions/purchasing";
 import { ActionButton } from "@/components/action-form";
-import { Amount, Badge, BillStatusBadge, btn, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Attachments } from "@/components/attachments";
+import { Amount, Badge, BillStatusBadge, btn, Card, PageHeader, td, tdRight, th, thRight, TableScroll, rowClickable, rowLink } from "@/components/ui";
 import { VoidForm } from "@/components/void-form";
 import { INVENTORY_ENABLED } from "@/lib/inventory/enabled";
 
@@ -69,7 +70,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
           <span className="flex items-center gap-3">
             {bill.status === "draft" ? "Draft bill" : `Bill ${bill.label}`}
             <BillStatusBadge status={bill.status} overdue={overdue} total={bill.total} balance={bill.balanceDue} />
-            {bill.isOpening && <Badge tone="blue">Opening balance</Badge>}
+            {bill.isOpening && <Badge tone="info">Opening balance</Badge>}
           </span>
         }
         subtitle={`${bill.supplier.name}${bill.supplierReference ? ` · their invoice ${bill.supplierReference}` : ""} · ${bill.currency ?? company.baseCurrency} ${formatMoney(bill.total)}`}
@@ -164,7 +165,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         )}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">From</div>
+            <div className="text-[13px] font-medium text-slate-600">From</div>
             <Link href={`/suppliers/${bill.supplier.id}`} className="mt-1 block font-medium text-slate-900 hover:underline">
               {bill.supplier.name}
             </Link>
@@ -185,72 +186,76 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         </div>
 
         {bill.receipt ? (
-          <table className="mt-6 w-full text-sm">
-            <thead>
-              <tr className="border-b-2 border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <th className="py-2 pr-3">Item received</th>
-                <th className="px-3 py-2 text-right">Qty</th>
-                <th className="px-3 py-2 text-right">Unit cost</th>
-                <th className="py-2 pl-3 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {bill.receiptLines.map((l) => (
-                <tr key={l.lineNo}>
-                  <td className="py-2.5 pr-3 text-slate-900">
-                    {l.sku && <span className="mr-2 text-slate-400">{l.sku}</span>}
-                    {l.itemName}
-                    <div className="text-xs text-slate-400">Inventory</div>
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {plain(l.quantity)} {l.unit}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitCost, 2))}</td>
-                  <td className="py-2.5 pl-3 text-right tabular-nums">
-                    <Amount value={l.amount} />
-                  </td>
+          <TableScroll className="mt-6">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b-2 border-slate-200 text-left text-[13px] font-medium text-slate-600">
+                  <th className="py-2 pr-1.5 sm:pr-3">Item received</th>
+                  <th className="px-1.5 sm:px-3 py-2 text-right">Qty</th>
+                  <th className="px-1.5 sm:px-3 py-2 text-right">Unit cost</th>
+                  <th className="py-2 pl-1.5 sm:pl-3 text-right">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <table className="mt-6 w-full text-sm">
-            <thead>
-              <tr className="border-b-2 border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <th className="py-2 pr-3">Description</th>
-                <th className="px-3 py-2 text-right">Qty</th>
-                <th className="px-3 py-2 text-right">Unit price</th>
-                {showTax && <th className="px-3 py-2 text-right">Tax</th>}
-                <th className="py-2 pl-3 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {bill.lines.map((l) => (
-                <tr key={l.id} className="align-top">
-                  <td className="py-2.5 pr-3 text-slate-900">
-                    {l.description}
-                    <div className="text-xs text-slate-400">
-                      {l.accountCode} · {l.accountName}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
-                  {showTax && (
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bill.receiptLines.map((l) => (
+                  <tr key={l.lineNo}>
+                    <td className="py-2.5 pr-1.5 sm:pr-3 text-slate-900">
+                      {l.sku && <span className="mr-2 text-slate-400">{l.sku}</span>}
+                      {l.itemName}
+                      <div className="text-xs text-slate-400">Inventory</div>
                     </td>
-                  )}
-                  <td className="py-2.5 pl-3 text-right tabular-nums">
-                    <Amount value={l.amount} />
-                  </td>
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">
+                      {plain(l.quantity)} {l.unit}
+                    </td>
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitCost, 2))}</td>
+                    <td className="py-2.5 pl-1.5 sm:pl-3 text-right tabular-nums">
+                      <Amount value={l.amount} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        ) : (
+          <TableScroll className="mt-6">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b-2 border-slate-200 text-left text-[13px] font-medium text-slate-600">
+                  <th className="py-2 pr-1.5 sm:pr-3">Description</th>
+                  <th className="px-1.5 sm:px-3 py-2 text-right">Qty</th>
+                  <th className="px-1.5 sm:px-3 py-2 text-right">Unit price</th>
+                  {showTax && <th className="px-1.5 sm:px-3 py-2 text-right">Tax</th>}
+                  <th className="py-2 pl-1.5 sm:pl-3 text-right">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bill.lines.map((l) => (
+                  <tr key={l.id} className="align-top">
+                    <td className="py-2.5 pr-1.5 sm:pr-3 text-slate-900">
+                      {l.description}
+                      <div className="text-xs text-slate-400">
+                        {l.accountCode} · {l.accountName}
+                      </div>
+                    </td>
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
+                    {showTax && (
+                      <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums text-slate-500">
+                        {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                      </td>
+                    )}
+                    <td className="py-2.5 pl-1.5 sm:pl-3 text-right tabular-nums">
+                      <Amount value={l.amount} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         )}
 
         <div className="mt-4 flex justify-end">
-          <dl className="w-64 space-y-1 text-sm">
+          <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt className="text-slate-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(bill.subtotal)}</dd>
@@ -303,46 +308,57 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
 
         {bill.notes && (
           <div className="mt-6 border-t border-slate-200 pt-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Notes</div>
+            <div className="text-[13px] font-medium text-slate-600">Notes</div>
             <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{bill.notes}</p>
           </div>
         )}
       </Card>
 
+      <Attachments
+        db={db}
+        companyId={companyId}
+        on={{ type: "bill", id: bill.id }}
+        canWrite={canWrite}
+        lockedAs={bill.status === "draft" ? null : `${bill.status} bill`}
+        className="mt-6"
+      />
+
       {payments.length > 0 && (
         <Card className="mt-6">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Payments</h2>
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className={th}>Payment</th>
-                <th className={th}>Date</th>
-                <th className={th}>Method</th>
-                <th className={thRight}>Applied</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {payments.map((p) => (
-                <tr key={p.id}>
-                  <td className={td}>
-                    <Link href={`/supplier-payments/${p.id}`} className="font-medium hover:underline">
-                      {p.label}
-                    </Link>
-                    {p.status === "void" && (
-                      <span className="ml-2">
-                        <Badge>Void</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
-                  <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
-                  <td className={tdRight}>
-                    <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
-                  </td>
+          <TableScroll>
+            <table className="w-full">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={th}>Payment</th>
+                  <th className={th}>Date</th>
+                  <th className={th}>Method</th>
+                  <th className={thRight}>Applied</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <tr key={p.id} className={rowClickable}>
+                    <td className={td}>
+                      <Link href={`/supplier-payments/${p.id}`} className={`font-medium hover:underline ${rowLink}`}>
+                        {p.label}
+                      </Link>
+                      {p.status === "void" && (
+                        <span className="ml-2">
+                          <Badge>Void</Badge>
+                        </span>
+                      )}
+                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(p.paymentDate)}</td>
+                    <td className={`${td} text-slate-500`}>{PAYMENT_METHOD_LABELS[p.method]}</td>
+                    <td className={tdRight}>
+                      <Amount value={p.amount} className={p.status === "void" ? "text-slate-400 line-through" : ""} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         </Card>
       )}
 
@@ -350,7 +366,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
         <Card className="mt-6">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Credit notes</h2>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Credit note</th>
                 <th className={th}>Date</th>
@@ -368,7 +384,7 @@ export default async function BillPage({ params }: PageProps<"/bills/[id]">) {
                     {c.forThisBill && <span className="ml-2 text-xs text-slate-500">for this bill</span>}
                     {c.status !== "posted" && (
                       <span className="ml-2">
-                        <Badge tone={c.status === "draft" ? "amber" : "slate"}>{c.status === "draft" ? "Draft" : "Void"}</Badge>
+                        <Badge tone={c.status === "draft" ? "pending" : "neutral"}>{c.status === "draft" ? "Draft" : "Void"}</Badge>
                       </span>
                     )}
                   </td>

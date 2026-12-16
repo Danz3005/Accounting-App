@@ -1,43 +1,20 @@
-import Link from "next/link";
-import { writeContext } from "@/lib/context";
-import { todayIso } from "@/lib/dates";
-import { InvoiceForm } from "@/components/invoice-form";
-import { Card, EmptyState, PageHeader } from "@/components/ui";
-import { invoiceFormData } from "../../form-data";
+import { RouteModal } from "@/components/route-modal";
+import ListPage from "../page";
+import FormPage from "./form-page";
 
 export const metadata = { title: "New recurring invoice" };
 
-export default async function NewRecurringPage({ searchParams }: PageProps<"/invoices/recurring/new">) {
-  const ctx = await writeContext();
-  const data = await invoiceFormData(ctx);
-  const requested = Number((await searchParams).customer);
-  const customerId = data.customers.some((c) => c.id === requested) ? requested : null;
-  const today = todayIso();
-
+/**
+ * New recurring invoice has no page of its own: its address (a link, the + New menu, a reload) shows the list with the
+ * form in a pop-up over it, the same pop-up the list opens (@modal). Closing it leaves the list.
+ */
+export default async function NewRecurringInvoiceRoute(props: PageProps<"/invoices/recurring/new">) {
   return (
     <>
-      <PageHeader
-        back={{ href: "/invoices/recurring", label: "Recurring invoices" }}
-        title="New recurring invoice"
-        subtitle="Dates are counted from the first invoice, so a schedule on the 31st uses each month's last day."
-      />
-      {data.customers.length === 0 ? (
-        <Card>
-          <EmptyState title="Add a customer first">
-            <Link href="/customers/new" className="font-medium text-slate-900 underline">
-              Create a customer
-            </Link>
-          </EmptyState>
-        </Card>
-      ) : (
-        <InvoiceForm
-          mode="recurring"
-          {...data}
-          defaultDate={today}
-          recurring={{ name: "", frequency: "monthly", intervalCount: "1", endDate: "", dueDays: "30", locked: false }}
-          initial={customerId ? { customerId, issueDate: today, dueDate: "", reference: "", notes: "", lines: [] } : undefined}
-        />
-      )}
+      <ListPage params={Promise.resolve({})} searchParams={Promise.resolve({})} />
+      <RouteModal title="New recurring invoice" size="lg" closeTo="/invoices/recurring">
+        <FormPage {...props} />
+      </RouteModal>
     </>
   );
 }

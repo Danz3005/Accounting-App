@@ -22,7 +22,7 @@ The app handles one kind of tax: a percentage added to a line (VAT, GST, sales t
   - Rows are in the **base currency**. A foreign document's rows are converted at its booked rate and add up exactly to what was posted (a rounding cent goes to the largest row).
   - Invoices and bills are positive, credit notes and supplier credit notes negative (a supplier credit note takes purchases and reclaimed tax back).
   - Rows are never changed or deleted. **Voiding** a document writes mirror rows dated on the void date, so a period that was already reported stays as it was and the correction shows in the period of the void.
-- **Tax report** (Reports → Tax Report) for any date range; the default is this year to date.
+- **Tax report** (**Tax report** in the sidebar) for any date range; the default is this year to date.
   - **Sales** and **Purchases**, one line per tax code, with the net amount and the tax. Lines saved without a code are grouped by rate ("No tax", "8% (no tax code)").
   - **Net tax** = tax on sales − tax on purchases. Positive is owed to the tax office, negative is reclaimable.
   - **It ties to the ledger:** balance of the tax account at the start + net tax + other entries = balance at the end, and the page shows the check. *Other entries* are postings to the tax account that are not document tax, such as a payment to the tax office (a journal entry or bank item: Dr Taxes Payable / Cr bank). If the tax account was changed, the report covers the old and the new account, and a bill line debited to the old account counts as an other entry.

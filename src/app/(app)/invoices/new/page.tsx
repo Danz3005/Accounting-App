@@ -1,46 +1,21 @@
-import Link from "next/link";
-import { writeContext } from "@/lib/context";
-import { todayIso } from "@/lib/dates";
-import { InvoiceForm } from "@/components/invoice-form";
-import { EmptyState, Card, PageHeader } from "@/components/ui";
-import { invoiceFormData } from "../form-data";
+import { RouteModal } from "@/components/route-modal";
+import ListPage from "../page";
+import { NewInvoiceContent } from "./content";
 
 export const metadata = { title: "New invoice" };
 
-export default async function NewInvoicePage({ searchParams }: PageProps<"/invoices/new">) {
-  const ctx = await writeContext();
-  const data = await invoiceFormData(ctx);
-  const requested = Number((await searchParams).customer);
-  const customerId = data.customers.some((c) => c.id === requested) ? requested : null;
-  const today = todayIso();
-
+/**
+ * New invoice has no page of its own: its address (a link, the + New menu, a reload) shows the list with the
+ * form in a pop-up over it, the same pop-up the list opens (@modal). Closing it leaves the list.
+ */
+export default async function NewInvoiceRoute({ searchParams }: PageProps<"/invoices/new">) {
+  const { customer } = await searchParams;
   return (
     <>
-      <PageHeader
-        back={{ href: "/invoices", label: "Invoices" }}
-        title="New invoice"
-        subtitle="Save it as a draft to finish later, or issue it to post it to the ledger."
-      />
-      {data.customers.length === 0 ? (
-        <Card>
-          <EmptyState title="Add a customer first">
-            <Link href="/customers/new?returnTo=invoice" className="font-medium text-slate-900 underline">
-              Create a customer
-            </Link>
-          </EmptyState>
-        </Card>
-      ) : (
-        <InvoiceForm
-          key={customerId ?? "none"}
-          {...data}
-          defaultDate={today}
-          initial={
-            customerId
-              ? { customerId, issueDate: today, dueDate: "", reference: "", notes: "", lines: [] }
-              : undefined
-          }
-        />
-      )}
+      <ListPage params={Promise.resolve({})} searchParams={Promise.resolve({})} />
+      <RouteModal title="New invoice" size="lg" closeTo="/invoices">
+        <NewInvoiceContent customer={customer} />
+      </RouteModal>
     </>
   );
 }

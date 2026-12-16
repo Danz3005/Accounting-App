@@ -13,7 +13,8 @@ import {
   type StockItemOption,
   type StockLine,
 } from "./stock-lines";
-import { btn, input, label } from "./ui";
+import { btn, input, label, BoxTitle } from "./ui";
+import { FormButtons, ModalCancel, ModalFromField } from "@/components/route-modal";
 
 export function TransferForm({
   locations,
@@ -53,7 +54,15 @@ export function TransferForm({
   const locationSelect = (id: string, value: string, set: (v: string) => void, title: string) => (
     <div className="sm:col-span-2">
       <label className={label} htmlFor={id}>{title}</label>
-      <select id={id} required value={value} onChange={(e) => set(e.target.value)} className={`${input} ${same ? "border-red-400" : ""}`}>
+      <select
+        id={id}
+        required
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        aria-invalid={same || undefined}
+        aria-describedby={same ? `${formId}-same` : undefined}
+        className={input}
+      >
         <option value="">Select location…</option>
         {locations.map((l) => (
           <option key={l.id} value={l.id}>
@@ -66,36 +75,40 @@ export function TransferForm({
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+      <ModalFromField />
       <input type="hidden" name="payload" value={payload} />
       <FormError state={state} />
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-6">
-        {locationSelect(`${formId}-from`, fromId, setFromId, "From")}
-        {locationSelect(`${formId}-to`, toId, setToId, "To")}
-        <div className="sm:col-span-2">
-          <label className={label} htmlFor={`${formId}-date`}>Date</label>
-          <input
-            id={`${formId}-date`}
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={input}
-          />
+      <section>
+        <BoxTitle>Transfer details</BoxTitle>
+        <div className="grid grid-cols-1 gap-4 rounded-[10px] border border-slate-300 bg-white p-4 sm:grid-cols-6">
+          {locationSelect(`${formId}-from`, fromId, setFromId, "From")}
+          {locationSelect(`${formId}-to`, toId, setToId, "To")}
+          <div className="sm:col-span-2">
+            <label className={label} htmlFor={`${formId}-date`}>Date</label>
+            <input
+              id={`${formId}-date`}
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={input}
+            />
+          </div>
+          {same && <p id={`${formId}-same`} className="text-xs text-red-700 sm:col-span-6">Choose two different locations.</p>}
+          <div className="sm:col-span-6">
+            <label className={label} htmlFor={`${formId}-notes`}>Notes</label>
+            <input
+              id={`${formId}-notes`}
+              maxLength={500}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional"
+              className={input}
+            />
+          </div>
         </div>
-        {same && <p className="text-xs text-red-700 sm:col-span-6">Choose two different locations.</p>}
-        <div className="sm:col-span-6">
-          <label className={label} htmlFor={`${formId}-notes`}>Notes</label>
-          <input
-            id={`${formId}-notes`}
-            maxLength={500}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Optional"
-            className={input}
-          />
-        </div>
-      </div>
+      </section>
 
       <StockLinesTable
         items={items}
@@ -110,9 +123,12 @@ export function TransferForm({
         <p className="text-sm text-slate-500">
           Transfers move quantity only: the stock keeps its value and average cost, and nothing is posted to the ledger.
         </p>
-        <button type="submit" disabled={!canPost || pending} className={btn.primary}>
-          {pending ? "Posting…" : "Post transfer"}
-        </button>
+        <FormButtons>
+          <ModalCancel className={btn.secondary} />
+          <button type="submit" disabled={!canPost || pending} className={btn.primary}>
+            {pending ? "Posting…" : "Post transfer"}
+          </button>
+        </FormButtons>
       </div>
     </form>
   );

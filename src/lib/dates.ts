@@ -53,3 +53,42 @@ export function addMonths(iso: string, months: number, anchorDay?: number): stri
   const day = Math.min(anchorDay ?? d, last);
   return `${year}-${String(month1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
+
+/** Preset periods for list filters, counted from today (calendar months, quarters and years). */
+export const DATE_RANGES = [
+  { key: "all", label: "All time" },
+  { key: "this-month", label: "This month" },
+  { key: "last-month", label: "Last month" },
+  { key: "this-quarter", label: "This quarter" },
+  { key: "this-year", label: "This year" },
+] as const;
+
+export type DateRangeKey = (typeof DATE_RANGES)[number]["key"];
+
+/** A preset key from a query string, or "all" when missing or unknown. */
+export function parseDateRange(value: unknown): DateRangeKey {
+  return DATE_RANGES.find((r) => r.key === value)?.key ?? "all";
+}
+
+/** The first and last day of a preset period ("all" has neither). */
+export function dateRangeBounds(key: DateRangeKey, today: string): { from?: string; to?: string } {
+  const [y, m] = today.split("-").map(Number);
+  const first = (year: number, month1: number) => `${year}-${String(month1).padStart(2, "0")}-01`;
+  switch (key) {
+    case "this-month":
+      return { from: first(y, m), to: lastDayOfMonth(y, m) };
+    case "last-month": {
+      const prev = addMonths(first(y, m), -1);
+      const [py, pm] = prev.split("-").map(Number);
+      return { from: prev, to: lastDayOfMonth(py, pm) };
+    }
+    case "this-quarter": {
+      const q1 = Math.floor((m - 1) / 3) * 3 + 1;
+      return { from: first(y, q1), to: lastDayOfMonth(y, q1 + 2) };
+    }
+    case "this-year":
+      return { from: `${y}-01-01`, to: `${y}-12-31` };
+    default:
+      return {};
+  }
+}

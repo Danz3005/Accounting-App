@@ -2,16 +2,31 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { profitAndLossByMonth, type MonthlyResult, type MonthlySection } from "@/lib/ledger";
 import { todayIso } from "@/lib/dates";
-import { Amount, btn, Card, ExportLink, input, label, PageHeader } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import {
+  Amount,
+  BoxTitle,
+  Card,
+  ExportLink,
+  input,
+  label,
+  PageHeader,
+  rowClickable,
+  rowGroup,
+  rowLink,
+  rowSubtotal,
+  rowTotal,
+  TableScroll,
+} from "@/components/ui";
 
 export const metadata = { title: "Profit & loss by month" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Fourteen columns: tighter cells than the other statements, and the card scrolls sideways on a narrow screen.
-const head = "px-3 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-slate-500";
-const cell = "whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-slate-900";
-const name = "px-4 py-2 text-sm text-slate-700";
+const head = "whitespace-nowrap px-3 py-2 text-right text-[13px] font-medium text-slate-600 tabular-nums";
+const cell = "whitespace-nowrap px-3 py-3 text-right text-[13px] tabular-nums text-slate-900";
+const name = "whitespace-nowrap px-4 py-3 text-[13px] text-slate-900";
 
 function Figures({ months, total, className = "" }: { months: string[]; total: string; className?: string }) {
   return (
@@ -30,15 +45,15 @@ function Figures({ months, total, className = "" }: { months: string[]; total: s
 
 function SectionRows({ section, href }: { section: MonthlySection; href: (accountId: number) => string }) {
   return (
-    <tbody className="border-t border-slate-200">
-      <tr className="bg-slate-50">
-        <td className={`${name} font-semibold text-slate-900`} colSpan={14}>
+    <tbody className="divide-y divide-slate-200 border-t border-slate-200">
+      <tr className={rowGroup}>
+        <td className={name} colSpan={14}>
           {section.title}
         </td>
       </tr>
       {section.groups.length === 0 && (
         <tr>
-          <td className={`${name} pl-8 text-slate-400`} colSpan={14}>
+          <td className={`${name} pl-8 text-slate-600`} colSpan={14}>
             Nothing in this year
           </td>
         </tr>
@@ -46,13 +61,11 @@ function SectionRows({ section, href }: { section: MonthlySection; href: (accoun
       {section.groups.map((g) => {
         // A lone group (everything under the "Income" header) needs no heading of its own.
         const heading = section.groups.length === 1 ? null : g.name;
-        return (
-          <GroupRows key={g.headerId ?? "none"} heading={heading} group={g} href={href} />
-        );
+        return <GroupRows key={g.headerId ?? "none"} heading={heading} group={g} href={href} />;
       })}
-      <tr className="font-semibold">
+      <tr className={rowSubtotal}>
         <td className={name}>Total {section.title.toLowerCase()}</td>
-        <Figures months={section.months} total={section.total} className="border-t border-slate-300" />
+        <Figures months={section.months} total={section.total} />
       </tr>
     </tbody>
   );
@@ -77,11 +90,10 @@ function GroupRows({
         </tr>
       )}
       {group.lines.map((l) => (
-        <tr key={l.accountId} className="hover:bg-slate-50">
+        <tr key={l.accountId} className={rowClickable}>
           <td className={`${name} ${heading ? "pl-12" : "pl-8"} whitespace-nowrap`}>
-            <Link href={href(l.accountId)} className="hover:underline">
-              <span className="mr-2 tabular-nums text-slate-400">{l.code}</span>
-              {l.name}
+            <Link href={href(l.accountId)} className={`hover:underline ${rowLink}`}>
+              <span className="tabular-nums text-slate-600">{l.code}</span> · {l.name}
             </Link>
           </td>
           <Figures months={l.months} total={l.total} />
@@ -89,7 +101,7 @@ function GroupRows({
       ))}
       {heading && group.lines.length > 1 && (
         <tr>
-          <td className={`${name} pl-8 text-slate-500`}>Total {heading.toLowerCase()}</td>
+          <td className={`${name} pl-8 text-slate-600`}>Total {heading.toLowerCase()}</td>
           <Figures months={group.months} total={group.total} className="text-slate-600" />
         </tr>
       )}
@@ -97,10 +109,18 @@ function GroupRows({
   );
 }
 
-function ResultRow({ label: text, result, double = false }: { label: string; result: MonthlyResult; double?: boolean }) {
+function ResultRow({
+  label: text,
+  result,
+  double = false,
+}: {
+  label: string;
+  result: MonthlyResult;
+  double?: boolean;
+}) {
   return (
     <tbody>
-      <tr className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-slate-900">
+      <tr className={rowTotal}>
         <td className={name}>{text}</td>
         <Figures
           months={result.months}
@@ -112,7 +132,9 @@ function ResultRow({ label: text, result, double = false }: { label: string; res
   );
 }
 
-export default async function ProfitAndLossByMonthPage({ searchParams }: PageProps<"/reports/profit-and-loss-monthly">) {
+export default async function ProfitAndLossByMonthPage({
+  searchParams,
+}: PageProps<"/reports/profit-and-loss-monthly">) {
   const { db, company, companyId } = await ledgerContext();
   const sp = await searchParams;
   const typed = typeof sp.year === "string" ? Number(sp.year) : NaN;
@@ -128,38 +150,53 @@ export default async function ProfitAndLossByMonthPage({ searchParams }: PagePro
         subtitle={`${company.name} · ${year} · ${company.baseCurrency}`}
         actions={<ExportLink href={`/export/profit-and-loss-monthly?year=${year}`} />}
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm stretch action="/reports/profit-and-loss-monthly">
         <div>
           <label className={label} htmlFor="year">Year</label>
-          <input id="year" name="year" type="number" min={1900} max={9999} defaultValue={year} className={`${input} w-28`} />
+          <input
+            id="year"
+            name="year"
+            type="number"
+            min={1900}
+            max={9999}
+            defaultValue={year}
+            className={`${input} w-28`}
+          />
         </div>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
+      </FilterForm>
+      <BoxTitle>Income and expenses by month</BoxTitle>
       <Card>
-        <table className="w-full">
-          <thead className="bg-slate-50">
-            <tr>
-              <th className="px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-slate-500">Account</th>
-              {MONTHS.map((m) => (
-                <th key={m} className={head}>
-                  {m}
+        <TableScroll>
+          <table className="w-full">
+            <caption className="sr-only">Profit and loss by month</caption>
+            <thead>
+              <tr>
+                <th className="whitespace-nowrap px-4 py-2 text-left text-[13px] font-medium text-slate-600">
+                  Account
                 </th>
-              ))}
-              <th className={`${head} border-l border-slate-200`}>Total</th>
-            </tr>
-          </thead>
-          <SectionRows section={pl.income} href={href} />
-          {pl.grossProfit && (
-            <>
-              <SectionRows section={pl.costOfSales} href={href} />
-              <ResultRow label="Gross profit" result={pl.grossProfit} />
-            </>
-          )}
-          <SectionRows section={pl.expenses} href={href} />
-          <ResultRow label={`Net ${pl.netProfit.total.startsWith("-") ? "loss" : "profit"}`} result={pl.netProfit} double />
-        </table>
+                {MONTHS.map((m) => (
+                  <th key={m} className={head}>
+                    {m}
+                  </th>
+                ))}
+                <th className={`${head} border-l border-slate-200`}>Total</th>
+              </tr>
+            </thead>
+            <SectionRows section={pl.income} href={href} />
+            {pl.grossProfit && (
+              <>
+                <SectionRows section={pl.costOfSales} href={href} />
+                <ResultRow label="Gross profit" result={pl.grossProfit} />
+              </>
+            )}
+            <SectionRows section={pl.expenses} href={href} />
+            <ResultRow
+              label={`Net ${pl.netProfit.total.startsWith("-") ? "loss" : "profit"}`}
+              result={pl.netProfit}
+              double
+            />
+          </table>
+        </TableScroll>
       </Card>
     </>
   );

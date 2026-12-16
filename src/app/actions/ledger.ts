@@ -1,5 +1,6 @@
 "use server";
 
+import { afterSave } from "@/lib/after-save";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -84,7 +85,7 @@ export async function saveEntryAction(
     return toState(err);
   }
   revalidateLedger();
-  redirect(`/journal/${id}`);
+  afterSave(form, `/journal/${id}`, post ? `/journal/${id}` : "/journal");
 }
 
 export async function postEntryAction(entryId: number, _: ActionState): Promise<ActionState> {
@@ -151,7 +152,7 @@ export async function createAccountAction(_: ActionState, form: FormData): Promi
     return toState(err);
   }
   revalidateLedger();
-  redirect("/accounts");
+  afterSave(form, "/accounts");
 }
 
 export async function updateAccountAction(accountId: number, _: ActionState, form: FormData): Promise<ActionState> {

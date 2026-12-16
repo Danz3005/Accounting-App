@@ -4,7 +4,7 @@ import { listPeriods } from "@/lib/ledger";
 import { formatDate } from "@/lib/dates";
 import { setPeriodStatusAction } from "@/app/actions/ledger";
 import { ActionButton } from "@/components/action-form";
-import { Badge, Card, EmptyState, PageHeader, td, th } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, td, th, TableScroll } from "@/components/ui";
 import { AddYearForm } from "./add-year-form";
 
 export const metadata = { title: "Fiscal periods" };
@@ -41,41 +41,43 @@ export default async function PeriodsPage() {
           {[...years.entries()].map(([year, ps]) => (
             <Card key={year}>
               <div className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">Fiscal year {year}</div>
-              <table className="w-full">
-                <thead className="bg-slate-50">
-                  <tr>
-                    <th className={th}>Period</th>
-                    <th className={th}>Start</th>
-                    <th className={th}>End</th>
-                    <th className={th}>Status</th>
-                    <th className={th}></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {ps.map((p) => (
-                    <tr key={p.id}>
-                      <td className={`${td} font-medium text-slate-900`}>{p.name}</td>
-                      <td className={td}>{formatDate(p.startDate)}</td>
-                      <td className={td}>{formatDate(p.endDate)}</td>
-                      <td className={td}>
-                        {p.status === "open" ? <Badge tone="green">Open</Badge> : <Badge>Closed</Badge>}
-                      </td>
-                      <td className={`${td} text-right`}>
-                        {!canManage ? null : p.status === "open" ? (
-                          <ActionButton
-                            action={setPeriodStatusAction.bind(null, p.id, "closed")}
-                            confirm={`Close ${p.name}? No entries can be posted into it until it is reopened.`}
-                          >
-                            Close
-                          </ActionButton>
-                        ) : (
-                          <ActionButton action={setPeriodStatusAction.bind(null, p.id, "open")}>Reopen</ActionButton>
-                        )}
-                      </td>
+              <TableScroll>
+                <table className="w-full">
+                  <thead className="border-b border-slate-200">
+                    <tr>
+                      <th className={th}>Period</th>
+                      <th className={th}>Start</th>
+                      <th className={th}>End</th>
+                      <th className={th}>Status</th>
+                      <th className={th}></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {ps.map((p) => (
+                      <tr key={p.id}>
+                        <td className={`${td} font-medium text-slate-900`}>{p.name}</td>
+                        <td className={td}>{formatDate(p.startDate)}</td>
+                        <td className={td}>{formatDate(p.endDate)}</td>
+                        <td className={td}>
+                          {p.status === "open" ? <Badge tone="info">Open</Badge> : <Badge>Closed</Badge>}
+                        </td>
+                        <td className={`${td} text-right`}>
+                          {!canManage ? null : p.status === "open" ? (
+                            <ActionButton
+                              action={setPeriodStatusAction.bind(null, p.id, "closed")}
+                              confirm={`Close ${p.name}? No entries can be posted into it until it is reopened.`}
+                            >
+                              Close
+                            </ActionButton>
+                          ) : (
+                            <ActionButton action={setPeriodStatusAction.bind(null, p.id, "open")}>Reopen</ActionButton>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             </Card>
           ))}
         </div>

@@ -13,7 +13,8 @@ import { LedgerError } from "@/lib/ledger/errors";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate, todayIso } from "@/lib/dates";
 import { formatMoney, money } from "@/lib/money";
-import { Amount, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { Amount, BoxTitle, btn, Card, EmptyState, ExportLink, input, label, Notice, PageHeader, rowClickable, rowLink, TableScroll, td, tdRight, th, thRight } from "@/components/ui";
 
 export const metadata = { title: "Customer statement" };
 
@@ -63,7 +64,7 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
           )
         }
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm action={`/customers/${id}/statement`}>
         <div>
           <label className={label} htmlFor="from">From</label>
           <input id="from" name="from" type="date" defaultValue={from} className={input} />
@@ -72,86 +73,88 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
           <label className={label} htmlFor="to">To</label>
           <input id="to" name="to" type="date" defaultValue={to} className={input} />
         </div>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
+      </FilterForm>
 
       {problem && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {problem}
+        <div role="alert">
+          <Notice tone="warning">{problem}</Notice>
         </div>
       )}
       {st && (
         <>
           {!st.agrees && (
-            <div role="status" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              The closing balance differs from aged receivables for this customer on {formatDate(to)} (
-              {formatMoney(st.aging.total)}). Check the void dates of this customer&apos;s documents.
+            <div role="status" className="mb-5">
+              <Notice tone="warning">
+                The closing balance differs from aged receivables for this customer on {formatDate(to)} (
+                {formatMoney(st.aging.total)}). Check the void dates of this customer&apos;s documents.
+              </Notice>
             </div>
           )}
-          <Card className="mb-6 overflow-x-auto">
-            <table className="w-full min-w-[720px]">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className={th}>Date</th>
-                  <th className={th}>Document</th>
-                  <th className={th}>Details</th>
-                  <th className={thRight}>Charges</th>
-                  <th className={thRight}>Credits</th>
-                  <th className={thRight}>Balance {code}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                <tr className="bg-slate-50/60">
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(from)}</td>
-                  <td className={`${td} font-medium`} colSpan={4}>
-                    Balance brought forward
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={st.openingBalance} />
-                  </td>
-                </tr>
-                {st.lines.map((l, i) => (
-                  <tr key={i} className="hover:bg-slate-50">
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(l.date)}</td>
-                    <td className={`${td} whitespace-nowrap`}>
-                      {l.type}{" "}
-                      <Link href={`${DOCUMENT_PATH[l.kind]}/${l.documentId}`} className="font-medium text-slate-900 hover:underline">
-                        {l.label}
-                      </Link>
-                    </td>
-                    <td className={`${td} text-slate-500`}>{l.details}</td>
-                    <td className={tdRight}>
-                      <Amount value={l.charge} blankZero />
+          <BoxTitle>Activity</BoxTitle>
+          <Card className="mb-6">
+            <TableScroll>
+              <table className="w-full min-w-[720px]">
+                <thead className="border-b border-slate-200">
+                  <tr>
+                    <th className={th}>Date</th>
+                    <th className={th}>Document</th>
+                    <th className={th}>Details</th>
+                    <th className={thRight}>Charges</th>
+                    <th className={thRight}>Credits</th>
+                    <th className={thRight}>Balance {code}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr className="bg-slate-50/60">
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(from)}</td>
+                    <td className={`${td} font-medium`} colSpan={4}>
+                      Balance brought forward
                     </td>
                     <td className={tdRight}>
-                      <Amount value={l.credit} blankZero />
-                    </td>
-                    <td className={tdRight}>
-                      <Amount value={l.balance} />
+                      <Amount value={st.openingBalance} />
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(to)}</td>
-                  <td className={td} colSpan={2}>
-                    {money(st.closingBalance).lt(0) ? "Closing balance (in credit)" : "Closing balance"}
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={st.charges} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={st.credits} />
-                  </td>
-                  <td className={tdRight}>
-                    <Amount value={st.closingBalance} />
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  {st.lines.map((l, i) => (
+                    <tr key={i} className={rowClickable}>
+                      <td className={`${td} whitespace-nowrap`}>{formatDate(l.date)}</td>
+                      <td className={`${td} whitespace-nowrap`}>
+                        {l.type}{" "}
+                        <Link href={`${DOCUMENT_PATH[l.kind]}/${l.documentId}`} className={`font-medium text-slate-900 hover:underline ${rowLink}`}>
+                          {l.label}
+                        </Link>
+                      </td>
+                      <td className={`${td} text-slate-500`}>{l.details}</td>
+                      <td className={tdRight}>
+                        <Amount value={l.charge} blankZero />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={l.credit} blankZero />
+                      </td>
+                      <td className={tdRight}>
+                        <Amount value={l.balance} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(to)}</td>
+                    <td className={td} colSpan={2}>
+                      {money(st.closingBalance).lt(0) ? "Closing balance (in credit)" : "Closing balance"}
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={st.charges} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={st.credits} />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={st.closingBalance} />
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </TableScroll>
             {st.lines.length === 0 && <EmptyState title="Nothing happened in this period" />}
           </Card>
 
@@ -159,11 +162,11 @@ export default async function CustomerStatementPage({ params, searchParams }: Pa
             <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">
               Owed by age on {formatDate(to)} ({code})
             </h2>
-            <dl className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-5">
+            <dl className="grid divide-y divide-slate-100 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
               {AGING_BUCKETS.map((b) => (
-                <div key={b} className="px-4 py-3">
-                  <dt className="text-xs uppercase tracking-wide text-slate-500">{AGING_BUCKET_LABELS[b]}</dt>
-                  <dd className="mt-1 text-sm font-medium">
+                <div key={b} className="flex items-baseline justify-between gap-3 px-4 py-2.5 sm:block sm:py-3">
+                  <dt className="whitespace-nowrap text-[13px] text-slate-600">{AGING_BUCKET_LABELS[b]}</dt>
+                  <dd className="text-sm font-medium sm:mt-1">
                     <Amount value={st.aging.buckets[b]} />
                   </dd>
                 </div>

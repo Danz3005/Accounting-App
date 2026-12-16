@@ -9,7 +9,7 @@ import { getSupplierCredit } from "@/lib/purchasing";
 import { deleteSupplierCreditDraftAction, postSupplierCreditAction, voidSupplierCreditAction } from "@/app/actions/supplier-credits";
 import { ActionButton } from "@/components/action-form";
 import { VoidForm } from "@/components/void-form";
-import { Amount, Badge, btn, Card, PageHeader, SupplierCreditStatusBadge, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Badge, btn, Card, PageHeader, rowClickable, rowLink, SupplierCreditStatusBadge, TableScroll, td, tdRight, th, thRight } from "@/components/ui";
 
 function plain(stored: string, minDecimals = 0) {
   const d = money(stored);
@@ -39,7 +39,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
           <span className="flex items-center gap-3">
             {sc.status === "draft" ? "Draft supplier credit note" : `Supplier credit note ${sc.label}`}
             <SupplierCreditStatusBadge status={sc.status} unused={sc.unused} />
-            {sc.isOpening && <Badge tone="blue">Opening balance</Badge>}
+            {sc.isOpening && <Badge tone="info">Opening balance</Badge>}
           </span>
         }
         subtitle={`${sc.supplier.name}${sc.supplierReference ? ` · their credit note ${sc.supplierReference}` : ""} · ${sc.currency ?? company.baseCurrency} ${formatMoney(sc.total)}`}
@@ -124,7 +124,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         )}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">From</div>
+            <div className="text-[13px] font-medium text-slate-600">From</div>
             <Link href={`/suppliers/${sc.supplier.id}`} className="mt-1 block font-medium text-slate-900 hover:underline">
               {sc.supplier.name}
             </Link>
@@ -158,60 +158,62 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
           </dl>
         </div>
 
-        <table className="mt-6 w-full text-sm">
-          <thead>
-            <tr className="border-b-2 border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <th className="py-2 pr-3">Description</th>
-              <th className="px-3 py-2 text-right">Qty</th>
-              <th className="px-3 py-2 text-right">Unit price</th>
-              {showTax && <th className="px-3 py-2 text-right">Tax</th>}
-              <th className="py-2 pl-3 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {sc.lines.map((l) => (
-              <tr key={l.id} className="align-top">
-                <td className="py-2.5 pr-3 text-slate-900">
-                  {l.description}
-                  {l.returnFromStock ? (
-                    <div className="text-xs text-slate-400">
-                      Returned from stock
-                      {l.itemId && (
-                        <>
-                          {" · "}
-                          {CATALOG_ENABLED ? (
-                            <Link href={`/items/${l.itemId}`} className="hover:underline">
-                              {l.itemName}
-                            </Link>
-                          ) : (
-                            l.itemName
-                          )}
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-slate-400">
-                      {l.accountCode} · {l.accountName}
-                    </div>
-                  )}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
-                {showTax && (
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
-                    {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
-                  </td>
-                )}
-                <td className="py-2.5 pl-3 text-right tabular-nums">
-                  <Amount value={l.amount} />
-                </td>
+        <TableScroll className="mt-6">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b-2 border-slate-200 text-left text-[13px] font-medium text-slate-600">
+                <th className="py-2 pr-1.5 sm:pr-3">Description</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Qty</th>
+                <th className="px-1.5 sm:px-3 py-2 text-right">Unit price</th>
+                {showTax && <th className="px-1.5 sm:px-3 py-2 text-right">Tax</th>}
+                <th className="py-2 pl-1.5 sm:pl-3 text-right">Amount</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {sc.lines.map((l) => (
+                <tr key={l.id} className="align-top">
+                  <td className="py-2.5 pr-1.5 sm:pr-3 text-slate-900">
+                    {l.description}
+                    {l.returnFromStock ? (
+                      <div className="text-xs text-slate-400">
+                        Returned from stock
+                        {l.itemId && (
+                          <>
+                            {" · "}
+                            {CATALOG_ENABLED ? (
+                              <Link href={`/items/${l.itemId}`} className="hover:underline">
+                                {l.itemName}
+                              </Link>
+                            ) : (
+                              l.itemName
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400">
+                        {l.accountCode} · {l.accountName}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{plain(l.quantity)}</td>
+                  <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums">{formatMoney(plain(l.unitPrice, 2))}</td>
+                  {showTax && (
+                    <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums text-slate-500">
+                      {l.taxCode ? `${l.taxCode} · ${plain(l.taxRate)}%` : money(l.taxRate).isZero() ? "—" : `${plain(l.taxRate)}%`}
+                    </td>
+                  )}
+                  <td className="py-2.5 pl-1.5 sm:pl-3 text-right tabular-nums">
+                    <Amount value={l.amount} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
 
         <div className="mt-4 flex justify-end">
-          <dl className="w-64 space-y-1 text-sm">
+          <dl className="w-full max-w-64 space-y-1 text-sm">
             <div className="flex justify-between">
               <dt className="text-slate-500">Subtotal</dt>
               <dd className="tabular-nums">{formatMoney(sc.subtotal)}</dd>
@@ -267,7 +269,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
 
         {sc.notes && (
           <div className="mt-6 border-t border-slate-200 pt-4">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Notes</div>
+            <div className="text-[13px] font-medium text-slate-600">Notes</div>
             <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{sc.notes}</p>
           </div>
         )}
@@ -277,7 +279,7 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
         <Card className="mt-6 overflow-x-auto">
           <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold">How the credit was used</h2>
           <table className="w-full">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className={th}>Used for</th>
                 <th className={th}>Date</th>
@@ -286,10 +288,10 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
             </thead>
             <tbody className="divide-y divide-slate-100">
               {sc.allocations.map((a, i) => (
-                <tr key={`a${i}`}>
+                <tr key={`a${i}`} className={rowClickable}>
                   <td className={td}>
                     Applied to{" "}
-                    <Link href={`/bills/${a.billId}`} className="font-medium hover:underline">
+                    <Link href={`/bills/${a.billId}`} className={`font-medium hover:underline ${rowLink}`}>
                       {a.label}
                     </Link>
                   </td>
@@ -300,10 +302,10 @@ export default async function SupplierCreditPage({ params }: PageProps<"/supplie
                 </tr>
               ))}
               {sc.refunds.map((r) => (
-                <tr key={`r${r.id}`}>
+                <tr key={`r${r.id}`} className={rowClickable}>
                   <td className={td}>
                     Refunded as{" "}
-                    <Link href={`/supplier-refunds/${r.id}`} className="font-medium hover:underline">
+                    <Link href={`/supplier-refunds/${r.id}`} className={`font-medium hover:underline ${rowLink}`}>
                       {r.label}
                     </Link>
                     {r.status === "void" && (

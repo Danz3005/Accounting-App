@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { formatDate, todayIso } from "@/lib/dates";
 import { getTaxEstimate } from "@/lib/tax-estimate";
-import { btn, input, label, PageHeader } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { input, label, Notice, PageHeader } from "@/components/ui";
 import { TaxEstimateForm } from "./estimate-form";
 
 export const metadata = { title: "Tax & zakat estimate" };
@@ -20,36 +21,45 @@ export default async function TaxZakatEstimatePage({ searchParams }: PageProps<"
         title="Tax & zakat estimate"
         subtitle={`${company.name} · year ended 31 December ${year} · ${company.baseCurrency}`}
       />
-      <div className="mb-4 max-w-4xl rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <Notice tone="warning" className="mb-5">
         <p>
-          <strong>An estimate only.</strong> It is a calculator for a sole proprietor: it posts nothing and changes no report.
-          For the real figures, use the tax authority&apos;s own return.
+          <strong>An estimate only.</strong> It is a calculator for a sole proprietor: it posts nothing and changes no
+          report. For the real figures, use the tax authority&apos;s own return.
         </p>
         <p className="mt-1">
-          The reliefs and their limits are the ones in the workbook this was taken from, which does not say which year of
-          assessment they are for. Check them against the current list before relying on the result.
+          The reliefs and their limits are the ones in the workbook this was taken from, which does not say which year
+          of assessment they are for. Check them against the current list before relying on the result.
         </p>
-      </div>
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      </Notice>
+      <FilterForm stretch
+        action="/reports/tax-zakat"
+        after={
+          <p className="pb-2 text-sm text-slate-500">
+            The profit is the year&apos;s{" "}
+            <Link href={`/reports/profit-and-loss?from=${year}-01-01&to=${year}-12-31`} className="underline">
+              profit &amp; loss
+            </Link>
+            {estimate.saved && estimate.updatedAt
+              ? ` · saved ${formatDate(estimate.updatedAt.toISOString().slice(0, 10))}${estimate.updatedByName ? ` by ${estimate.updatedByName}` : ""}`
+              : " · nothing saved for this year yet"}
+            .
+          </p>
+        }
+      >
         <div>
           <label className={label} htmlFor="year">Year</label>
-          <input id="year" name="year" type="number" min={1900} max={9999} defaultValue={year} className={`${input} w-28`} />
+          <input
+            id="year"
+            name="year"
+            type="number"
+            min={1900}
+            max={9999}
+            defaultValue={year}
+            className={`${input} w-28`}
+          />
         </div>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-        <p className="pb-2 text-sm text-slate-500">
-          The profit is the year&apos;s{" "}
-          <Link href={`/reports/profit-and-loss?from=${year}-01-01&to=${year}-12-31`} className="underline">
-            profit &amp; loss
-          </Link>
-          {estimate.saved && estimate.updatedAt
-            ? ` · saved ${formatDate(estimate.updatedAt.toISOString().slice(0, 10))}${estimate.updatedByName ? ` by ${estimate.updatedByName}` : ""}`
-            : " · nothing saved for this year yet"}
-          .
-        </p>
-      </form>
-      <div className="max-w-4xl">
+      </FilterForm>
+      <div>
         {/* The key starts the form again from the saved figures when the year changes. */}
         <TaxEstimateForm
           key={year}

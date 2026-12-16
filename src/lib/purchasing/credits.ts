@@ -15,6 +15,7 @@ import {
   PAYMENT_METHODS,
 } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
+import { countAll, dateWithin, type ListWindow } from "@/lib/list-query";
 import { parseQuantityLike } from "@/lib/invoicing/calc";
 import { assertOpenPeriod } from "@/lib/inventory/moves";
 import { currentActor, writeAudit } from "@/lib/ledger/audit";
@@ -638,13 +639,16 @@ export async function getSupplierRefund(db: Executor, companyId: number, refundI
 }
 export type SupplierRefundDetail = Awaited<ReturnType<typeof getSupplierRefund>>;
 
-export async function listSupplierRefunds(
-  db: Executor,
-  companyId: number,
-  opts: { supplierId?: number; search?: string; limit?: number } = {},
-) {
+export interface SupplierRefundListOptions extends Omit<ListWindow, "limit" | "offset"> {
+  supplierId?: number;
+  search?: string;
+  method?: (typeof PAYMENT_METHODS)[number];
+}
+
+function listSupplierRefundsConds(companyId: number, opts: SupplierRefundListOptions): SQL[] {
   const conds: SQL[] = [eq(supplierRefunds.companyId, companyId)];
   if (opts.supplierId) conds.push(eq(supplierRefunds.supplierId, opts.supplierId));
+  if (opts.method) conds.push(eq(supplierRefunds.method, opts.method));
   const search = opts.search?.trim();
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -652,6 +656,26 @@ export async function listSupplierRefunds(
     const byNumber = Number.isSafeInteger(n) && n > 0 ? [eq(supplierRefunds.refundNumber, n)] : [];
     conds.push(or(like(suppliers.name, pattern), like(supplierRefunds.reference, pattern), ...byNumber)!);
   }
+  conds.push(...dateWithin(supplierRefunds.refundDate, opts));
+  return conds;
+}
+
+/** How many rows listSupplierRefunds would return with no limit. */
+export async function countSupplierRefunds(db: Executor, companyId: number, opts: SupplierRefundListOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: countAll })
+    .from(supplierRefunds)
+    .innerJoin(suppliers, eq(suppliers.id, supplierRefunds.supplierId))
+    .where(and(...listSupplierRefundsConds(companyId, opts)));
+  return Number(row.n);
+}
+
+export async function listSupplierRefunds(
+  db: Executor,
+  companyId: number,
+  opts: SupplierRefundListOptions & ListWindow = {},
+) {
+  const conds = listSupplierRefundsConds(companyId, opts);
   const rows = await db
     .select({
       id: supplierRefunds.id,
@@ -668,14 +692,19 @@ export async function listSupplierRefunds(
       supplierName: suppliers.name,
       paymentNumber: supplierPayments.paymentNumber,
       creditNumber: supplierCredits.creditNumber,
+      paymentId: supplierRefunds.paymentId,
+      creditId: supplierRefunds.creditId,
+      depositAccountName: accounts.name,
     })
     .from(supplierRefunds)
     .innerJoin(suppliers, eq(suppliers.id, supplierRefunds.supplierId))
+    .innerJoin(accounts, eq(accounts.id, supplierRefunds.depositAccountId))
     .leftJoin(supplierPayments, eq(supplierPayments.id, supplierRefunds.paymentId))
     .leftJoin(supplierCredits, eq(supplierCredits.id, supplierRefunds.creditId))
     .where(and(...conds))
     .orderBy(desc(supplierRefunds.refundDate), desc(supplierRefunds.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows.map((r) => ({
     ...r,
     label: formatSupplierRefundNumber(r.refundNumber),

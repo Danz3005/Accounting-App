@@ -1,5 +1,6 @@
 "use server";
 
+import { afterSave } from "@/lib/after-save";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -18,7 +19,7 @@ import {
   type PaymentInput,
 } from "@/lib/invoicing";
 import { asMember } from "./member";
-import { toState, type ActionState } from "./state";
+import { toState, type ActionState, type CreatedCustomer, type CustomerFormState } from "./state";
 
 // Every action re-checks the session and membership through asMember.
 
@@ -54,7 +55,24 @@ export async function createCustomerAction(_: ActionState, form: FormData): Prom
     return { ...toState(err), values: input as Record<string, string> };
   }
   revalidateBooks();
-  redirect(text(form, "returnTo") === "invoice" ? `/invoices/new?customer=${id}` : "/customers");
+  afterSave(form, text(form, "returnTo") === "invoice" ? `/invoices/new?customer=${id}` : "/customers");
+}
+
+/**
+ * The invoice form's "+ New customer" side panel: saves the customer and hands it back instead of
+ * leaving the page, so the invoice keeps everything typed on it and can select them at once.
+ */
+export async function createCustomerInPlaceAction(_: CustomerFormState, form: FormData): Promise<CustomerFormState> {
+  const input = customerFromForm(form);
+  let customer: CreatedCustomer;
+  try {
+    const saved = await asMember(({ db, companyId }) => createCustomer(db, companyId, input));
+    customer = { id: saved.id, name: saved.name, currency: saved.currency ?? null };
+  } catch (err) {
+    return { ...toState(err), values: input as Record<string, string> };
+  }
+  revalidateBooks();
+  return { ok: true, customer };
 }
 
 export async function updateCustomerAction(customerId: number, _: ActionState, form: FormData): Promise<ActionState> {
@@ -95,7 +113,9 @@ export async function saveInvoiceAction(
     return toState(err);
   }
   revalidateBooks();
-  redirect(`/invoices/${id}`);
+  // From the pop-up over the list: a draft goes back to the list, an issued invoice opens. Replace, so Back
+  // doesn't reopen the pop-up with an empty form.
+  afterSave(form, `/invoices/${id}`, issue ? `/invoices/${id}` : "/invoices");
 }
 
 export async function issueInvoiceAction(invoiceId: number, _: ActionState): Promise<ActionState> {
@@ -158,7 +178,7 @@ export async function recordPaymentAction(_: ActionState, form: FormData): Promi
     return toState(err);
   }
   revalidateBooks();
-  redirect(`/payments/${paymentId}`);
+  afterSave(form, `/payments/${paymentId}`);
 }
 
 export async function voidPaymentAction(paymentId: number, _: ActionState, form: FormData): Promise<ActionState> {

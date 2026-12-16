@@ -45,6 +45,16 @@ export async function createFiscalYear(db: Executor, companyId: number, year: nu
     .orderBy(asc(fiscalPeriods.startDate));
 }
 
+/**
+ * This year's periods that ended before the current month began and are
+ * still open: the dashboard asks for them to be closed. Pure.
+ */
+export function openEarlierPeriods<P extends Pick<FiscalPeriod, "status" | "startDate" | "endDate">>(periods: P[], today: string): P[] {
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const monthStart = `${today.slice(0, 7)}-01`;
+  return periods.filter((p) => p.status === "open" && p.startDate >= yearStart && p.endDate < monthStart);
+}
+
 /** The period containing a date (periods never overlap). */
 export async function findPeriodForDate(
   db: Executor,

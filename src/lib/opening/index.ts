@@ -2,11 +2,35 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Executor } from "@/db";
 import { bills, creditNotes, fiscalPeriods, invoices, openingBalances, supplierCredits } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
+import { openingAccountBalance, listOpeningBalances } from "./balances";
+import { listOpeningDocuments } from "./documents";
+import { getOpeningAccount } from "./settings";
 
 export * from "./rules";
 export * from "./settings";
 export * from "./balances";
 export * from "./documents";
+
+/**
+ * Whether opening balances have been started (an opening entry or document,
+ * as Settings → Opening balances counts them) and what the opening balance
+ * account holds: zero once everything brought over balances.
+ */
+export async function openingStatus(
+  db: Executor,
+  companyId: number,
+): Promise<{ started: boolean; account: { id: number; code: string; name: string } | null; balance: string }> {
+  const [account, entries, documents] = await Promise.all([
+    getOpeningAccount(db, companyId),
+    listOpeningBalances(db, companyId),
+    listOpeningDocuments(db, companyId),
+  ]);
+  return {
+    started: entries.length > 0 || documents.length > 0,
+    account: account ? { id: account.id, code: account.code, name: account.name } : null,
+    balance: account ? await openingAccountBalance(db, companyId, account.id) : "0.0000",
+  };
+}
 
 /**
  * The date to propose for the next opening figure: the one already in use

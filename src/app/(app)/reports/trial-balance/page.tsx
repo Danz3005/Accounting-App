@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ledgerContext } from "@/lib/context";
 import { ACCOUNT_TYPE_LABELS, trialBalance } from "@/lib/ledger";
 import { formatDate, isIsoDate, todayIso } from "@/lib/dates";
-import { Amount, Badge, btn, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { FilterForm } from "@/components/filter-form";
+import { Amount, BalancedPill, Card, EmptyState, ExportLink, input, label, PageHeader, td, tdRight, th, thRight, checkboxLabel, TableScroll, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Trial balance" };
 
@@ -20,70 +21,70 @@ export default async function TrialBalancePage({ searchParams }: PageProps<"/rep
         subtitle={`${company.name} · as of ${formatDate(asOf)} · ${company.baseCurrency}`}
         actions={
           <>
-            {tb.balanced ? <Badge tone="green">In balance</Badge> : <Badge tone="red">Out of balance</Badge>}
+            <BalancedPill balanced={tb.balanced} yes="In balance" no="Out of balance" />
             <ExportLink href={`/export/trial-balance?asOf=${asOf}${includeZero ? "&zero=1" : ""}`} />
           </>
         }
       />
-      <form className="mb-4 flex flex-wrap items-end gap-3" method="get">
+      <FilterForm stretch action="/reports/trial-balance">
         <div>
           <label className={label} htmlFor="asOf">As of</label>
           <input id="asOf" name="asOf" type="date" defaultValue={asOf} className={input} />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">
+        <label className={checkboxLabel}>
           <input type="checkbox" name="zero" value="1" defaultChecked={includeZero} /> Show zero balances
         </label>
-        <button type="submit" className={btn.secondary}>
-          Update
-        </button>
-      </form>
+      </FilterForm>
+      <BoxTitle count={tb.rows.length}>Account balances</BoxTitle>
       <Card>
         {tb.rows.length === 0 ? (
           <EmptyState title="No posted activity up to this date" />
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className={`${th} w-28`}>Code</th>
-                <th className={th}>Account</th>
-                <th className={th}>Type</th>
-                <th className={thRight}>Debit</th>
-                <th className={thRight}>Credit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tb.rows.map((r) => (
-                <tr key={r.accountId} className="hover:bg-slate-50">
-                  <td className={`${td} tabular-nums text-slate-500`}>{r.code}</td>
-                  <td className={td}>
-                    <Link href={`/accounts/${r.accountId}?to=${asOf}`} className="hover:underline">
-                      {r.name}
-                    </Link>
+          <TableScroll>
+            <table className="w-full">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={`${th} w-28`}>Code</th>
+                  <th className={th}>Account</th>
+                  <th className={th}>Type</th>
+                  <th className={thRight}>Debit</th>
+                  <th className={thRight}>Credit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tb.rows.map((r) => (
+                  <tr key={r.accountId} className={rowClickable}>
+                    <td className={`${td} tabular-nums text-slate-500`}>{r.code}</td>
+                    <td className={td}>
+                      <Link href={`/accounts/${r.accountId}?to=${asOf}`} className={`hover:underline ${rowLink}`}>
+                        {r.name}
+                      </Link>
+                    </td>
+                    <td className={`${td} text-slate-500`}>{ACCOUNT_TYPE_LABELS[r.type]}</td>
+                    <td className={tdRight}>
+                      <Amount value={r.debitBalance} blankZero />
+                    </td>
+                    <td className={tdRight}>
+                      <Amount value={r.creditBalance} blankZero />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
+                <tr>
+                  <td className={td} colSpan={3}>
+                    Total
                   </td>
-                  <td className={`${td} text-slate-500`}>{ACCOUNT_TYPE_LABELS[r.type]}</td>
-                  <td className={tdRight}>
-                    <Amount value={r.debitBalance} blankZero />
+                  <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                    <Amount value={tb.totalDebit} />
                   </td>
-                  <td className={tdRight}>
-                    <Amount value={r.creditBalance} blankZero />
+                  <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
+                    <Amount value={tb.totalCredit} />
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold">
-              <tr>
-                <td className={td} colSpan={3}>
-                  Total
-                </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
-                  <Amount value={tb.totalDebit} />
-                </td>
-                <td className={`${tdRight} border-b-4 border-double border-slate-400`}>
-                  <Amount value={tb.totalCredit} />
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+              </tfoot>
+            </table>
+          </TableScroll>
         )}
       </Card>
     </>

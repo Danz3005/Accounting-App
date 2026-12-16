@@ -4,7 +4,7 @@ import { formatQty, getAdjustment } from "@/lib/inventory";
 import { orNotFound, parseId } from "@/lib/load";
 import { formatDate } from "@/lib/dates";
 import { money } from "@/lib/money";
-import { Amount, Card, PageHeader, td, tdRight, th, thRight } from "@/components/ui";
+import { Amount, Card, PageHeader, td, tdRight, th, thRight, rowClickable, rowLink, BoxTitle } from "@/components/ui";
 
 export const metadata = { title: "Stock adjustment" };
 
@@ -43,13 +43,14 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
       </div>
 
       <Card className="mb-6 p-4 text-sm">
-        <span className="text-xs uppercase tracking-wide text-slate-500">Reason</span>
+        <span className="text-[13px] text-slate-600">Reason</span>
         <p className="mt-0.5">{a.reason}</p>
       </Card>
 
+      <BoxTitle>Items</BoxTitle>
       <Card className="overflow-x-auto">
         <table className="w-full">
-          <thead className="bg-slate-50">
+          <thead className="border-b border-slate-200">
             <tr>
               <th className={th}>Item</th>
               {isCount && <th className={thRight}>Expected</th>}
@@ -60,9 +61,9 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
           </thead>
           <tbody className="divide-y divide-slate-100">
             {a.lines.map((l) => (
-              <tr key={l.id}>
+              <tr key={l.id} className={rowClickable}>
                 <td className={td}>
-                  <Link href={`/items/${l.itemId}`} className="hover:underline">
+                  <Link href={`/items/${l.itemId}`} className={`hover:underline ${rowLink}`}>
                     {l.itemName}
                   </Link>
                   {l.sku && <span className="ml-2 text-xs text-slate-500">{l.sku}</span>}

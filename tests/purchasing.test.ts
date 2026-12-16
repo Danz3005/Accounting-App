@@ -24,6 +24,7 @@ import {
   getBill,
   getPurchaseSettings,
   listBills,
+  countBills,
   openBills,
   payablesCheck,
   postBill,
@@ -151,6 +152,13 @@ describe("supplier bills", () => {
     // Refused bills use up no number.
     expect((await post({ lines: [{ description: "No tax", accountId: acct("5300"), unitPrice: "5" }] })).billNumber).toBe(3);
     expect((await listBills(db, companyId, { today: "2026-03-10", supplierId: supplier.id })).length).toBe(2);
+    // Bill-date period, paging and the count agree with the list.
+    const today = "2026-03-10";
+    expect(await countBills(db, companyId, { today })).toBe(3);
+    expect(await countBills(db, companyId, { today, search: "a-1" })).toBe(2);
+    expect(await countBills(db, companyId, { today, to: "2026-02-28" })).toBe(0);
+    const all = await listBills(db, companyId, { today });
+    expect((await listBills(db, companyId, { today, limit: 1, offset: 1 })).map((b) => b.id)).toEqual([all[1].id]);
   });
 
   it("voiding reverses the entry and is blocked while the bill has payments", async () => {

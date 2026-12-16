@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   closePeriod,
+  countEntries,
   createAccount,
   createEntry,
   deleteDraft,
@@ -197,6 +198,31 @@ describe("posting journal entries", () => {
       createAccount(db, companyId, { code: "1020", name: "Duplicate", type: "asset" }),
       "CONFLICT",
     );
+  });
+});
+
+describe("journal list", () => {
+  it("filters by status, period and search, pages, and counts what it lists", async () => {
+    const { companyId, cash, revenue } = await freshCompany();
+    const lines = [
+      { accountId: cash, debit: "10" },
+      { accountId: revenue, credit: "10" },
+    ];
+    await createEntry(db, companyId, { date: "2026-03-01", description: "March sale", reference: "R-1", lines }, { post: true });
+    await createEntry(db, companyId, { date: "2026-04-01", description: "April sale", lines }, { post: true });
+    await createEntry(db, companyId, { date: "2026-04-15", description: "Pending 100%", lines });
+    const descriptions = async (o: Parameters<typeof listEntries>[2]) =>
+      (await listEntries(db, companyId, o)).map((e) => e.description);
+
+    expect(await descriptions({ status: "posted" })).toEqual(["April sale", "March sale"]);
+    expect(await descriptions({ from: "2026-04-01", to: "2026-04-30" })).toEqual(["Pending 100%", "April sale"]);
+    expect(await descriptions({ search: "r-1" })).toEqual(["March sale"]);
+    expect(await descriptions({ search: "#2" })).toEqual(["April sale"]);
+    expect(await descriptions({ search: "100%" })).toEqual(["Pending 100%"]);
+    expect(await descriptions({ search: "5%" })).toEqual([]);
+    expect(await descriptions({ limit: 1, offset: 1 })).toEqual(["April sale"]);
+    expect(await countEntries(db, companyId)).toBe(3);
+    expect(await countEntries(db, companyId, { status: "posted", to: "2026-03-31" })).toBe(1);
   });
 });
 
